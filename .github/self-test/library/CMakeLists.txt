@@ -12,3 +12,7 @@ add_library(self_test_library SHARED src/library.c)
 target_link_libraries(self_test_library PRIVATE self_test_library_support)
 
 add_subdirectory(nested)
+
+add_custom_target(self_test_library_tests ALL
+    COMMAND ${CMAKE_COMMAND} -E echo "a test target the release must not build"
+    COMMAND ${CMAKE_COMMAND} -E false)
