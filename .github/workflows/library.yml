@@ -4,7 +4,7 @@ on:
   workflow_call:
     inputs:
       source_dir:
-        description: 'The CMake project, relative to the repository root'
+        description: 'The CMake project, relative to the repository root; its repo.json names the dependencies checked out beneath it'
         required: false
         type: string
         default: '.'
@@ -13,9 +13,14 @@ on:
         required: false
         type: string
         default: 'library.json'
+      release:
+        description: 'Create or upload to the release of the pushed tag; false builds every platform and publishes nothing'
+        required: false
+        type: boolean
+        default: true
     secrets:
       envPAT:
-        description: 'Token used for checkout and for creating the release; falls back to the job token'
+        description: 'Token used for the dependency checkouts and for creating the release; falls back to the job token'
         required: false
 
 jobs:
@@ -32,6 +37,9 @@ jobs:
           - os: windows-latest
             platform: win32-x64
             extension: dll
+          - os: macos-latest
+            platform: darwin-arm64
+            extension: dylib
     runs-on: ${{ matrix.os }}
     steps:
       # CMake runs the repository's own code here, so no token is left in .git/config for it to read.
@@ -41,28 +49,49 @@ jobs:
           token: ${{ github.token }}
           persist-credentials: false
 
-      - name: Read the binary name
-        id: declared
-        shell: bash
-        env:
-          DECLARATION: ${{ inputs.declaration }}
-        run: |
-          binary=$(node -e 'const binary = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).binary; process.stdout.write(typeof binary === "string" ? binary : "")' "$DECLARATION")
-          if [ -z "$binary" ]; then
-            echo "::error::$DECLARATION declares no binary"
-            exit 1
-          fi
-          if ! [[ "$binary" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
-            echo "::error::$DECLARATION declares a binary that is not a C identifier, which library.schema.json requires"
-            exit 1
-          fi
-          echo "binary=$binary" >> "$GITHUB_OUTPUT"
+      - name: Check out the dependencies the repo file names
+        if: ${{ hashFiles(format('{0}/repo.json', inputs.source_dir)) != '' }}
+        uses: intisy/workflows/.github/actions/checkout-dependencies@main
+        with:
+          token: ${{ secrets.envPAT || github.token }}
+          root: ${{ inputs.source_dir }}
 
+      # The File API reply names each target and its artifacts, so the binary is the project's own shared target and
+      # never a file name guessed from the declaration.
       - name: Configure
         shell: bash
         env:
           SOURCE_DIR: ${{ inputs.source_dir }}
-        run: cmake -S "$SOURCE_DIR" -B build -DCMAKE_BUILD_TYPE=Release
+        run: |
+          mkdir -p build/.cmake/api/v1/query
+          touch build/.cmake/api/v1/query/codemodel-v2
+          cmake -S "$SOURCE_DIR" -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Find the shared library target
+        id: target
+        shell: bash
+        env:
+          EXTENSION: ${{ matrix.extension }}
+        run: |
+          set -eo pipefail
+          reply=build/.cmake/api/v1/reply
+          codemodel="$reply/$(jq -r '.reply["codemodel-v2"].jsonFile' "$(ls "$reply"/index-*.json | tail -n 1)")"
+          shared=()
+          while IFS= read -r file; do
+            [ -n "$file" ] || continue
+            shared+=("$(jq -r 'select(.type == "SHARED_LIBRARY") | [.name, (.artifacts[].path | select(endswith("." + env.EXTENSION)))] | join(" ")' "$reply/$file" | tr -d '\r')")
+          done < <(jq -r '(.configurations[] | select(.name == "Release")) as $release
+            | $release.targets[] | select($release.directories[.directoryIndex].source == ".") | .jsonFile' "$codemodel" | tr -d '\r')
+          found=()
+          for entry in "${shared[@]}"; do [ -n "$entry" ] && found+=("$entry"); done
+          if [ "${#found[@]}" -ne 1 ]; then
+            echo "::error::the project's top-level CMakeLists.txt must define exactly one SHARED library target, the binary the declaration describes; found ${#found[@]}: ${found[*]:-none}"
+            exit 1
+          fi
+          read -r name artifact <<< "${found[0]}"
+          echo "binary=$name" >> "$GITHUB_OUTPUT"
+          echo "artifact=$artifact" >> "$GITHUB_OUTPUT"
+          echo "the binary is the shared target $name, built as $artifact"
 
       - name: Build
         shell: bash
@@ -71,13 +100,14 @@ jobs:
       - name: Collect the shared library
         shell: bash
         env:
-          BINARY: ${{ steps.declared.outputs.binary }}
+          BINARY: ${{ steps.target.outputs.binary }}
+          ARTIFACT: ${{ steps.target.outputs.artifact }}
           PLATFORM: ${{ matrix.platform }}
           EXTENSION: ${{ matrix.extension }}
         run: |
-          built=$(find build -type f \( -name "$BINARY.$EXTENSION" -o -name "lib$BINARY.$EXTENSION" \) | head -n 1)
-          if [ -z "$built" ]; then
-            echo "::error::the build did not produce $BINARY.$EXTENSION"
+          case "$ARTIFACT" in /*|?:*) built="$ARTIFACT" ;; *) built="build/$ARTIFACT" ;; esac
+          if [ ! -f "$built" ]; then
+            echo "::error::the build did not produce $built"
             exit 1
           fi
           mkdir -p dist
@@ -92,6 +122,7 @@ jobs:
 
   release:
     needs: build
+    if: ${{ inputs.release }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
