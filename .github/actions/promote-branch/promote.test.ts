@@ -276,6 +276,60 @@ describe("promote into the default branch", () => {
     expect(remoteBranch(remote, DEFAULT)).toBe(before);
   });
 
+  it("lands twice once a merge's own content is carried, then development changes that path again", () => {
+    const { remote, runner, author } = fixture();
+    const merge = onDefault(author, () => {
+      git(author, "checkout", "--quiet", "-b", "side");
+      commit(author, "side.txt", "side\n", "feat: side");
+      git(author, "checkout", "--quiet", DEFAULT);
+      git(author, "merge", "--no-ff", "--no-commit", "--quiet", "side");
+      writeFileSync(join(author, "source.txt"), "only in the merge\n");
+      git(author, "add", "--all");
+      git(author, "commit", "--quiet", "-m", "merge side with a fix");
+    });
+    git(author, "cherry-pick", "-m", "1", merge);
+    promote(runner, options(pushDevelopment(author)));
+    commit(author, "source.txt", "later on development\n", "fix: later");
+    const tested = pushDevelopment(author);
+
+    promote(runner, options(tested));
+
+    expect(git(remote, "rev-parse", `${DEFAULT}^2`)).toBe(tested);
+    expect(git(remote, "show", `${DEFAULT}:source.txt`)).toBe("later on development");
+  });
+
+  it("lands twice once a clean merge combining hunks is carried, then development changes the file again", () => {
+    const { remote, runner, author } = fixture();
+    commit(author, "old.txt", "line1\nline2\nline3\nline4\nline5\nline6\n", "feat: a file of lines");
+    promote(runner, options(pushDevelopment(author)));
+    const merge = onDefault(author, () => {
+      git(author, "checkout", "--quiet", "-b", "side");
+      commit(author, "old.txt", "line1\nSIDE\nline3\nline4\nline5\nline6\n", "feat: side hunk");
+      git(author, "checkout", "--quiet", DEFAULT);
+      commit(author, "old.txt", "line1\nline2\nline3\nline4\nline5\nMAIN\n", "fix: main hunk");
+      git(author, "merge", "--no-ff", "--quiet", "-m", "merge side", "side");
+    });
+    git(author, "cherry-pick", "-m", "1", merge);
+    git(author, "cherry-pick", `${merge}^1`);
+    promote(runner, options(pushDevelopment(author)));
+    commit(author, "old.txt", "line1\nSIDE\nline3\nDEV\nline5\nMAIN\n", "fix: dev hunk");
+    const tested = pushDevelopment(author);
+
+    promote(runner, options(tested));
+
+    expect(git(remote, "rev-parse", `${DEFAULT}^2`)).toBe(tested);
+  });
+
+  it("never names a promotion merge: three promotions in a row, development touching every path", () => {
+    const { runner, author } = fixture();
+    for (const round of ["a", "b", "c"]) {
+      writeFileSync(join(author, "source.txt"), `${round}\n`);
+      writeFileSync(join(author, "README.md"), `${round}\n`);
+      commit(author, "feature.txt", `${round}\n`, `feat: round ${round}`);
+      promote(runner, options(pushDevelopment(author)));
+    }
+  });
+
   it("refuses a hand merge of development into the default branch that edits a path in the merge", () => {
     const { remote, runner, author } = fixture();
     onDefault(author, () => {

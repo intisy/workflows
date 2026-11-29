@@ -144,27 +144,42 @@ function strayOf(cwd: string, sha: string, carry: string, changed: string[], dif
 }
 
 /**
- * Each commit the default branch holds and the promoted commit does not, unless the promoted commit holds its patch.
- *
- * @implNote The pathspec turns on rev-list's history simplification: at a promotion merge, which is TREESAME to its
- * second parent outside the README, the walk follows that parent only, so a commit an earlier promotion already
- * judged carried is not judged again after development changes its path once more.
+ * The newest merge on the default branch's first-parent line whose content outside the README is a development commit
+ * the promoted commit holds: every promotion, and any merge that left the default branch equal to development. Every
+ * commit before it was judged, or was content development held, when it was made.
  */
+function lastPromotion(cwd: string, commit: string, defaultTip: string): string | undefined {
+  return lines(git(cwd, ["rev-list", "--first-parent", "--merges", defaultTip, `^${commit}`]))
+    .find(merge => isAncestor(cwd, `${merge}^2`, commit)
+      && gitSucceeds(cwd, "diff", "--quiet", "--no-renames", merge, `${merge}^2`, "--", ".", OUTSIDE_README));
+}
+
+/**
+ * The commits since the last promotion that the default branch holds and the promoted commit does not.
+ *
+ * @implNote The walk stops at the last promotion rather than leaning on history simplification, which at a promotion
+ * TREESAME to both of its parents follows the first and so walks again what that promotion already judged.
+ */
+function sinceLastPromotion(cwd: string, commit: string, defaultTip: string, kind: string[]): string[] {
+  const bound = lastPromotion(cwd, commit, defaultTip);
+  return lines(git(cwd, ["rev-list", "--reverse", "--right-only", ...kind,
+    `${commit}...${defaultTip}`, ...(bound ? [`^${bound}`] : []), "--", ".", OUTSIDE_README]));
+}
+
+/** Each such commit, unless the promoted commit holds its patch. */
 function uncarriedCommits(cwd: string, commit: string, defaultTip: string, differing: Set<string>): Stray[] {
-  return lines(git(cwd, ["rev-list", "--reverse", "--right-only", "--cherry-pick", "--no-merges",
-    `${commit}...${defaultTip}`, "--", ".", OUTSIDE_README]))
+  return sinceLastPromotion(cwd, commit, defaultTip, ["--cherry-pick", "--no-merges"])
     .map(sha => strayOf(cwd, sha, `git cherry-pick ${sha}`,
       lines(git(cwd, ["diff-tree", "--no-renames", "--no-commit-id", "--name-only", "-r", sha, "--", ".",
         OUTSIDE_README])), differing));
 }
 
 /**
- * Each merge the default branch holds and the promoted commit does not, by the paths where its result differs from
- * every parent: content made in the merge itself, which no other commit carries. A promotion merge takes each path
- * from one of its parents, so it names none.
+ * Each such merge, by the paths where its result differs from every parent: content made in the merge itself, which
+ * no other commit carries. A promotion merge takes each path from one of its parents, so it names none.
  */
 function mergesWithOwnContent(cwd: string, commit: string, defaultTip: string, differing: Set<string>): Stray[] {
-  return lines(git(cwd, ["rev-list", "--reverse", "--merges", defaultTip, `^${commit}`]))
+  return sinceLastPromotion(cwd, commit, defaultTip, ["--merges"])
     .map(sha => strayOf(cwd, sha, `git cherry-pick -m 1 ${sha}`,
       lines(git(cwd, ["diff-tree", "--no-renames", "--no-commit-id", "--cc", "--name-only", "-r", sha, "--", ".",
         OUTSIDE_README])), differing));
