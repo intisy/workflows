@@ -1,0 +1,85 @@
+name: Promote
+
+# Called as the second job of the file that runs a repository's tests, with `needs:` on them, so only a
+# green run promotes and the commit promoted is the run's own. Nothing here writes to the development
+# branch except `into: development`, which fast-forwards it to a tag a person pushed.
+
+on:
+  workflow_call:
+    inputs:
+      default_branch:
+        description: 'The branch promoted into'
+        required: false
+        type: string
+        default: ${{ github.event.repository.default_branch }}
+      development_branch:
+        description: 'The branch promoted from; empty takes the DEVELOPMENT_BRANCH variable, else the default branch, which promotes nothing'
+        required: false
+        type: string
+        default: ''
+      commit:
+        description: 'The tested commit; empty is the commit the run was started for'
+        required: false
+        type: string
+        default: ''
+      into:
+        description: 'default merges into the default branch; development fast-forwards the development branch to a pushed tag'
+        required: false
+        type: string
+        default: 'default'
+    secrets:
+      token:
+        description: 'Token the push is made with; falls back to the job token'
+        required: false
+
+jobs:
+  decide:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      acts: ${{ steps.decide.outputs.acts }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+
+      - name: Decide
+        id: decide
+        uses: intisy/workflows/.github/actions/promote-branch@main
+        with:
+          step: decide
+          default_branch: ${{ inputs.default_branch }}
+          development_branch: ${{ inputs.development_branch }}
+          development_branch_variable: ${{ vars.DEVELOPMENT_BRANCH }}
+          commit: ${{ inputs.commit || github.sha }}
+          into: ${{ inputs.into }}
+
+  promote:
+    needs: decide
+    if: ${{ needs.decide.outputs.acts == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: promote-${{ github.repository }}-${{ inputs.into }}
+      cancel-in-progress: false
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.token || github.token }}
+
+      - name: Promote
+        uses: intisy/workflows/.github/actions/promote-branch@main
+        with:
+          step: promote
+          default_branch: ${{ inputs.default_branch }}
+          development_branch: ${{ inputs.development_branch }}
+          development_branch_variable: ${{ vars.DEVELOPMENT_BRANCH }}
+          commit: ${{ inputs.commit || github.sha }}
+          into: ${{ inputs.into }}
