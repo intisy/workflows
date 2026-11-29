@@ -142,8 +142,7 @@ jobs:
       - name: Take the step test.yml runs
         shell: bash
         run: |
-          yq '.jobs.test.steps[] | select(.name == "Install and build the node dependencies") | .run' .github/workflows/test.yml > "$RUNNER_TEMP/install.sh"
-          [ -s "$RUNNER_TEMP/install.sh" ] || { echo "::error::test.yml has no step 'Install and build the node dependencies'"; exit 1; }
+          node .github/self-test/step-run.ts .github/workflows/test.yml test "Install and build the node dependencies" > "$RUNNER_TEMP/install.sh"
       - name: Install and build the fixture's dependencies
         shell: bash
         working-directory: .github/self-test/node-dependencies
