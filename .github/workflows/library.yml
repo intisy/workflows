@@ -79,16 +79,23 @@ jobs:
           shared=()
           while IFS= read -r file; do
             [ -n "$file" ] || continue
-            shared+=("$(jq -r 'select(.type == "SHARED_LIBRARY") | [.name, (.artifacts[].path | select(endswith("." + env.EXTENSION)))] | join(" ")' "$reply/$file" | tr -d '\r')")
+            if [ "$(jq -r .type "$reply/$file" | tr -d '\r')" = SHARED_LIBRARY ]; then
+              shared+=("$reply/$file")
+            fi
           done < <(jq -r '(.configurations[] | select(.name == "Release")) as $release
             | $release.targets[] | select($release.directories[.directoryIndex].source == ".") | .jsonFile' "$codemodel" | tr -d '\r')
-          found=()
-          for entry in "${shared[@]}"; do [ -n "$entry" ] && found+=("$entry"); done
-          if [ "${#found[@]}" -ne 1 ]; then
-            echo "::error::the project's top-level CMakeLists.txt must define exactly one SHARED library target, the binary the declaration describes; found ${#found[@]}: ${found[*]:-none}"
+          if [ "${#shared[@]}" -ne 1 ]; then
+            names=$(for target in "${shared[@]}"; do jq -r .name "$target"; done | tr -d '\r' | tr '\n' ' ')
+            echo "::error::the project's top-level CMakeLists.txt must define exactly one SHARED library target, the binary the declaration describes; found ${#shared[@]}: ${names:-none}"
             exit 1
           fi
-          read -r name artifact <<< "${found[0]}"
+          name=$(jq -r .name "${shared[0]}" | tr -d '\r')
+          artifact=$(jq -r '[.artifacts[]?.path | select(test("\\." + env.EXTENSION + "(\\.[0-9]+)*$"))][0] // ""' "${shared[0]}" | tr -d '\r')
+          if [ -z "$artifact" ]; then
+            artifacts=$(jq -r '[.artifacts[]?.path] | join(", ")' "${shared[0]}" | tr -d '\r')
+            echo "::error::the shared target $name has no .$EXTENSION artifact; CMake builds it as: ${artifacts:-nothing}"
+            exit 1
+          fi
           echo "binary=$name" >> "$GITHUB_OUTPUT"
           echo "artifact=$artifact" >> "$GITHUB_OUTPUT"
           echo "the binary is the shared target $name, built as $artifact"
