@@ -128,6 +128,46 @@ jobs:
             [ "$RESOLVED" = "$EXPECTED" ] || { echo "::error::expected the branch $EXPECTED, got '$RESOLVED'"; exit 1; }
           fi
 
+  node-dependencies:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Take the step test.yml runs
+        shell: bash
+        run: |
+          node .github/self-test/step-run.ts .github/workflows/test.yml test "Install and build the node dependencies" > "$RUNNER_TEMP/install.sh"
+      - name: Install and build the fixture's dependencies
+        shell: bash
+        working-directory: .github/self-test/node-dependencies
+        env:
+          DEPENDENCY_PATHS: |
+            second
+            plain
+            ./unlinked
+            ./first/
+          ORDER_FILE: ${{ runner.temp }}/order
+        run: bash -eo pipefail "$RUNNER_TEMP/install.sh"
+      - name: Expect each linked dependency installed and built, in clone order, and no other
+        shell: bash
+        working-directory: .github/self-test/node-dependencies
+        env:
+          ORDER_FILE: ${{ runner.temp }}/order
+        run: |
+          order=$(tr -d '\r' < "$ORDER_FILE" | paste -sd ' ' -)
+          [ "$order" = "second first" ] || { echo "::error::expected the builds in the order 'second first', got '$order'"; exit 1; }
+          for dependency in first second; do
+            [ -e "$dependency/node_modules/self-test-local/package.json" ] || { echo "::error::npm ci did not run in $dependency"; exit 1; }
+          done
+          [ ! -e plain/node_modules ] || { echo "::error::the path without a package.json was installed"; exit 1; }
+          [ ! -e unlinked/node_modules ] || { echo "::error::a dependency the package.json does not link was installed"; exit 1; }
+
   dependencies-valid:
     strategy:
       fail-fast: false
@@ -137,10 +177,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Check out the fixture's dependencies
+        id: dependencies
         uses: ./.github/actions/checkout-dependencies
         with:
           token: ${{ github.token }}
           file: .github/self-test/valid/repo.json
+      - name: Expect the cloned paths as the output
+        shell: bash
+        env:
+          PATHS: ${{ steps.dependencies.outputs.paths }}
+        run: |
+          [ "$PATHS" = siblings/workflows ] || { echo "::error::expected the output paths to be siblings/workflows, got '$PATHS'"; exit 1; }
       - name: Expect the dependency at its pinned commit
         shell: bash
         run: |
@@ -303,6 +350,7 @@ jobs:
   promote:
     needs:
       - actions
+      - node-dependencies
       - library-without-binary
       - library-target
       - regenerate-branch

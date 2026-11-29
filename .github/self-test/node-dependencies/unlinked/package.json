@@ -1,0 +1,11 @@
+{
+  "name": "self-test-unlinked",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "node ../record.js unlinked"
+  },
+  "dependencies": {
+    "self-test-local": "file:../local"
+  }
+}
