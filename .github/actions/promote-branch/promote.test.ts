@@ -156,6 +156,83 @@ describe("promote into the default branch", () => {
     expect(remoteBranch(remote, DEFAULT)).toBe(before);
   });
 
+  function strayOnDefault(author: string): string {
+    git(author, "checkout", "--quiet", DEFAULT);
+    const stray = commit(author, "source.txt", "fixed on the default branch\n", "fix: made on the wrong branch");
+    git(author, "push", "--quiet", "origin", DEFAULT);
+    git(author, "checkout", "--quiet", DEVELOPMENT);
+    return stray;
+  }
+
+  function pushDevelopment(author: string): string {
+    git(author, "push", "--quiet", "origin", DEVELOPMENT);
+    return git(author, "rev-parse", "HEAD");
+  }
+
+  it("lands once the stray commit is cherry-picked onto the development branch, as its refusal says", () => {
+    const { remote, runner, author } = fixture();
+    const stray = strayOnDefault(author);
+    git(author, "cherry-pick", stray);
+    const tested = pushDevelopment(author);
+
+    promote(runner, options(tested));
+
+    expect(git(remote, "rev-parse", `${DEFAULT}^2`)).toBe(tested);
+    expect(git(remote, "show", `${DEFAULT}:source.txt`)).toBe("fixed on the default branch");
+  });
+
+  it("lands when the development branch changed the cherry-picked path again since", () => {
+    const { remote, runner, author } = fixture();
+    git(author, "cherry-pick", strayOnDefault(author));
+    commit(author, "source.txt", "improved on development\n", "fix: improve the fix");
+    const tested = pushDevelopment(author);
+
+    promote(runner, options(tested));
+
+    expect(git(remote, "show", `${DEFAULT}:source.txt`)).toBe("improved on development");
+  });
+
+  it("lands when the development branch carried the stray content by hand", () => {
+    const { remote, runner, author } = fixture();
+    strayOnDefault(author);
+    writeFileSync(join(author, "feature.txt"), "more\n");
+    commit(author, "source.txt", "fixed on the default branch\n", "fix: the same fix, with more");
+    const tested = pushDevelopment(author);
+
+    promote(runner, options(tested));
+
+    expect(git(remote, "rev-parse", `${DEFAULT}^2`)).toBe(tested);
+  });
+
+  it("refuses a commit older than the cherry-pick, which would drop the stray content", () => {
+    const { remote, runner, author } = fixture();
+    const stray = strayOnDefault(author);
+    const tested = git(author, "rev-parse", "HEAD");
+    git(author, "cherry-pick", stray);
+    pushDevelopment(author);
+    const before = remoteBranch(remote, DEFAULT);
+
+    const refusal = refusalOf(() => promote(runner, options(tested)));
+
+    expect(refusal.kind).toBe("stray-commit");
+    expect(refusal.message).toContain(`git cherry-pick ${stray}`);
+    expect(remoteBranch(remote, DEFAULT)).toBe(before);
+  });
+
+  it("refuses a stray commit whose path the development branch changed differently", () => {
+    const { remote, runner, author } = fixture();
+    const stray = strayOnDefault(author);
+    commit(author, "source.txt", "fixed differently on development\n", "fix: another fix");
+    const tested = pushDevelopment(author);
+    const before = remoteBranch(remote, DEFAULT);
+
+    const refusal = refusalOf(() => promote(runner, options(tested)));
+
+    expect(refusal.kind).toBe("stray-commit");
+    expect(refusal.message).toContain(`git cherry-pick ${stray}`);
+    expect(remoteBranch(remote, DEFAULT)).toBe(before);
+  });
+
   it("refuses a default branch that shares no history with the development branch", () => {
     const { remote, runner, author } = fixture();
     git(author, "checkout", "--quiet", "--orphan", "unrelated");
