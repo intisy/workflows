@@ -3,8 +3,9 @@ name: Regenerate
 # Runs a repository's own generator and commits what it wrote, so a generated
 # file that nothing regenerates cannot sit stale while looking live.
 #
-# The promotion to a default branch is NOT here: promote.yml does it, as a job
-# that needs this one.
+# The promotion to a default branch is NOT here: a caller tests the commit output
+# (test.yml's ref) and promotes exactly it (promote.yml's commit) in jobs that
+# need this one, since on a schedule the run's own commit is the default branch's.
 
 on:
   workflow_call:
@@ -49,6 +50,9 @@ on:
       committed:
         description: true when a commit was made, so a caller can gate its promotion on it
         value: ${{ jobs.regenerate.outputs.committed }}
+      commit:
+        description: The commit pushed to the branch; empty when nothing was committed
+        value: ${{ jobs.regenerate.outputs.commit }}
     secrets:
       envPAT:
         description: >-
@@ -63,6 +67,7 @@ jobs:
       contents: write
     outputs:
       committed: ${{ steps.diff.outputs.changed }}
+      commit: ${{ steps.commit.outputs.sha }}
     steps:
       - name: Resolve the branch
         id: branch
@@ -108,6 +113,7 @@ jobs:
       # The step above staged exactly the named paths, with --force so a gitignored generated file
       # is included, so this commits those and nothing else the generator happened to touch.
       - name: Commit changes
+        id: commit
         if: steps.diff.outputs.changed == 'true'
         shell: bash
         env:
@@ -118,3 +124,4 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit --message "$COMMIT_MESSAGE"
           git push origin "HEAD:$BRANCH"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
