@@ -31,6 +31,9 @@ outputs:
   acts:
     description: true when the run promotes, set by the decide step
     value: ${{ steps.run.outputs.acts }}
+  commit:
+    description: The full sha the promote step promotes, resolved once by the decide step; empty when it does not act
+    value: ${{ steps.run.outputs.commit }}
 
 runs:
   using: composite
