@@ -1,0 +1,11 @@
+{
+  "name": "self-test-first",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "node ../record.js first"
+  },
+  "dependencies": {
+    "self-test-local": "file:../local"
+  }
+}

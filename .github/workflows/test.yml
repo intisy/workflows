@@ -278,6 +278,7 @@ jobs:
           echo "token=$token" >> "$GITHUB_OUTPUT"
 
       - name: Check out the dependencies the repo file names
+        id: dependencies
         if: ${{ hashFiles('repo.json') != '' }}
         uses: intisy/workflows/.github/actions/checkout-dependencies@main
         with:
@@ -390,6 +391,37 @@ jobs:
         shell: bash
         working-directory: ${{ inputs.gradle_root || steps.detect.outputs.gradle_root || '.' }}
         run: chmod +x gradlew
+
+      # Before the repository's own install, which resolves a linked dependency by its built output. Only a linked one:
+      # a dependency checked out for its sources or data is not a package this repository installs.
+      - name: Install and build the node dependencies
+        if: ${{ steps.detect.outputs.node != '' && steps.dependencies.outputs.paths != '' }}
+        shell: bash
+        env:
+          DEPENDENCY_PATHS: ${{ steps.dependencies.outputs.paths }}
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ secrets.envPAT || steps.broker.outputs.token || github.token }}
+          GH_TOKEN: ${{ secrets.envPAT || steps.broker.outputs.token || github.token }}
+        run: |
+          linked=$(node -e '
+            const { readFileSync } = require("node:fs");
+            const { posix } = require("node:path");
+            const manifest = JSON.parse(readFileSync("package.json", "utf8"));
+            for (const section of ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"]) {
+              for (const spec of Object.values(manifest[section] ?? {})) {
+                const match = /^(?:file|link):(.+)$/.exec(spec);
+                if (match) console.log(posix.normalize(match[1].replaceAll("\\", "/")).replace(/\/$/, ""));
+              }
+            }')
+          while IFS= read -r dependency; do
+            dependency="${dependency#./}"
+            dependency="${dependency%/}"
+            [ -n "$dependency" ] && grep -qxF -- "$dependency" <<< "$linked" && [ -f "$dependency/package.json" ] || continue
+            echo "::group::npm ci and build in $dependency"
+            npm ci --prefix "$dependency"
+            npm run build --if-present --prefix "$dependency"
+            echo "::endgroup::"
+          done <<< "$DEPENDENCY_PATHS"
 
       - name: Install node dependencies
         if: ${{ steps.detect.outputs.node != '' }}

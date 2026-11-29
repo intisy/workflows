@@ -25,10 +25,16 @@ inputs:
     required: false
     default: ''
 
+outputs:
+  paths:
+    description: The dependency paths cloned, relative to root, one per line in clone order
+    value: ${{ steps.checkout.outputs.paths }}
+
 runs:
   using: composite
   steps:
     - name: Validate and check out
+      id: checkout
       shell: bash
       working-directory: ${{ inputs.root }}
       env:
@@ -95,6 +101,7 @@ runs:
           claim "$path"
         done <<< "$dependency_rows"
 
+        cloned=""
         while IFS='|' read -r id import_name commit path; do
           [ -z "$id" ] && continue
           case "$id" in
@@ -112,4 +119,10 @@ runs:
           git -C "$path" checkout --quiet "$commit" || refuse commit-not-found "$full_name has no commit $commit (dependency '$import_name'). Fix: pin a commit that exists."
           git -C "$path" submodule update --init --recursive
           echo "Checked out $full_name at $commit into $path"
+          cloned="${cloned}${path}"$'\n'
         done <<< "$dependency_rows"
+        {
+          echo "paths<<CHECKOUT_DEPENDENCIES_PATHS"
+          printf '%s' "$cloned"
+          echo "CHECKOUT_DEPENDENCIES_PATHS"
+        } >> "$GITHUB_OUTPUT"
