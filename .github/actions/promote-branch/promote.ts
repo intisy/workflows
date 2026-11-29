@@ -30,8 +30,11 @@ export interface Decision {
 export type RefusalKind = "stray-commit" | "push-refused" | "not-on-development" | "not-a-descendant";
 
 export class PromotionRefused extends Error {
-  constructor(readonly kind: RefusalKind, message: string) {
+  readonly kind: RefusalKind;
+
+  constructor(kind: RefusalKind, message: string) {
     super(message);
+    this.kind = kind;
   }
 }
 
