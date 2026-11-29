@@ -1,0 +1,29 @@
+name: "Self: promotion proof"
+
+on:
+  push:
+    branches:
+      - scratch/s71-promote-development
+
+jobs:
+  test:
+    uses: ./.github/workflows/test.yml
+    with:
+      toolchains: none
+
+  promote:
+    needs: test
+    permissions:
+      contents: write
+    uses: ./.github/workflows/promote.yml
+    with:
+      default_branch: scratch/s71-promote-default
+      development_branch: scratch/s71-promote-development
+
+  unresolved:
+    needs: test
+    permissions:
+      contents: write
+    uses: ./.github/workflows/promote.yml
+    with:
+      default_branch: scratch/s71-promote-default
