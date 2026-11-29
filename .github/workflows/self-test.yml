@@ -5,15 +5,7 @@ name: "Self: tests"
 on:
   workflow_dispatch:
   push:
-    paths:
-      - '.github/actions/**'
-      - '.github/self-test/**'
-      - '.github/workflows/self-test.yml'
   pull_request:
-    paths:
-      - '.github/actions/**'
-      - '.github/self-test/**'
-      - '.github/workflows/self-test.yml'
 
 jobs:
   actions:
@@ -306,3 +298,21 @@ jobs:
           OUTCOME: ${{ steps.setup.outcome }}
         run: |
           [ "$OUTCOME" = failure ] || { echo "::error::expected setup-rust to refuse a tree with no pin, it ended $OUTCOME"; exit 1; }
+
+  # The default branch moves only here, after every job above is green, so a caller's @main is a tested version.
+  promote:
+    needs:
+      - actions
+      - library-without-binary
+      - library-target
+      - regenerate-branch
+      - dependencies-valid
+      - siblings-no-token
+      - dependencies-refused
+      - setup-cmake
+      - setup-rust
+      - setup-rust-without-rustup
+      - setup-rust-refuses-a-tree-without-its-pin
+    permissions:
+      contents: write
+    uses: ./.github/workflows/promote.yml
