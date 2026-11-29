@@ -404,8 +404,9 @@ jobs:
           GH_TOKEN: ${{ secrets.envPAT || steps.broker.outputs.token || github.token }}
         run: |
           linked=$(node -e '
-            const { readFileSync } = require("node:fs");
+            const { existsSync, readFileSync } = require("node:fs");
             const { posix } = require("node:path");
+            if (!existsSync("package.json")) process.exit(0);
             const manifest = JSON.parse(readFileSync("package.json", "utf8"));
             for (const section of ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"]) {
               for (const spec of Object.values(manifest[section] ?? {})) {
