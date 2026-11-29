@@ -1,8 +1,10 @@
 name: Promote
 
 # Called as the second job of the file that runs a repository's tests, with `needs:` on them, so only a
-# green run promotes and the commit promoted is the run's own. Nothing here writes to the development
-# branch except `into: development`, which fast-forwards it to a tag a person pushed.
+# green run promotes. The commit promoted is the run's own unless the caller names one; a scheduled run,
+# whose own commit is the default branch's tip, promotes only a commit it names, such as the one its
+# regenerate job wrote. Nothing here writes to the development branch except `into: development`, which
+# fast-forwards it to a tag a person pushed.
 
 on:
   workflow_call:
@@ -18,7 +20,7 @@ on:
         type: string
         default: ''
       commit:
-        description: 'The tested commit; empty is the commit the run was started for'
+        description: 'The tested commit; empty is the commit the run was started for, which on a schedule promotes nothing'
         required: false
         type: string
         default: ''
@@ -39,6 +41,7 @@ jobs:
       contents: read
     outputs:
       acts: ${{ steps.decide.outputs.acts }}
+      commit: ${{ steps.decide.outputs.commit }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -80,5 +83,5 @@ jobs:
           default_branch: ${{ inputs.default_branch }}
           development_branch: ${{ inputs.development_branch }}
           development_branch_variable: ${{ vars.DEVELOPMENT_BRANCH }}
-          commit: ${{ inputs.commit || github.sha }}
+          commit: ${{ needs.decide.outputs.commit }}
           into: ${{ inputs.into }}
