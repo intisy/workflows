@@ -233,6 +233,111 @@ describe("promote into the default branch", () => {
     expect(remoteBranch(remote, DEFAULT)).toBe(before);
   });
 
+  function onDefault(author: string, act: () => void): string {
+    git(author, "checkout", "--quiet", DEFAULT);
+    git(author, "pull", "--quiet", "--ff-only", "origin", DEFAULT);
+    act();
+    git(author, "push", "--quiet", "origin", DEFAULT);
+    const sha = git(author, "rev-parse", "HEAD");
+    git(author, "checkout", "--quiet", DEVELOPMENT);
+    return sha;
+  }
+
+  it("refuses a side branch merged into the default branch", () => {
+    const { runner, author } = fixture();
+    onDefault(author, () => {
+      git(author, "checkout", "--quiet", "-b", "side");
+      commit(author, "side.txt", "side\n", "feat: side");
+      git(author, "checkout", "--quiet", DEFAULT);
+      git(author, "merge", "--no-ff", "--quiet", "-m", "merge side", "side");
+    });
+
+    expect(refusalOf(() => promote(runner, options(pushDevelopment(author)))).message).toContain("paths: side.txt");
+  });
+
+  it("refuses content made only inside a merge on the default branch", () => {
+    const { remote, runner, author } = fixture();
+    const merge = onDefault(author, () => {
+      git(author, "checkout", "--quiet", "-b", "side");
+      commit(author, "side.txt", "side\n", "feat: side");
+      git(author, "checkout", "--quiet", DEFAULT);
+      git(author, "merge", "--no-ff", "--no-commit", "--quiet", "side");
+      writeFileSync(join(author, "source.txt"), "only in the merge\n");
+      git(author, "add", "--all");
+      git(author, "commit", "--quiet", "-m", "merge side with a fix");
+    });
+    git(author, "cherry-pick", "side");
+    const before = remoteBranch(remote, DEFAULT);
+
+    const refusal = refusalOf(() => promote(runner, options(pushDevelopment(author))));
+
+    expect(refusal.message).toContain(`git cherry-pick -m 1 ${merge}`);
+    expect(refusal.message).toContain("paths: source.txt");
+    expect(remoteBranch(remote, DEFAULT)).toBe(before);
+  });
+
+  it("refuses a hand merge of development into the default branch that edits a path in the merge", () => {
+    const { remote, runner, author } = fixture();
+    onDefault(author, () => {
+      git(author, "merge", "--no-ff", "--no-commit", "--quiet", `origin/${DEVELOPMENT}`);
+      writeFileSync(join(author, "source.txt"), "hand edit in a merge\n");
+      git(author, "add", "--all");
+      git(author, "commit", "--quiet", "-m", "merge development by hand");
+    });
+    commit(author, "feature.txt", "later\n", "feat: later");
+    const before = remoteBranch(remote, DEFAULT);
+
+    expect(refusalOf(() => promote(runner, options(pushDevelopment(author)))).message).toContain("paths: source.txt");
+    expect(remoteBranch(remote, DEFAULT)).toBe(before);
+  });
+
+  it("names only the stray commit that is not cherry-picked yet", () => {
+    const { runner, author } = fixture();
+    const picked = onDefault(author, () => commit(author, "source.txt", "first\n", "fix: first"));
+    const left = onDefault(author, () => commit(author, "feature.txt", "second\n", "fix: second"));
+    git(author, "cherry-pick", picked);
+
+    const refusal = refusalOf(() => promote(runner, options(pushDevelopment(author))));
+
+    expect(refusal.message).toContain(left);
+    expect(refusal.message).not.toContain(picked);
+  });
+
+  it("refuses an older commit promoted after the default branch was merged into development", () => {
+    const { remote, runner, author } = fixture();
+    const older = git(author, "rev-parse", "HEAD");
+    onDefault(author, () => commit(author, "source.txt", "stray\n", "fix: stray"));
+    git(author, "fetch", "--quiet", "origin");
+    git(author, "merge", "--no-ff", "--quiet", "-m", "merge the default branch", `origin/${DEFAULT}`);
+    pushDevelopment(author);
+    const before = remoteBranch(remote, DEFAULT);
+
+    expect(refusalOf(() => promote(runner, options(older))).kind).toBe("stray-commit");
+    expect(remoteBranch(remote, DEFAULT)).toBe(before);
+  });
+
+  it("lands twice: a picked stray promoted, then development changes its path again", () => {
+    const { remote, runner, author } = fixture();
+    git(author, "cherry-pick", strayOnDefault(author));
+    promote(runner, options(pushDevelopment(author)));
+    commit(author, "source.txt", "improved later\n", "fix: later work on the same path");
+    const tested = pushDevelopment(author);
+
+    promote(runner, options(tested));
+
+    expect(git(remote, "rev-parse", `${DEFAULT}^2`)).toBe(tested);
+    expect(git(remote, "show", `${DEFAULT}:source.txt`)).toBe("improved later");
+  });
+
+  it("skips a stale run for a commit already promoted, whatever the default branch gained since", () => {
+    const { remote, runner, author } = fixture();
+    const tested = remoteBranch(remote, DEVELOPMENT);
+    promote(runner, options(tested));
+    const stray = onDefault(author, () => commit(author, "source.txt", "stray\n", "fix: stray"));
+
+    expect(promote(runner, options(tested))).toBe(stray);
+  });
+
   it("refuses a default branch that shares no history with the development branch", () => {
     const { remote, runner, author } = fixture();
     git(author, "checkout", "--quiet", "--orphan", "unrelated");
