@@ -127,6 +127,49 @@ function lines(text: string): string[] {
   return text.split("\n").filter(line => line !== "");
 }
 
+interface Stray {
+  sha: string;
+  subject: string;
+  carry: string;
+  paths: string[];
+}
+
+function strayOf(cwd: string, sha: string, carry: string, changed: string[], differing: Set<string>): Stray {
+  return {
+    sha,
+    subject: git(cwd, ["log", "-1", "--format=%s", sha]),
+    carry,
+    paths: changed.filter(path => differing.has(path)),
+  };
+}
+
+/**
+ * Each commit the default branch holds and the promoted commit does not, unless the promoted commit holds its patch.
+ *
+ * @implNote The pathspec turns on rev-list's history simplification: at a promotion merge, which is TREESAME to its
+ * second parent outside the README, the walk follows that parent only, so a commit an earlier promotion already
+ * judged carried is not judged again after development changes its path once more.
+ */
+function uncarriedCommits(cwd: string, commit: string, defaultTip: string, differing: Set<string>): Stray[] {
+  return lines(git(cwd, ["rev-list", "--reverse", "--right-only", "--cherry-pick", "--no-merges",
+    `${commit}...${defaultTip}`, "--", ".", OUTSIDE_README]))
+    .map(sha => strayOf(cwd, sha, `git cherry-pick ${sha}`,
+      lines(git(cwd, ["diff-tree", "--no-renames", "--no-commit-id", "--name-only", "-r", sha, "--", ".",
+        OUTSIDE_README])), differing));
+}
+
+/**
+ * Each merge the default branch holds and the promoted commit does not, by the paths where its result differs from
+ * every parent: content made in the merge itself, which no other commit carries. A promotion merge takes each path
+ * from one of its parents, so it names none.
+ */
+function mergesWithOwnContent(cwd: string, commit: string, defaultTip: string, differing: Set<string>): Stray[] {
+  return lines(git(cwd, ["rev-list", "--reverse", "--merges", defaultTip, `^${commit}`]))
+    .map(sha => strayOf(cwd, sha, `git cherry-pick -m 1 ${sha}`,
+      lines(git(cwd, ["diff-tree", "--no-renames", "--no-commit-id", "--cc", "--name-only", "-r", sha, "--", ".",
+        OUTSIDE_README])), differing));
+}
+
 /**
  * @implNote A commit made on the default branch is carried once the commit being promoted holds its patch (a
  * cherry-pick) or the same content at every path it changed (carried by hand), so a cherry-pick ends the refusal even
@@ -141,31 +184,25 @@ function refuseStrayCommits(cwd: string, defaultTip: string, commit: string, dev
       `${defaultBranch} and ${developmentBranch} share no history, so ${defaultBranch} cannot be checked for commits `
       + `made on it; join their histories by hand`);
   }
-  const differing = new Set(lines(git(cwd, ["diff", "--name-only", commit, defaultTip, "--", ".", OUTSIDE_README])));
+  const differing = new Set(lines(git(cwd, ["diff", "--no-renames", "--name-only", commit, defaultTip, "--", ".",
+    OUTSIDE_README])));
   if (differing.size === 0) {
     return;
   }
-  const madeOnDefault = new Set(lines(git(cwd, ["rev-list", defaultTip, `^${developmentTip}`])));
-  const uncarried = lines(git(cwd, ["rev-list", "--reverse", "--right-only", "--cherry-pick", "--no-merges",
-    `${commit}...${defaultTip}`, "--", ".", OUTSIDE_README])).filter(sha => madeOnDefault.has(sha));
-  const stray = uncarried
-    .map(sha => ({
-      sha,
-      subject: git(cwd, ["log", "-1", "--format=%s", sha]),
-      paths: lines(git(cwd, ["diff-tree", "--no-commit-id", "--name-only", "-r", sha, "--", ".", OUTSIDE_README]))
-        .filter(path => differing.has(path)),
-    }))
-    .filter(candidate => candidate.paths.length > 0);
+  const stray = [
+    ...uncarriedCommits(cwd, commit, defaultTip, differing),
+    ...mergesWithOwnContent(cwd, commit, defaultTip, differing),
+  ].filter(candidate => candidate.paths.length > 0);
   if (stray.length === 0) {
     return;
   }
-  const named = stray.map(({ sha, subject }) => `  ${sha} ${subject}\n    carry it with: git cherry-pick ${sha}`);
+  const named = stray.map(({ sha, subject, carry }) => `  ${sha} ${subject}\n    carry it with: ${carry}`);
   const paths = [...new Set(stray.flatMap(candidate => candidate.paths))];
   throw new PromotionRefused("stray-commit",
     `${defaultBranch} holds commits that ${developmentBranch} lacks and that change more than ${GENERATED_README}:\n`
     + `${named.join("\n")}\n`
     + `paths: ${paths.join(", ")}\n`
-    + `cherry-pick each onto ${developmentBranch} and push it there; the next promotion then lands`);
+    + `carry each onto ${developmentBranch} and push it there; the next promotion then lands`);
 }
 
 /** The commit's tree with the README resolved to the default branch's own copy, or removed where it has none. */
@@ -206,11 +243,11 @@ function promoteIntoDefault(cwd: string, options: Options, commit: string): stri
     throw new PromotionRefused("not-on-development",
       `${commit} is not on ${developmentBranch}, and only a commit there is promoted`);
   }
-  refuseStrayCommits(cwd, defaultTip, commit, developmentTip, defaultBranch, developmentBranch);
   if (isAncestor(cwd, commit, defaultTip)) {
     console.log(`${defaultBranch} already contains ${commit}`);
     return defaultTip;
   }
+  refuseStrayCommits(cwd, defaultTip, commit, developmentTip, defaultBranch, developmentBranch);
   const tree = treeWithDefaultReadme(cwd, commit, defaultTip);
   const short = git(cwd, ["rev-parse", "--short", commit]);
   const merge = git(cwd, ["commit-tree", tree, "-p", defaultTip, "-p", commit,
