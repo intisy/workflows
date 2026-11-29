@@ -167,6 +167,20 @@ jobs:
           done
           [ ! -e plain/node_modules ] || { echo "::error::the path without a package.json was installed"; exit 1; }
           [ ! -e unlinked/node_modules ] || { echo "::error::a dependency the package.json does not link was installed"; exit 1; }
+      - name: Install the dependencies of a repository with no package.json of its own
+        shell: bash
+        working-directory: .github/self-test/no-root-package
+        env:
+          DEPENDENCY_PATHS: siblings/core
+          ORDER_FILE: ${{ runner.temp }}/unrooted-order
+        run: bash -eo pipefail "$RUNNER_TEMP/install.sh"
+      - name: Expect nothing installed, since nothing links a dependency
+        shell: bash
+        working-directory: .github/self-test/no-root-package
+        env:
+          ORDER_FILE: ${{ runner.temp }}/unrooted-order
+        run: |
+          [ ! -e siblings/core/node_modules ] && [ ! -e "$ORDER_FILE" ] || { echo "::error::a dependency was installed for a repository that links none"; exit 1; }
 
   dependencies-valid:
     strategy:
