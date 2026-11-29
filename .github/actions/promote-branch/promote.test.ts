@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -281,5 +281,34 @@ describe("branch resolution", () => {
     const { runner } = fixture();
     expect(resolveDefaultBranch(runner, "")).toBe(DEFAULT);
     expect(resolveDefaultBranch(runner, "named")).toBe("named");
+  });
+});
+
+// Node strips the types itself in the action, and refuses syntax vitest's transform accepts, so the entry point is
+// run the way the action runs it.
+describe("the action's entry point", () => {
+  it("runs under node and writes the decision as a step output", () => {
+    const { base, runner } = fixture();
+    const output = join(base, "output");
+    writeFileSync(output, "");
+
+    execFileSync(process.execPath, [join(import.meta.dirname, "promote.ts")], {
+      cwd: runner,
+      stdio: "pipe",
+      env: {
+        ...process.env,
+        STEP: "decide",
+        DEFAULT_BRANCH: "",
+        DEVELOPMENT_BRANCH: "",
+        DEVELOPMENT_BRANCH_VARIABLE: DEVELOPMENT,
+        COMMIT: "HEAD",
+        INTO: "default",
+        EVENT_NAME: "push",
+        EVENT_REF: `refs/heads/${DEVELOPMENT}`,
+        GITHUB_OUTPUT: output,
+      },
+    });
+
+    expect(readFileSync(output, "utf-8")).toBe("acts=true\n");
   });
 });
