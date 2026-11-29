@@ -156,6 +156,21 @@ describe("promote into the default branch", () => {
     expect(remoteBranch(remote, DEFAULT)).toBe(before);
   });
 
+  it("refuses a default branch that shares no history with the development branch", () => {
+    const { remote, runner, author } = fixture();
+    git(author, "checkout", "--quiet", "--orphan", "unrelated");
+    git(author, "rm", "-r", "--quiet", "--cached", ".");
+    commit(author, "README.md", "generated elsewhere\n", "docs: an unrelated history");
+    git(author, "push", "--quiet", "--force", "origin", `HEAD:refs/heads/${DEFAULT}`);
+    const before = remoteBranch(remote, DEFAULT);
+
+    const refusal = refusalOf(() => promote(runner, options(remoteBranch(remote, DEVELOPMENT))));
+
+    expect(refusal.kind).toBe("stray-commit");
+    expect(refusal.message).toContain("share no history");
+    expect(remoteBranch(remote, DEFAULT)).toBe(before);
+  });
+
   it("refuses a commit that is not on the development branch", () => {
     const { remote, runner, author } = fixture();
     git(author, "checkout", "--quiet", "-b", "side");
