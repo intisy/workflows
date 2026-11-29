@@ -1,0 +1,60 @@
+name: Promote a branch
+description: >-
+  Promotes a tested commit of the development branch into the default branch as one merge commit that keeps the
+  default branch's README, or fast-forwards the development branch to a person's tag. Pushes without force.
+
+inputs:
+  step:
+    description: decide answers whether this run promotes, as the output acts; promote promotes
+    required: true
+  default_branch:
+    description: The default branch; empty reads it from the remote
+    required: false
+    default: ''
+  development_branch:
+    description: The development branch; empty takes development_branch_variable
+    required: false
+    default: ''
+  development_branch_variable:
+    description: The DEVELOPMENT_BRANCH variable; empty falls back to the default branch, which promotes nothing
+    required: false
+    default: ''
+  commit:
+    description: The tested commit
+    required: true
+  into:
+    description: default merges into the default branch; development fast-forwards the development branch
+    required: false
+    default: default
+
+outputs:
+  acts:
+    description: true when the run promotes, set by the decide step
+    value: ${{ steps.run.outputs.acts }}
+
+runs:
+  using: composite
+  steps:
+    # Pinned, not an input: Node runs the TypeScript directly and only 24 and above can.
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '24'
+
+    - name: Promote
+      id: run
+      shell: bash
+      env:
+        STEP: ${{ inputs.step }}
+        DEFAULT_BRANCH: ${{ inputs.default_branch }}
+        DEVELOPMENT_BRANCH: ${{ inputs.development_branch }}
+        DEVELOPMENT_BRANCH_VARIABLE: ${{ inputs.development_branch_variable }}
+        COMMIT: ${{ inputs.commit }}
+        INTO: ${{ inputs.into }}
+        EVENT_NAME: ${{ github.event_name }}
+        EVENT_REF: ${{ github.ref }}
+        GIT_AUTHOR_NAME: github-actions[bot]
+        GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        GIT_COMMITTER_NAME: github-actions[bot]
+        GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+      run: node "${{ github.action_path }}/promote.ts"

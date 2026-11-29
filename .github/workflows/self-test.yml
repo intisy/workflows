@@ -22,6 +22,16 @@ jobs:
       toolchains: node
       node_build: ''
 
+  # The release job is skipped, but a called job's permissions are checked against the caller's before any runs.
+  library-without-binary:
+    permissions:
+      contents: write
+    uses: ./.github/workflows/library.yml
+    with:
+      source_dir: .github/self-test/library
+      declaration: .github/self-test/library/library.json
+      release: false
+
   dependencies-valid:
     strategy:
       fail-fast: false

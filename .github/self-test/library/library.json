@@ -1,0 +1,16 @@
+{
+  "importName": "self-test-library",
+  "version": "0.2.0",
+  "services": [
+    {
+      "id": "fixture",
+      "functions": [
+        {
+          "name": "definition",
+          "symbol": "self_test_library_definition_of",
+          "kind": "definition"
+        }
+      ]
+    }
+  ]
+}
