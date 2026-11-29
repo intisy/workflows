@@ -513,6 +513,15 @@ describe("decide", () => {
       .acts).toBe(true);
   });
 
+  it("skips a commit that does not resolve, on every path that acts", () => {
+    const { runner } = fixture();
+    const missing = options("no-such-commit");
+    expect(decide(runner, missing, runEvent("push", `refs/heads/${DEVELOPMENT}`)).acts).toBe(false);
+    expect(decide(runner, missing, runEvent("workflow_dispatch", `refs/heads/${DEVELOPMENT}`)).acts).toBe(false);
+    expect(decide(runner, options("no-such-commit", "development"), runEvent("push", "refs/tags/build-1")).acts)
+      .toBe(false);
+  });
+
   it("skips everything when the development branch resolves to the default branch", () => {
     const { runner } = fixture();
     const same = { ...options("HEAD"), developmentBranch: DEFAULT };
@@ -552,6 +561,26 @@ describe("a scheduled run", () => {
     const aside = commit(author, "side.txt", "aside\n", "feat: work elsewhere");
     git(author, "push", "--quiet", "origin", "side");
     expect(decide(runner, options(aside), scheduled(remote)).acts).toBe(false);
+  });
+
+  it("promotes the commit a ref named when decided, not where the ref points by the time the promote job runs", () => {
+    const { remote, runner, author } = fixture();
+    const tested = remoteBranch(remote, DEVELOPMENT);
+    const named = `origin/${DEVELOPMENT}`;
+    const decision = decide(runner, options(named), scheduled(remote));
+    commit(author, "feature.txt", "untested\n", "feat: pushed while the tests ran");
+    git(author, "push", "--quiet", "origin", DEVELOPMENT);
+
+    expect(decision).toMatchObject({ acts: true, commit: tested });
+    promote(runner, options(decision.commit ?? named));
+
+    expect(git(remote, "rev-parse", `${DEFAULT}^2`)).toBe(tested);
+    expect(git(remote, "show", `${DEFAULT}:feature.txt`)).not.toBe("untested");
+  });
+
+  it("skips an empty commit, as a regenerate that committed nothing hands on", () => {
+    const { remote, runner } = fixture();
+    expect(decide(runner, options(""), scheduled(remote)).acts).toBe(false);
   });
 
   it("never fast-forwards the development branch", () => {
@@ -612,7 +641,7 @@ describe("the action's entry point", () => {
       },
     });
 
-    expect(readFileSync(output, "utf-8")).toBe("acts=true\n");
+    expect(readFileSync(output, "utf-8")).toBe(`acts=true\ncommit=${git(runner, "rev-parse", "HEAD")}\n`);
   });
 
   interface EntryPointRun {
@@ -650,8 +679,8 @@ describe("the action's entry point", () => {
       { STEP: "decide", COMMIT: regenerated, EVENT_SHA: remoteBranch(scheduledFixture.remote, DEFAULT) });
     const unnamed = runEntryPoint(scheduledFixture, { STEP: "decide", COMMIT: regenerated, EVENT_SHA: regenerated });
 
-    expect(named.output).toBe("acts=true\n");
-    expect(unnamed.output).toBe("acts=false\n");
+    expect(named.output).toBe(`acts=true\ncommit=${regenerated}\n`);
+    expect(unnamed.output).toBe("acts=false\ncommit=\n");
   });
 
   it("still refuses a stray commit on the default branch when a scheduled run promotes", () => {
