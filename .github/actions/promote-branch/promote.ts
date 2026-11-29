@@ -1,0 +1,273 @@
+import { execFileSync } from "node:child_process";
+import { appendFileSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+/** `default` merges into the default branch; `development` fast-forwards the development branch to a person's tag. */
+export type Target = "default" | "development";
+
+export interface Branches {
+  defaultBranch: string;
+  developmentBranch: string;
+}
+
+export interface Options extends Branches {
+  commit: string;
+  into: Target;
+}
+
+/** The event that started the caller's run, as `github.event_name` and `github.ref` give it. */
+export interface RunEvent {
+  name: string;
+  ref: string;
+}
+
+export interface Decision {
+  acts: boolean;
+  reason: string;
+}
+
+export type RefusalKind = "stray-commit" | "push-refused" | "not-on-development" | "not-a-descendant";
+
+export class PromotionRefused extends Error {
+  readonly kind: RefusalKind;
+
+  constructor(kind: RefusalKind, message: string) {
+    super(message);
+    this.kind = kind;
+  }
+}
+
+const GENERATED_README = "README.md";
+const OUTSIDE_README = `:(exclude)${GENERATED_README}`;
+
+function git(cwd: string, args: string[], env?: NodeJS.ProcessEnv): string {
+  return execFileSync("git", args, { cwd, encoding: "utf-8", stdio: "pipe", env }).trim();
+}
+
+function gitSucceeds(cwd: string, ...args: string[]): boolean {
+  try {
+    git(cwd, args);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isAncestor(cwd: string, ancestor: string, descendant: string): boolean {
+  return gitSucceeds(cwd, "merge-base", "--is-ancestor", ancestor, descendant);
+}
+
+function remoteTip(cwd: string, branch: string): string {
+  const ref = `refs/remotes/origin/${branch}`;
+  if (!gitSucceeds(cwd, "rev-parse", "--verify", "--quiet", ref)) {
+    throw new Error(`the remote has no branch ${branch}`);
+  }
+  return git(cwd, ["rev-parse", ref]);
+}
+
+function fetch(cwd: string): void {
+  git(cwd, ["fetch", "--force", "--prune", "--tags", "origin"]);
+}
+
+function stderrOf(error: unknown): string {
+  const stderr = (error as { stderr?: unknown }).stderr;
+  return typeof stderr === "string" && stderr.trim() !== "" ? stderr.trim() : String(error);
+}
+
+/** The remote's own HEAD names the default branch, so a run whose event carries no repository still finds it. */
+export function resolveDefaultBranch(cwd: string, input: string): string {
+  if (input !== "") {
+    return input;
+  }
+  const symref = git(cwd, ["ls-remote", "--symref", "origin", "HEAD"]).split("\n")[0] ?? "";
+  const match = /^ref: refs\/heads\/(\S+)\s+HEAD$/.exec(symref);
+  if (!match) {
+    throw new Error("could not read the remote's default branch; pass default_branch");
+  }
+  return match[1];
+}
+
+/** The caller's input, else the DEVELOPMENT_BRANCH variable, else the default branch, which promotes nothing. */
+export function resolveDevelopmentBranch(input: string, variable: string, defaultBranch: string): string {
+  return input || variable || defaultBranch;
+}
+
+function isPushedByPerson(event: RunEvent): boolean {
+  return (event.name === "push" && event.ref.startsWith("refs/tags/")) || event.name === "workflow_dispatch";
+}
+
+export function decide(cwd: string, options: Options, event: RunEvent): Decision {
+  const { defaultBranch, developmentBranch, into } = options;
+  if (developmentBranch === defaultBranch) {
+    return {
+      acts: false,
+      reason: `the development branch resolves to the default branch ${defaultBranch}, so there is nothing to promote; `
+        + "set the DEVELOPMENT_BRANCH variable or the development_branch input",
+    };
+  }
+  if (into === "development") {
+    return isPushedByPerson(event)
+      ? { acts: true, reason: `${event.name} of ${event.ref} fast-forwards ${developmentBranch}` }
+      : { acts: false, reason: `${event.name} of ${event.ref} is not a tag push or a dispatch` };
+  }
+  if (event.name === "push" && event.ref === `refs/heads/${developmentBranch}`) {
+    return { acts: true, reason: `a push to ${developmentBranch} promotes into ${defaultBranch}` };
+  }
+  if (!isPushedByPerson(event)) {
+    return { acts: false, reason: `${event.name} of ${event.ref} is not a push to ${developmentBranch}` };
+  }
+  fetch(cwd);
+  return isAncestor(cwd, options.commit, remoteTip(cwd, developmentBranch))
+    ? { acts: true, reason: `${options.commit} is on ${developmentBranch} and promotes into ${defaultBranch}` }
+    : { acts: false, reason: `${options.commit} is not reachable from ${developmentBranch}` };
+}
+
+/**
+ * @implNote A promotion merge changes nothing outside the README relative to the development commit it merged, so
+ * any other path that differs between the default branch and its merge base with development came from a commit made
+ * on the default branch itself. No list of promotion commits is needed to tell them apart.
+ */
+function refuseStrayCommits(cwd: string, defaultTip: string, developmentTip: string, defaultBranch: string,
+  developmentBranch: string): void {
+  let base: string;
+  try {
+    base = git(cwd, ["merge-base", defaultTip, developmentTip]);
+  } catch {
+    throw new PromotionRefused("stray-commit",
+      `${defaultBranch} and ${developmentBranch} share no history, so ${defaultBranch} cannot be checked for commits `
+      + `made on it; join their histories by hand`);
+  }
+  const strayPaths = git(cwd, ["diff", "--name-only", base, defaultTip, "--", ".", OUTSIDE_README]);
+  if (strayPaths === "") {
+    return;
+  }
+  const strayCommits = git(cwd, ["log", "--no-merges", "--reverse", "--format=%H %s", `${base}..${defaultTip}`,
+    "--", ".", OUTSIDE_README]).split("\n").filter(line => line !== "");
+  const named = strayCommits.map(line => {
+    const [sha] = line.split(" ");
+    return `  ${line}\n    carry it with: git cherry-pick ${sha}`;
+  });
+  throw new PromotionRefused("stray-commit",
+    `${defaultBranch} holds commits that ${developmentBranch} lacks and that change more than ${GENERATED_README}:\n`
+    + `${named.join("\n")}\n`
+    + `paths: ${strayPaths.split("\n").join(", ")}\n`
+    + `cherry-pick each onto ${developmentBranch} and push it there; the next promotion then lands`);
+}
+
+/** The commit's tree with the README resolved to the default branch's own copy, or removed where it has none. */
+function treeWithDefaultReadme(cwd: string, commit: string, defaultTip: string): string {
+  const scratch = mkdtempSync(join(tmpdir(), "promote-index-"));
+  const env = { ...process.env, GIT_INDEX_FILE: join(scratch, "index") };
+  try {
+    git(cwd, ["read-tree", commit], env);
+    const entry = git(cwd, ["ls-tree", defaultTip, "--", GENERATED_README]);
+    if (entry === "") {
+      git(cwd, ["update-index", "--force-remove", "--", GENERATED_README], env);
+    } else {
+      const [mode, , blob] = entry.split(/\s+/);
+      git(cwd, ["update-index", "--add", "--cacheinfo", `${mode},${blob},${GENERATED_README}`], env);
+    }
+    return git(cwd, ["write-tree"], env);
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+/** Never forced: the server refusing a non-fast-forward is what stops two racing promotions both landing. */
+function pushTo(cwd: string, commit: string, branch: string): void {
+  try {
+    git(cwd, ["push", "origin", `${commit}:refs/heads/${branch}`]);
+  } catch (error) {
+    throw new PromotionRefused("push-refused",
+      `the push to ${branch} was refused, and ${branch} did not move; a race with another promotion is settled by `
+      + `the next push. git said:\n${stderrOf(error)}`);
+  }
+}
+
+function promoteIntoDefault(cwd: string, options: Options, commit: string): string {
+  const { defaultBranch, developmentBranch } = options;
+  const developmentTip = remoteTip(cwd, developmentBranch);
+  const defaultTip = remoteTip(cwd, defaultBranch);
+  if (!isAncestor(cwd, commit, developmentTip)) {
+    throw new PromotionRefused("not-on-development",
+      `${commit} is not on ${developmentBranch}, and only a commit there is promoted`);
+  }
+  refuseStrayCommits(cwd, defaultTip, developmentTip, defaultBranch, developmentBranch);
+  if (isAncestor(cwd, commit, defaultTip)) {
+    console.log(`${defaultBranch} already contains ${commit}`);
+    return defaultTip;
+  }
+  const tree = treeWithDefaultReadme(cwd, commit, defaultTip);
+  const short = git(cwd, ["rev-parse", "--short", commit]);
+  const merge = git(cwd, ["commit-tree", tree, "-p", defaultTip, "-p", commit,
+    "-m", `chore: merge ${short} into ${defaultBranch}`]);
+  pushTo(cwd, merge, defaultBranch);
+  console.log(`promoted ${commit} into ${defaultBranch} as ${merge}`);
+  return merge;
+}
+
+function promoteIntoDevelopment(cwd: string, options: Options, commit: string): string {
+  const { developmentBranch } = options;
+  const developmentTip = remoteTip(cwd, developmentBranch);
+  if (isAncestor(cwd, commit, developmentTip)) {
+    console.log(`${developmentBranch} already contains ${commit}`);
+    return developmentTip;
+  }
+  if (!isAncestor(cwd, developmentTip, commit)) {
+    throw new PromotionRefused("not-a-descendant",
+      `${commit} does not descend from ${developmentBranch}, so ${developmentBranch} cannot fast-forward to it; `
+      + `tag a commit made on top of ${developmentBranch}`);
+  }
+  pushTo(cwd, commit, developmentBranch);
+  console.log(`fast-forwarded ${developmentBranch} to ${commit}`);
+  return commit;
+}
+
+/** Answers the target branch's tip after the promotion, which is unchanged when it already contained the commit. */
+export function promote(cwd: string, options: Options): string {
+  fetch(cwd);
+  const commit = git(cwd, ["rev-parse", "--verify", `${options.commit}^{commit}`]);
+  return options.into === "development"
+    ? promoteIntoDevelopment(cwd, options, commit)
+    : promoteIntoDefault(cwd, options, commit);
+}
+
+export function optionsFromEnv(cwd: string, env: NodeJS.ProcessEnv): Options {
+  const into = env.INTO || "default";
+  if (into !== "default" && into !== "development") {
+    throw new Error(`into must be default or development, got '${into}'`);
+  }
+  const defaultBranch = resolveDefaultBranch(cwd, env.DEFAULT_BRANCH ?? "");
+  return {
+    defaultBranch,
+    developmentBranch: resolveDevelopmentBranch(env.DEVELOPMENT_BRANCH ?? "", env.DEVELOPMENT_BRANCH_VARIABLE ?? "",
+      defaultBranch),
+    commit: env.COMMIT ?? "",
+    into,
+  };
+}
+
+function runStep(env: NodeJS.ProcessEnv): void {
+  const cwd = process.cwd();
+  const options = optionsFromEnv(cwd, env);
+  console.log(`default branch ${options.defaultBranch}, development branch ${options.developmentBranch}`);
+  if (env.STEP === "decide") {
+    const decision = decide(cwd, options, { name: env.EVENT_NAME ?? "", ref: env.EVENT_REF ?? "" });
+    console.log(decision.acts ? decision.reason : `::notice::promotion skipped: ${decision.reason}`);
+    appendFileSync(env.GITHUB_OUTPUT ?? "", `acts=${decision.acts}\n`);
+    return;
+  }
+  promote(cwd, options);
+}
+
+if (process.argv[1] && import.meta.filename === process.argv[1]) {
+  try {
+    runStep(process.env);
+  } catch (error) {
+    const kind = error instanceof PromotionRefused ? `${error.kind}: ` : "";
+    const message = error instanceof Error ? error.message : String(error);
+    console.log(`::error::${kind}${message.replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A")}`);
+    process.exit(1);
+  }
+}
