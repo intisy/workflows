@@ -1,9 +1,11 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { decide, type Options, promote, PromotionRefused, resolveDefaultBranch, resolveDevelopmentBranch } from "./promote.ts";
+import {
+  decide, type Options, promote, PromotionRefused, resolveDefaultBranch, resolveDevelopmentBranch, type RunEvent,
+} from "./promote.ts";
 
 // Deliberately not any branch name a real repository uses, so a name hardcoded in the action cannot pass.
 const DEFAULT = "stable-line";
@@ -70,6 +72,10 @@ function fixture(): Fixture {
 
 function options(commitSha: string, into: Options["into"] = "default"): Options {
   return { defaultBranch: DEFAULT, developmentBranch: DEVELOPMENT, commit: commitSha, into };
+}
+
+function runEvent(name: string, ref: string, sha = ""): RunEvent {
+  return { name, ref, sha };
 }
 
 function refusalOf(action: () => unknown): PromotionRefused {
@@ -485,39 +491,114 @@ describe("promote into the development branch", () => {
 describe("decide", () => {
   it("acts on a push to the development branch", () => {
     const { runner } = fixture();
-    expect(decide(runner, options("HEAD"), { name: "push", ref: `refs/heads/${DEVELOPMENT}` }).acts).toBe(true);
+    expect(decide(runner, options("HEAD"), runEvent("push", `refs/heads/${DEVELOPMENT}`)).acts).toBe(true);
   });
 
   it("skips a push to any other branch and a pull request, saying why", () => {
     const { runner } = fixture();
-    const other = decide(runner, options("HEAD"), { name: "push", ref: "refs/heads/feature/x" });
+    const other = decide(runner, options("HEAD"), runEvent("push", "refs/heads/feature/x"));
     expect(other).toEqual({ acts: false, reason: `push of refs/heads/feature/x is not a push to ${DEVELOPMENT}` });
-    expect(decide(runner, options("HEAD"), { name: "pull_request", ref: "refs/pull/1/merge" }).acts).toBe(false);
+    expect(decide(runner, options("HEAD"), runEvent("pull_request", "refs/pull/1/merge")).acts).toBe(false);
   });
 
   it("acts on a tag on the development branch and skips one off it", () => {
     const { remote, runner } = fixture();
     const onDevelopment = remoteBranch(remote, DEVELOPMENT);
     const offDevelopment = remoteBranch(remote, DEFAULT);
-    const tag = { name: "push", ref: "refs/tags/v1" };
+    const tag = runEvent("push", "refs/tags/v1");
 
     expect(decide(runner, options(onDevelopment), tag).acts).toBe(true);
     expect(decide(runner, options(offDevelopment), tag).acts).toBe(false);
-    expect(decide(runner, options(onDevelopment), { name: "workflow_dispatch", ref: `refs/heads/${DEVELOPMENT}` })
+    expect(decide(runner, options(onDevelopment), runEvent("workflow_dispatch", `refs/heads/${DEVELOPMENT}`))
       .acts).toBe(true);
+  });
+
+  it("skips a commit that does not resolve, on every path that acts", () => {
+    const { runner } = fixture();
+    const missing = options("no-such-commit");
+    expect(decide(runner, missing, runEvent("push", `refs/heads/${DEVELOPMENT}`)).acts).toBe(false);
+    expect(decide(runner, missing, runEvent("workflow_dispatch", `refs/heads/${DEVELOPMENT}`)).acts).toBe(false);
+    expect(decide(runner, options("no-such-commit", "development"), runEvent("push", "refs/tags/build-1")).acts)
+      .toBe(false);
   });
 
   it("skips everything when the development branch resolves to the default branch", () => {
     const { runner } = fixture();
     const same = { ...options("HEAD"), developmentBranch: DEFAULT };
-    expect(decide(runner, same, { name: "push", ref: `refs/heads/${DEFAULT}` }).acts).toBe(false);
+    expect(decide(runner, same, runEvent("push", `refs/heads/${DEFAULT}`)).acts).toBe(false);
   });
 
   it("fast-forwards the development branch only on a tag push or a dispatch", () => {
     const { runner } = fixture();
     const into = options("HEAD", "development");
-    expect(decide(runner, into, { name: "push", ref: "refs/tags/build-1" }).acts).toBe(true);
-    expect(decide(runner, into, { name: "push", ref: `refs/heads/${DEVELOPMENT}` }).acts).toBe(false);
+    expect(decide(runner, into, runEvent("push", "refs/tags/build-1")).acts).toBe(true);
+    expect(decide(runner, into, runEvent("push", `refs/heads/${DEVELOPMENT}`)).acts).toBe(false);
+  });
+});
+
+// A schedule runs on the default branch, so its own commit is that branch's tip and never a development commit.
+function scheduled(remote: string): RunEvent {
+  return runEvent("schedule", `refs/heads/${DEFAULT}`, remoteBranch(remote, DEFAULT));
+}
+
+describe("a scheduled run", () => {
+  it("acts for the commit its caller names on the development branch", () => {
+    const { remote, runner } = fixture();
+    const regenerated = remoteBranch(remote, DEVELOPMENT);
+    expect(decide(runner, options(regenerated), scheduled(remote)).acts).toBe(true);
+  });
+
+  it("skips when its caller names no commit, even when its own commit is on the development branch", () => {
+    const { remote, runner } = fixture();
+    const own = remoteBranch(remote, DEVELOPMENT);
+    expect(decide(runner, options(own), runEvent("schedule", `refs/heads/${DEFAULT}`, own)))
+      .toEqual({ acts: false, reason: "a scheduled run promotes only a commit its caller names as commit" });
+  });
+
+  it("skips a named commit that is not on the development branch", () => {
+    const { remote, runner, author } = fixture();
+    git(author, "checkout", "--quiet", "-b", "side");
+    const aside = commit(author, "side.txt", "aside\n", "feat: work elsewhere");
+    git(author, "push", "--quiet", "origin", "side");
+    expect(decide(runner, options(aside), scheduled(remote)).acts).toBe(false);
+  });
+
+  it("promotes the commit a ref named when decided, not where the ref points by the time the promote job runs", () => {
+    const { remote, runner, author } = fixture();
+    const tested = remoteBranch(remote, DEVELOPMENT);
+    const named = `origin/${DEVELOPMENT}`;
+    const decision = decide(runner, options(named), scheduled(remote));
+    commit(author, "feature.txt", "untested\n", "feat: pushed while the tests ran");
+    git(author, "push", "--quiet", "origin", DEVELOPMENT);
+
+    expect(decision).toMatchObject({ acts: true, commit: tested });
+    promote(runner, options(decision.commit ?? named));
+
+    expect(git(remote, "rev-parse", `${DEFAULT}^2`)).toBe(tested);
+    expect(git(remote, "show", `${DEFAULT}:feature.txt`)).not.toBe("untested");
+  });
+
+  it("skips an empty commit, as a regenerate that committed nothing hands on", () => {
+    const { remote, runner } = fixture();
+    expect(decide(runner, options(""), scheduled(remote)).acts).toBe(false);
+  });
+
+  it("never fast-forwards the development branch", () => {
+    const { remote, runner } = fixture();
+    expect(decide(runner, options(remoteBranch(remote, DEVELOPMENT), "development"), scheduled(remote)).acts)
+      .toBe(false);
+  });
+
+  it("promotes exactly the named commit when the development branch moved past it while it was tested", () => {
+    const { remote, runner, author } = fixture();
+    const regenerated = remoteBranch(remote, DEVELOPMENT);
+    commit(author, "feature.txt", "untested\n", "feat: pushed while the tests ran");
+    git(author, "push", "--quiet", "origin", DEVELOPMENT);
+
+    promote(runner, options(regenerated));
+
+    expect(git(remote, "rev-parse", `${DEFAULT}^2`)).toBe(regenerated);
+    expect(git(remote, "show", `${DEFAULT}:feature.txt`)).toBe("three");
   });
 });
 
@@ -560,6 +641,62 @@ describe("the action's entry point", () => {
       },
     });
 
-    expect(readFileSync(output, "utf-8")).toBe("acts=true\n");
+    expect(readFileSync(output, "utf-8")).toBe(`acts=true\ncommit=${git(runner, "rev-parse", "HEAD")}\n`);
+  });
+
+  interface EntryPointRun {
+    status: number | null;
+    stdout: string;
+    output: string;
+  }
+
+  function runEntryPoint(fixtureOf: Fixture, env: NodeJS.ProcessEnv): EntryPointRun {
+    const output = join(fixtureOf.base, "output");
+    writeFileSync(output, "");
+    const result = spawnSync(process.execPath, [join(import.meta.dirname, "promote.ts")], {
+      cwd: fixtureOf.runner,
+      encoding: "utf-8",
+      env: {
+        ...process.env,
+        DEFAULT_BRANCH: "",
+        DEVELOPMENT_BRANCH: "",
+        DEVELOPMENT_BRANCH_VARIABLE: DEVELOPMENT,
+        INTO: "default",
+        EVENT_NAME: "schedule",
+        EVENT_REF: `refs/heads/${DEFAULT}`,
+        GITHUB_OUTPUT: output,
+        ...env,
+      },
+    });
+    return { status: result.status, stdout: result.stdout, output: readFileSync(output, "utf-8") };
+  }
+
+  it("decides a scheduled run by the commit it was handed against the run's own", () => {
+    const scheduledFixture = fixture();
+    const regenerated = remoteBranch(scheduledFixture.remote, DEVELOPMENT);
+
+    const named = runEntryPoint(scheduledFixture,
+      { STEP: "decide", COMMIT: regenerated, EVENT_SHA: remoteBranch(scheduledFixture.remote, DEFAULT) });
+    const unnamed = runEntryPoint(scheduledFixture, { STEP: "decide", COMMIT: regenerated, EVENT_SHA: regenerated });
+
+    expect(named.output).toBe(`acts=true\ncommit=${regenerated}\n`);
+    expect(unnamed.output).toBe("acts=false\ncommit=\n");
+  });
+
+  it("still refuses a stray commit on the default branch when a scheduled run promotes", () => {
+    const scheduledFixture = fixture();
+    const { remote, author } = scheduledFixture;
+    git(author, "checkout", "--quiet", DEFAULT);
+    const stray = commit(author, "source.txt", "fixed on the default branch\n", "fix: made on the wrong branch");
+    git(author, "push", "--quiet", "origin", DEFAULT);
+    const before = remoteBranch(remote, DEFAULT);
+
+    const result = runEntryPoint(scheduledFixture,
+      { STEP: "promote", COMMIT: remoteBranch(remote, DEVELOPMENT), EVENT_SHA: before });
+
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain(`::error::stray-commit: `);
+    expect(result.stdout).toContain(`git cherry-pick ${stray}`);
+    expect(remoteBranch(remote, DEFAULT)).toBe(before);
   });
 });

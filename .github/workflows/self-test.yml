@@ -128,6 +128,58 @@ jobs:
             [ "$RESOLVED" = "$EXPECTED" ] || { echo "::error::expected the branch $EXPECTED, got '$RESOLVED'"; exit 1; }
           fi
 
+  # A scheduled caller has no other way to name the commit it tests and promotes than this output.
+  regenerate-commit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Expect the commit output wired to the step that pushes
+        shell: bash
+        run: |
+          step=$(yq '.jobs.regenerate.steps[] | select(.name == "Commit changes") | .id' .github/workflows/regenerate.yml)
+          job=$(yq '.jobs.regenerate.outputs.commit' .github/workflows/regenerate.yml)
+          workflow=$(yq '.on.workflow_call.outputs.commit.value' .github/workflows/regenerate.yml)
+          # Spelled apart so Actions does not evaluate the expression this compares against.
+          dollar='$'
+          [ -n "$step" ] && [ "$step" != null ] || { echo "::error::the step 'Commit changes' has no id"; exit 1; }
+          [ "$job" = "${dollar}{{ steps.$step.outputs.sha }}" ] || { echo "::error::the job output commit reads '$job', not the sha of the step '$step'"; exit 1; }
+          [ "$workflow" = "${dollar}{{ jobs.regenerate.outputs.commit }}" ] || { echo "::error::the workflow output commit reads '$workflow'"; exit 1; }
+      - name: Take the step regenerate.yml runs
+        shell: bash
+        run: node .github/self-test/step-run.ts .github/workflows/regenerate.yml regenerate "Commit changes" > "$RUNNER_TEMP/commit.sh"
+      - name: Stage a regenerated file on a fixture's development branch
+        shell: bash
+        run: |
+          git init --quiet --bare --initial-branch=work-line "$RUNNER_TEMP/origin.git"
+          git clone --quiet "$RUNNER_TEMP/origin.git" "$RUNNER_TEMP/work"
+          cd "$RUNNER_TEMP/work"
+          git config user.name test
+          git config user.email test@example.com
+          git commit --quiet --allow-empty -m init
+          git push --quiet origin HEAD:work-line
+          echo regenerated > generated.json
+          git add generated.json
+      - name: Commit changes
+        id: commit
+        shell: bash
+        working-directory: ${{ runner.temp }}/work
+        env:
+          COMMIT_MESSAGE: 'chore: regenerate the fixture'
+          BRANCH: work-line
+        run: bash -eo pipefail "$RUNNER_TEMP/commit.sh"
+      - name: Expect the output to be the regenerated commit the branch now holds
+        shell: bash
+        env:
+          COMMIT: ${{ steps.commit.outputs.sha }}
+        run: |
+          pushed=$(git -C "$RUNNER_TEMP/origin.git" rev-parse refs/heads/work-line)
+          [ -n "$COMMIT" ] && [ "$COMMIT" = "$pushed" ] || { echo "::error::expected the commit output $pushed, got '$COMMIT'"; exit 1; }
+          subject=$(git -C "$RUNNER_TEMP/origin.git" log -1 --format=%s "$pushed")
+          [ "$subject" = "chore: regenerate the fixture" ] || { echo "::error::the branch tip is '$subject', not the regenerated commit"; exit 1; }
+
   node-dependencies:
     strategy:
       fail-fast: false
@@ -368,6 +420,7 @@ jobs:
       - library-without-binary
       - library-target
       - regenerate-branch
+      - regenerate-commit
       - dependencies-valid
       - siblings-no-token
       - dependencies-refused
