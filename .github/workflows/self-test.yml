@@ -22,6 +22,120 @@ jobs:
       toolchains: node
       node_build: ''
 
+  # The release job is skipped, but a called job's permissions are checked against the caller's before any runs.
+  library-without-binary:
+    permissions:
+      contents: write
+    uses: ./.github/workflows/library.yml
+    with:
+      source_dir: .github/self-test/library
+      declaration: .github/self-test/library/library.json
+      release: false
+
+  # A called workflow that fails reddens the run, so a refusal is proven on the very step text the workflow ships.
+  library-target:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { case: two-shared, refusal: 'exactly one SHARED library target, the binary the declaration describes; found 2' }
+          - { case: no-shared, refusal: 'exactly one SHARED library target, the binary the declaration describes; found 0' }
+          - { case: unmatched, refusal: 'the shared target self_test_unmatched has no .so artifact' }
+          - { case: versioned, artifact: libself_test_versioned.so }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Take the steps library.yml runs
+        shell: bash
+        run: |
+          for step in "Configure" "Find the shared library target" "Collect the shared library"; do
+            yq ".jobs.build.steps[] | select(.name == \"$step\") | .run" .github/workflows/library.yml > "$RUNNER_TEMP/$step.sh"
+            [ -s "$RUNNER_TEMP/$step.sh" ] || { echo "::error::library.yml has no step '$step'"; exit 1; }
+          done
+      - name: Configure the fixture
+        shell: bash
+        env:
+          SOURCE_DIR: .github/self-test/library-target/${{ matrix.case }}
+        run: bash "$RUNNER_TEMP/Configure.sh"
+      - name: Find the shared library target
+        id: target
+        continue-on-error: true
+        shell: bash
+        env:
+          EXTENSION: so
+        run: bash "$RUNNER_TEMP/Find the shared library target.sh" 2>&1 | tee "$RUNNER_TEMP/target.log"
+      - name: Expect this outcome and nothing else
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.target.outcome }}
+          REFUSAL: ${{ matrix.refusal }}
+          EXPECTED_ARTIFACT: ${{ matrix.artifact }}
+          ARTIFACT: ${{ steps.target.outputs.artifact }}
+        run: |
+          if [ -n "$REFUSAL" ]; then
+            [ "$OUTCOME" = failure ] || { echo "::error::expected the target to be refused, it ended $OUTCOME"; exit 1; }
+            grep -qF -- "$REFUSAL" "$RUNNER_TEMP/target.log" || { echo "::error::expected the refusal '$REFUSAL'"; exit 1; }
+          else
+            [ "$OUTCOME" = success ] || { echo "::error::expected the target to be found, it ended $OUTCOME"; exit 1; }
+            [ "$ARTIFACT" = "$EXPECTED_ARTIFACT" ] || { echo "::error::expected the artifact $EXPECTED_ARTIFACT, got '$ARTIFACT'"; exit 1; }
+          fi
+      - name: Build the fixture
+        if: ${{ matrix.artifact != '' }}
+        shell: bash
+        run: cmake --build build --config Release
+      - name: Collect the shared library
+        if: ${{ matrix.artifact != '' }}
+        shell: bash
+        env:
+          BINARY: ${{ steps.target.outputs.binary }}
+          ARTIFACT: ${{ steps.target.outputs.artifact }}
+          PLATFORM: linux-x64
+          EXTENSION: so
+        run: |
+          bash "$RUNNER_TEMP/Collect the shared library.sh"
+          collected="dist/$BINARY-linux-x64.so"
+          [ -f "$collected" ] && [ ! -L "$collected" ] || { echo "::error::expected $collected as the library itself, not a link"; exit 1; }
+
+  regenerate-branch:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { input: '', variable: '', refusal: 'neither the branch input nor the DEVELOPMENT_BRANCH variable is set' }
+          - { input: '', variable: from-variable, branch: from-variable }
+          - { input: from-input, variable: from-variable, branch: from-input }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Take the step regenerate.yml runs
+        shell: bash
+        run: |
+          yq '.jobs.regenerate.steps[] | select(.name == "Resolve the branch") | .run' .github/workflows/regenerate.yml > "$RUNNER_TEMP/resolve.sh"
+          [ -s "$RUNNER_TEMP/resolve.sh" ] || { echo "::error::regenerate.yml has no step 'Resolve the branch'"; exit 1; }
+      - name: Resolve the branch
+        id: branch
+        continue-on-error: true
+        shell: bash
+        env:
+          INPUT: ${{ matrix.input }}
+          VARIABLE: ${{ matrix.variable }}
+        run: bash "$RUNNER_TEMP/resolve.sh" 2>&1 | tee "$RUNNER_TEMP/resolve.log"
+      - name: Expect this outcome and nothing else
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.branch.outcome }}
+          REFUSAL: ${{ matrix.refusal }}
+          EXPECTED: ${{ matrix.branch }}
+          RESOLVED: ${{ steps.branch.outputs.name }}
+        run: |
+          if [ -n "$REFUSAL" ]; then
+            [ "$OUTCOME" = failure ] || { echo "::error::expected no branch to resolve, it ended $OUTCOME"; exit 1; }
+            grep -qF -- "$REFUSAL" "$RUNNER_TEMP/resolve.log" || { echo "::error::expected the refusal '$REFUSAL'"; exit 1; }
+          else
+            [ "$OUTCOME" = success ] || { echo "::error::expected the branch to resolve, it ended $OUTCOME"; exit 1; }
+            [ "$RESOLVED" = "$EXPECTED" ] || { echo "::error::expected the branch $EXPECTED, got '$RESOLVED'"; exit 1; }
+          fi
+
   dependencies-valid:
     strategy:
       fail-fast: false
