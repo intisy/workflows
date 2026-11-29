@@ -3,18 +3,20 @@ name: Regenerate
 # Runs a repository's own generator and commits what it wrote, so a generated
 # file that nothing regenerates cannot sit stale while looking live.
 #
-# The promotion to a default branch is NOT here: merge.yml already does it, and
-# its generated_paths input takes the same spelling as this workflow's paths.
+# The promotion to a default branch is NOT here: promote.yml does it, as a job
+# that needs this one.
 
 on:
   workflow_call:
     inputs:
       branch:
         description: >-
-          Branch the generator runs on and the commit lands on. No default: a generated file belongs
-          on whichever branch the repository develops on, and that is not the same branch everywhere.
-        required: true
+          Branch the generator runs on and the commit lands on; empty takes the DEVELOPMENT_BRANCH
+          variable, and with neither set the run fails rather than commit untested work onto the
+          default branch.
+        required: false
         type: string
+        default: ''
       command:
         description: >-
           What to run, e.g. "npm run generate". The logic stays in the repository, where it already
@@ -23,8 +25,7 @@ on:
         type: string
       paths:
         description: >-
-          Newline separated file paths the generator writes, matching merge.yml's generated_paths
-          spelling. Files only, not directories.
+          Newline separated file paths the generator writes. Files only, not directories.
         required: true
         type: string
       skip_if_only:
@@ -63,10 +64,24 @@ jobs:
     outputs:
       committed: ${{ steps.diff.outputs.changed }}
     steps:
+      - name: Resolve the branch
+        id: branch
+        shell: bash
+        env:
+          INPUT: ${{ inputs.branch }}
+          VARIABLE: ${{ vars.DEVELOPMENT_BRANCH }}
+        run: |
+          branch="${INPUT:-$VARIABLE}"
+          if [ -z "$branch" ]; then
+            echo "::error::neither the branch input nor the DEVELOPMENT_BRANCH variable is set, so there is no development branch to regenerate on. Set the DEVELOPMENT_BRANCH variable, or pass branch."
+            exit 1
+          fi
+          echo "name=$branch" >> "$GITHUB_OUTPUT"
+
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.branch }}
+          ref: ${{ steps.branch.outputs.name }}
           token: ${{ secrets.envPAT || github.token }}
 
       - name: Setup Node.js
@@ -97,7 +112,7 @@ jobs:
         shell: bash
         env:
           COMMIT_MESSAGE: ${{ inputs.commit_message }}
-          BRANCH: ${{ inputs.branch }}
+          BRANCH: ${{ steps.branch.outputs.name }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
