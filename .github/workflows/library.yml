@@ -100,9 +100,12 @@ jobs:
           echo "artifact=$artifact" >> "$GITHUB_OUTPUT"
           echo "the binary is the shared target $name, built as $artifact"
 
+      # A release ships the one binary, so the repository's tests and their own toolchains stay test.yml's.
       - name: Build
         shell: bash
-        run: cmake --build build --config Release
+        env:
+          BINARY: ${{ steps.target.outputs.binary }}
+        run: cmake --build build --config Release --target "$BINARY"
 
       - name: Collect the shared library
         shell: bash
