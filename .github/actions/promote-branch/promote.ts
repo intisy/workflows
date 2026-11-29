@@ -16,10 +16,11 @@ export interface Options extends Branches {
   into: Target;
 }
 
-/** The event that started the caller's run, as `github.event_name` and `github.ref` give it. */
+/** The event that started the caller's run, as `github.event_name`, `github.ref` and `github.sha` give it. */
 export interface RunEvent {
   name: string;
   ref: string;
+  sha: string;
 }
 
 export interface Decision {
@@ -97,6 +98,14 @@ function isPushedByPerson(event: RunEvent): boolean {
   return (event.name === "push" && event.ref.startsWith("refs/tags/")) || event.name === "workflow_dispatch";
 }
 
+/**
+ * A scheduled run's own commit is the default branch's tip, so a schedule promotes only a commit its caller names: the
+ * one a job of that run wrote to the development branch and tested.
+ */
+function callerNamesCommit(options: Options, event: RunEvent): boolean {
+  return options.commit !== event.sha;
+}
+
 export function decide(cwd: string, options: Options, event: RunEvent): Decision {
   const { defaultBranch, developmentBranch, into } = options;
   if (developmentBranch === defaultBranch) {
@@ -114,7 +123,11 @@ export function decide(cwd: string, options: Options, event: RunEvent): Decision
   if (event.name === "push" && event.ref === `refs/heads/${developmentBranch}`) {
     return { acts: true, reason: `a push to ${developmentBranch} promotes into ${defaultBranch}` };
   }
-  if (!isPushedByPerson(event)) {
+  if (event.name === "schedule") {
+    if (!callerNamesCommit(options, event)) {
+      return { acts: false, reason: "a scheduled run promotes only a commit its caller names as commit" };
+    }
+  } else if (!isPushedByPerson(event)) {
     return { acts: false, reason: `${event.name} of ${event.ref} is not a push to ${developmentBranch}` };
   }
   fetch(cwd);
@@ -318,7 +331,8 @@ function runStep(env: NodeJS.ProcessEnv): void {
   const options = optionsFromEnv(cwd, env);
   console.log(`default branch ${options.defaultBranch}, development branch ${options.developmentBranch}`);
   if (env.STEP === "decide") {
-    const decision = decide(cwd, options, { name: env.EVENT_NAME ?? "", ref: env.EVENT_REF ?? "" });
+    const decision = decide(cwd, options,
+      { name: env.EVENT_NAME ?? "", ref: env.EVENT_REF ?? "", sha: env.EVENT_SHA ?? "" });
     console.log(decision.acts ? decision.reason : `::notice::promotion skipped: ${decision.reason}`);
     appendFileSync(env.GITHUB_OUTPUT ?? "", `acts=${decision.acts}\n`);
     return;
