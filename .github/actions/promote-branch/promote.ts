@@ -123,35 +123,48 @@ export function decide(cwd: string, options: Options, event: RunEvent): Decision
     : { acts: false, reason: `${options.commit} is not reachable from ${developmentBranch}` };
 }
 
+function lines(text: string): string[] {
+  return text.split("\n").filter(line => line !== "");
+}
+
 /**
- * @implNote A promotion merge changes nothing outside the README relative to the development commit it merged, so
- * any other path that differs between the default branch and its merge base with development came from a commit made
- * on the default branch itself. No list of promotion commits is needed to tell them apart.
+ * @implNote A commit made on the default branch is carried once the commit being promoted holds its patch (a
+ * cherry-pick) or the same content at every path it changed (carried by hand), so a cherry-pick ends the refusal even
+ * though the merge base does not move. Content the promoted commit lacks always counts, since the merge would drop it.
  */
-function refuseStrayCommits(cwd: string, defaultTip: string, developmentTip: string, defaultBranch: string,
-  developmentBranch: string): void {
-  let base: string;
+function refuseStrayCommits(cwd: string, defaultTip: string, commit: string, developmentTip: string,
+  defaultBranch: string, developmentBranch: string): void {
   try {
-    base = git(cwd, ["merge-base", defaultTip, developmentTip]);
+    git(cwd, ["merge-base", defaultTip, developmentTip]);
   } catch {
     throw new PromotionRefused("stray-commit",
       `${defaultBranch} and ${developmentBranch} share no history, so ${defaultBranch} cannot be checked for commits `
       + `made on it; join their histories by hand`);
   }
-  const strayPaths = git(cwd, ["diff", "--name-only", base, defaultTip, "--", ".", OUTSIDE_README]);
-  if (strayPaths === "") {
+  const differing = new Set(lines(git(cwd, ["diff", "--name-only", commit, defaultTip, "--", ".", OUTSIDE_README])));
+  if (differing.size === 0) {
     return;
   }
-  const strayCommits = git(cwd, ["log", "--no-merges", "--reverse", "--format=%H %s", `${base}..${defaultTip}`,
-    "--", ".", OUTSIDE_README]).split("\n").filter(line => line !== "");
-  const named = strayCommits.map(line => {
-    const [sha] = line.split(" ");
-    return `  ${line}\n    carry it with: git cherry-pick ${sha}`;
-  });
+  const madeOnDefault = new Set(lines(git(cwd, ["rev-list", defaultTip, `^${developmentTip}`])));
+  const uncarried = lines(git(cwd, ["rev-list", "--reverse", "--right-only", "--cherry-pick", "--no-merges",
+    `${commit}...${defaultTip}`, "--", ".", OUTSIDE_README])).filter(sha => madeOnDefault.has(sha));
+  const stray = uncarried
+    .map(sha => ({
+      sha,
+      subject: git(cwd, ["log", "-1", "--format=%s", sha]),
+      paths: lines(git(cwd, ["diff-tree", "--no-commit-id", "--name-only", "-r", sha, "--", ".", OUTSIDE_README]))
+        .filter(path => differing.has(path)),
+    }))
+    .filter(candidate => candidate.paths.length > 0);
+  if (stray.length === 0) {
+    return;
+  }
+  const named = stray.map(({ sha, subject }) => `  ${sha} ${subject}\n    carry it with: git cherry-pick ${sha}`);
+  const paths = [...new Set(stray.flatMap(candidate => candidate.paths))];
   throw new PromotionRefused("stray-commit",
     `${defaultBranch} holds commits that ${developmentBranch} lacks and that change more than ${GENERATED_README}:\n`
     + `${named.join("\n")}\n`
-    + `paths: ${strayPaths.split("\n").join(", ")}\n`
+    + `paths: ${paths.join(", ")}\n`
     + `cherry-pick each onto ${developmentBranch} and push it there; the next promotion then lands`);
 }
 
@@ -193,7 +206,7 @@ function promoteIntoDefault(cwd: string, options: Options, commit: string): stri
     throw new PromotionRefused("not-on-development",
       `${commit} is not on ${developmentBranch}, and only a commit there is promoted`);
   }
-  refuseStrayCommits(cwd, defaultTip, developmentTip, defaultBranch, developmentBranch);
+  refuseStrayCommits(cwd, defaultTip, commit, developmentTip, defaultBranch, developmentBranch);
   if (isAncestor(cwd, commit, defaultTip)) {
     console.log(`${defaultBranch} already contains ${commit}`);
     return defaultTip;
