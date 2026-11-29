@@ -12,7 +12,8 @@ on:
       branch:
         description: >-
           Branch the generator runs on and the commit lands on; empty takes the DEVELOPMENT_BRANCH
-          variable, else the default branch, as promote.yml resolves its development branch.
+          variable, and with neither set the run fails rather than commit untested work onto the
+          default branch.
         required: false
         type: string
         default: ''
@@ -63,19 +64,17 @@ jobs:
     outputs:
       committed: ${{ steps.diff.outputs.changed }}
     steps:
-      # A scheduled run's event carries no repository, so the default branch is asked of the API.
       - name: Resolve the branch
         id: branch
         shell: bash
         env:
           INPUT: ${{ inputs.branch }}
           VARIABLE: ${{ vars.DEVELOPMENT_BRANCH }}
-          GH_TOKEN: ${{ github.token }}
         run: |
           branch="${INPUT:-$VARIABLE}"
           if [ -z "$branch" ]; then
-            branch=$(gh api "repos/$GITHUB_REPOSITORY" --jq .default_branch)
-            echo "::notice::no branch input and no DEVELOPMENT_BRANCH variable, so this regenerates on the default branch $branch"
+            echo "::error::neither the branch input nor the DEVELOPMENT_BRANCH variable is set, so there is no development branch to regenerate on. Set the DEVELOPMENT_BRANCH variable, or pass branch."
+            exit 1
           fi
           echo "name=$branch" >> "$GITHUB_OUTPUT"
 
