@@ -1,0 +1,10 @@
+{
+  "name": "self-test-node-dependencies",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "self-test-first": "file:./first",
+    "self-test-second": "file:second/",
+    "self-test-plain": "file:plain"
+  }
+}
