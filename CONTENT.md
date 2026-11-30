@@ -106,10 +106,9 @@ jobs:
       envPAT: ${{ secrets.PAT }}
 ```
 
-The `command` is the repository's own, because that is where the logic already lives, and `paths`
-takes `merge.yml`'s `generated_paths` spelling so a caller that regenerates and then promotes reads
-alike. **The promotion is not here**: `merge.yml` already does it, and `regenerate.yml` publishes a
-`committed` output so a caller can gate it on something having changed.
+The `command` is the repository's own, because that is where the logic already lives. **The
+promotion is not here**: `promote.yml` does it after the caller's tests, and `regenerate.yml` publishes
+a `committed` output so a caller can gate it on something having changed.
 
 **`skip_if_only` is the input the design turns on.** A generator that stamps its own run into its
 output changes its file on every run, so a scheduled job committing whatever it wrote would commit
@@ -310,7 +309,7 @@ A caller's own `on: push: branches:` trigger is the only place a branch name may
 literally, because a reusable workflow cannot parameterise its own trigger.
 
 Everywhere else, a reusable workflow takes the branch as an input: `default_branch` for the branch
-it works on, `source` and `target` for the two ends of a merge. So no reusable workflow here
+it works on, `development_branch` for the branch work lands on. So no reusable workflow here
 contains `main`, `master`, `stable`, `development` or `experimental` as a literal, and
 `npm-dual-publish`'s `workflow check` fails when one appears.
 
