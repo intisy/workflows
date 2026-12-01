@@ -30,8 +30,16 @@ runs:
         mkdir -p "$destination"
         cd "$destination"
         release="https://github.com/Kitware/CMake/releases/download/v$VERSION"
-        curl -sSfL --retry 3 -o "$archive" "$release/$archive"
-        curl -sSfL --retry 3 -o checksums.txt "$release/cmake-$VERSION-SHA-256.txt"
+        # curl's plain --retry skips statuses it does not class as transient, and GitHub's release CDN has answered 618.
+        download() {
+          status=$(curl -sSfL --retry 5 --retry-all-errors --retry-max-time 300 -w '%{http_code}' -o "$1" "$2") || true
+          if [ "$status" != 200 ]; then
+            echo "::error::downloading $2 answered status ${status:-none} after retrying."
+            exit 1
+          fi
+        }
+        download "$archive" "$release/$archive"
+        download checksums.txt "$release/cmake-$VERSION-SHA-256.txt"
 
         expected=$(awk -v name="$archive" '$2 == name { print $1 }' checksums.txt)
         if [ -z "$expected" ]; then
