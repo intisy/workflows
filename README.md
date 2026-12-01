@@ -110,10 +110,9 @@ jobs:
       envPAT: ${{ secrets.PAT }}
 ```
 
-The `command` is the repository's own, because that is where the logic already lives, and `paths`
-takes `merge.yml`'s `generated_paths` spelling so a caller that regenerates and then promotes reads
-alike. **The promotion is not here**: `merge.yml` already does it, and `regenerate.yml` publishes a
-`committed` output so a caller can gate it on something having changed.
+The `command` is the repository's own, because that is where the logic already lives. **The
+promotion is not here**: `promote.yml` does it after the caller's tests, and `regenerate.yml` publishes
+a `committed` output so a caller can gate it on something having changed.
 
 **`skip_if_only` is the input the design turns on.** A generator that stamps its own run into its
 output changes its file on every run, so a scheduled job committing whatever it wrote would commit
@@ -154,14 +153,14 @@ jobs:
 
 `purity` and `names` read the workspace, `parity` reads it against the `MODULES` list of the core the
 repository under test pins, checked out at its `siblings/core` by the repository's own
-`.weivel/repo.json`, and needs `language`. `core-gate`, `core-sources`, `benchmark` and `vectors` (the kit's
+`repo.json`, and needs `language`. `core-gate`, `core-sources`, `benchmark` and `vectors` (the kit's
 `vectors/core` corpus, sat by the core under test) read the core itself, so they are refused unless
 `role` is `core`, and for that role the kit is built against the checkout under test rather than its
 pinned core. The kit is built in Release, since a timing verdict from an
 unoptimised build means nothing.
 
 A language implementation, any `role` but `core`, `standard` and `kit`, is checked only by the kit it
-adopted: a run whose `kit_ref` is not the commit its `.weivel/repo.json` pins the kit at fails, naming
+adopted: a run whose `kit_ref` is not the commit its `repo.json` pins the kit at fails, naming
 both, before anything is built (`.github/actions/check-kit-pin`). The pin is the dependency whose `id`
 is the kit repository's own, whatever import name the repository gives it. So its drift caller's `kit_ref` and
 that pin move in one change. `core` and `standard` cannot pin the kit, which pins them, so their
@@ -314,7 +313,7 @@ A caller's own `on: push: branches:` trigger is the only place a branch name may
 literally, because a reusable workflow cannot parameterise its own trigger.
 
 Everywhere else, a reusable workflow takes the branch as an input: `default_branch` for the branch
-it works on, `source` and `target` for the two ends of a merge. So no reusable workflow here
+it works on, `development_branch` for the branch work lands on. So no reusable workflow here
 contains `main`, `master`, `stable`, `development` or `experimental` as a literal, and
 `npm-dual-publish`'s `workflow check` fails when one appears.
 
