@@ -431,3 +431,13 @@ jobs:
     permissions:
       contents: write
     uses: ./.github/workflows/promote.yml
+
+  # A promotion pushed with the job token starts no workflow, so Self: readme never sees it; the render follows here.
+  readme:
+    needs: promote
+    if: ${{ github.event_name == 'push' && github.ref_name == vars.DEVELOPMENT_BRANCH }}
+    permissions:
+      contents: write
+    uses: ./.github/workflows/readme.yml
+    with:
+      repository: ${{ github.repository }}

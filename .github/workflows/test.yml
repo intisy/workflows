@@ -222,6 +222,19 @@ jobs:
           submodules: ${{ inputs.submodules }}
           token: ${{ secrets.envPAT || github.token }}
 
+      # The default branch is exempt: it carries the generated README that the gitignore keeps off development.
+      - name: Refuse a tracked file the gitignore excludes
+        if: ${{ github.ref_name != github.event.repository.default_branch && github.base_ref != github.event.repository.default_branch }}
+        shell: bash
+        run: |
+          ignored=$(git ls-files -ci --exclude-standard)
+          if [ -n "$ignored" ]; then
+            while IFS= read -r path; do
+              echo "::error file=$path::$path is tracked although the gitignore excludes it; untrack it, or negate the pattern if it is tracked on purpose."
+            done <<< "$ignored"
+            exit 1
+          fi
+
       # Before any toolchain, because a CRLF blob reddens one platform for a
       # reason that has nothing to do with the change, and the point is to say
       # so rather than to let a byte comparison fail later and elsewhere. It
