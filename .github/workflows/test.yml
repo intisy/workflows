@@ -162,6 +162,14 @@ on:
         required: false
         type: string
         default: ''
+      siblings_artifact:
+        description: >-
+          Name of an artifact of this workflow run, unpacked into siblings/ in place of the checkout of
+          the dependencies the repo file names, for a caller whose own earlier job placed them. Empty
+          checks them out from the repo file.
+        required: false
+        type: string
+        default: ''
       line_endings:
         description: >-
           Fail when a tracked file is committed with CRLF. Off by default because fourteen
@@ -291,9 +299,16 @@ jobs:
           echo "::add-mask::$token"
           echo "token=$token" >> "$GITHUB_OUTPUT"
 
+      - name: Unpack the siblings artifact
+        if: ${{ inputs.siblings_artifact != '' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.siblings_artifact }}
+          path: siblings
+
       - name: Check out the dependencies the repo file names
         id: dependencies
-        if: ${{ hashFiles('repo.json') != '' }}
+        if: ${{ inputs.siblings_artifact == '' && hashFiles('repo.json') != '' }}
         uses: intisy/workflows/.github/actions/checkout-dependencies@main
         with:
           token: ${{ steps.broker.outputs.token || secrets.envPAT || github.token }}
