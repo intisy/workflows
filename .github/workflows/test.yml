@@ -33,9 +33,10 @@ on:
         type: string
         default: '24'
       node_install:
+        description: 'Install command; empty runs npm ci where a package-lock.json is committed, else npm install'
         required: false
         type: string
-        default: 'npm install'
+        default: ''
       node_build:
         description: 'Empty skips the node build'
         required: false
@@ -440,8 +441,16 @@ jobs:
       - name: Install node dependencies
         if: ${{ steps.detect.outputs.node != '' }}
         shell: bash
-        run: ${{ inputs.node_install }}
+        run: |
+          if [ -n "$NODE_INSTALL" ]; then
+            eval "$NODE_INSTALL"
+          elif [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
         env:
+          NODE_INSTALL: ${{ inputs.node_install }}
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.envPAT || steps.broker.outputs.token || github.token }}
           GH_TOKEN: ${{ secrets.envPAT || steps.broker.outputs.token || github.token }}
