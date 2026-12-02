@@ -14,6 +14,28 @@ jobs:
       toolchains: node
       node_build: ''
 
+  siblings-artifact-upload:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          mkdir -p siblings/probe
+          echo "run-$GITHUB_RUN_ID" > siblings/probe/marker.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: self-test-siblings
+          path: siblings/
+
+  siblings-artifact:
+    needs: siblings-artifact-upload
+    uses: ./.github/workflows/test.yml
+    with:
+      toolchains: none
+      siblings_artifact: self-test-siblings
+      post_test: >-
+        grep -qx "run-$GITHUB_RUN_ID" siblings/probe/marker.txt
+        || { echo "::error::siblings/probe/marker.txt is not the one this run uploaded"; exit 1; }
+
   # The release job is skipped, but a called job's permissions are checked against the caller's before any runs.
   library-without-binary:
     permissions:
@@ -416,6 +438,7 @@ jobs:
   promote:
     needs:
       - actions
+      - siblings-artifact
       - node-dependencies
       - library-without-binary
       - library-target
