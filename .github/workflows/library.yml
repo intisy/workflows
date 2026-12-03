@@ -18,6 +18,21 @@ on:
         required: false
         type: boolean
         default: true
+      siblings_artifact:
+        description: >-
+          Name of an artifact of this workflow run, unpacked into siblings/ under source_dir in place of
+          the checkout of the dependencies the repo file names, for a caller whose own earlier job placed
+          them. Empty checks them out from the repo file.
+        required: false
+        type: string
+        default: ''
+      package_name:
+        description: >-
+          The import name the released library.json carries, stamped by the caller. Empty releases the
+          declaration as written; a declaration stating a different importName is refused.
+        required: false
+        type: string
+        default: ''
     secrets:
       envPAT:
         description: 'Token used for the dependency checkouts and for creating the release; falls back to the job token'
@@ -49,8 +64,15 @@ jobs:
           token: ${{ github.token }}
           persist-credentials: false
 
+      - name: Unpack the siblings artifact
+        if: ${{ inputs.siblings_artifact != '' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.siblings_artifact }}
+          path: ${{ inputs.source_dir }}/siblings
+
       - name: Check out the dependencies the repo file names
-        if: ${{ hashFiles(format('{0}/repo.json', inputs.source_dir)) != '' }}
+        if: ${{ inputs.siblings_artifact == '' && hashFiles(format('{0}/repo.json', inputs.source_dir)) != '' }}
         uses: intisy/workflows/.github/actions/checkout-dependencies@main
         with:
           token: ${{ secrets.envPAT || github.token }}
@@ -153,7 +175,21 @@ jobs:
         shell: bash
         env:
           DECLARATION: ${{ inputs.declaration }}
-        run: cp "$DECLARATION" assets/library.json
+          PACKAGE_NAME: ${{ inputs.package_name }}
+        run: |
+          set -euo pipefail
+          mkdir -p assets
+          if [ -z "$PACKAGE_NAME" ]; then
+            cp "$DECLARATION" assets/library.json
+            exit 0
+          fi
+          stated=$(jq -r '.importName // ""' "$DECLARATION" | tr -d '\r')
+          if [ -n "$stated" ] && [ "$stated" != "$PACKAGE_NAME" ]; then
+            echo "::error::$DECLARATION states importName '$stated' and the stamped package_name is '$PACKAGE_NAME'. Fix: delete importName from the declaration, so the stamp is its one source."
+            exit 1
+          fi
+          jq --arg name "$PACKAGE_NAME" '.importName = $name' "$DECLARATION" > assets/library.json
+          echo "the released declaration carries importName $PACKAGE_NAME"
 
       - name: Write SHA256SUMS
         shell: bash
