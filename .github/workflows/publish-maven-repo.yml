@@ -38,6 +38,16 @@ on:
         required: false
         type: string
         default: 'version'
+      maven_group:
+        description: 'Maven group passed to the gradle task as -Pgroup, which Gradle sets as the project group; empty lets the build decide'
+        required: false
+        type: string
+        default: ''
+      artifact_id:
+        description: 'Maven artifact passed to the gradle task as -Partifact_id, for the build to read; empty lets the build decide'
+        required: false
+        type: string
+        default: ''
       pages_branch:
         required: false
         type: string
@@ -108,8 +118,28 @@ jobs:
             echo "No version given; the build decides its own."
           fi
 
+      - name: Resolve the stamped coordinates
+        id: coordinates
+        env:
+          MAVEN_GROUP: ${{ inputs.maven_group }}
+          ARTIFACT_ID: ${{ inputs.artifact_id }}
+        run: |
+          set -euo pipefail
+          arguments=""
+          for pair in "maven_group=$MAVEN_GROUP" "artifact_id=$ARTIFACT_ID"; do
+            value="${pair#*=}"
+            [ -n "$value" ] || continue
+            if ! printf '%s' "$value" | grep -Eqx '[A-Za-z0-9_.-]+'; then
+              echo "::error::${pair%%=*} '$value' is not a Maven coordinate: letters, digits, dot, dash and underscore only."
+              exit 1
+            fi
+          done
+          [ -z "$MAVEN_GROUP" ] || arguments="-Pgroup=$MAVEN_GROUP"
+          [ -z "$ARTIFACT_ID" ] || arguments="${arguments:+$arguments }-Partifact_id=$ARTIFACT_ID"
+          echo "gradle=$arguments" >> "$GITHUB_OUTPUT"
+
       - name: Stage the Maven layout
-        run: ./gradlew ${{ inputs.gradle_task }} ${{ steps.version.outputs.arg }} ${{ inputs.gradle_args }}
+        run: ./gradlew ${{ inputs.gradle_task }} ${{ steps.version.outputs.arg }} ${{ steps.coordinates.outputs.gradle }} ${{ inputs.gradle_args }}
 
       - name: Check the staging directory has content
         run: |

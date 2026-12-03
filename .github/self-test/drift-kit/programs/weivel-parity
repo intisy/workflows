@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -euo pipefail
+marker=$(cat "$1/siblings/probe/marker.txt")
+[ "$marker" = "run-$GITHUB_RUN_ID" ] || { echo "::error::the repository's sibling reads '$marker', not the one this run uploaded"; exit 1; }
+[ "$2" = c ] || { echo "::error::parity was given the language '$2'"; exit 1; }
+echo "parity: the repository's sibling came from this run's siblings artifact"

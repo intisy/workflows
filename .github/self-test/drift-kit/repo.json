@@ -1,0 +1,7 @@
+{
+  "format": 1,
+  "importName": "self-test-drift-kit",
+  "dependencies": [
+    { "importName": "probe", "path": "siblings/probe" }
+  ]
+}
