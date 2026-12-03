@@ -7,9 +7,25 @@ on:
   workflow_call:
     inputs:
       kit_repository:
-        description: 'The conformance kit, as owner/name'
-        required: true
+        description: 'The conformance kit, as owner/name; give it or kit_artifact, never both'
+        required: false
         type: string
+        default: ''
+      kit_artifact:
+        description: >-
+          Name of an artifact of this workflow run holding the kit with its own dependencies already
+          under its siblings/, unpacked in place of the kit checkout, the kit's dependency checkout and
+          the kit pin check, for a caller whose own earlier job placed the kit the repository pins.
+        required: false
+        type: string
+        default: ''
+      siblings_artifact:
+        description: >-
+          Name of an artifact of this workflow run, unpacked into siblings/ in place of the checkout of
+          the dependencies the repository under test pins. Empty checks them out from the repo file.
+        required: false
+        type: string
+        default: ''
       kit_ref:
         description: 'Ref of the kit to run; empty takes its default branch. A language implementation must pass the commit its repo.json pins the kit at'
         required: false
@@ -63,8 +79,23 @@ jobs:
           CHECKS: ${{ inputs.checks }}
           ROLE: ${{ inputs.role }}
           LANGUAGE: ${{ inputs.language }}
+          KIT_REPOSITORY: ${{ inputs.kit_repository }}
+          KIT_REF: ${{ inputs.kit_ref }}
+          KIT_ARTIFACT: ${{ inputs.kit_artifact }}
         run: |
           set -euo pipefail
+          if [ -n "$KIT_REPOSITORY" ] && [ -n "$KIT_ARTIFACT" ]; then
+            echo "::error::kit_repository and kit_artifact both name the kit. Fix: give one of them."
+            exit 1
+          fi
+          if [ -z "$KIT_REPOSITORY" ] && [ -z "$KIT_ARTIFACT" ]; then
+            echo "::error::no kit is named. Fix: give kit_repository or kit_artifact."
+            exit 1
+          fi
+          if [ -n "$KIT_ARTIFACT" ] && [ -n "$KIT_REF" ]; then
+            echo "::error::kit_ref names a commit of kit_repository, and kit_artifact already is the kit. Fix: leave kit_ref empty."
+            exit 1
+          fi
           count=0
           for check in $CHECKS; do
             count=$((count + 1))
@@ -98,6 +129,7 @@ jobs:
           token: ${{ secrets.envPAT || github.token }}
 
       - name: Checkout the kit
+        if: ${{ inputs.kit_artifact == '' }}
         uses: actions/checkout@v4
         with:
           repository: ${{ inputs.kit_repository }}
@@ -105,15 +137,30 @@ jobs:
           path: .drift-kit
           token: ${{ secrets.envPAT || github.token }}
 
+      - name: Unpack the kit artifact
+        if: ${{ inputs.kit_artifact != '' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.kit_artifact }}
+          path: .drift-kit
+
+      - name: Unpack the siblings artifact
+        if: ${{ inputs.siblings_artifact != '' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.siblings_artifact }}
+          path: siblings
+
       - name: Move the kit out of the workspace
         shell: bash
         run: |
           mv .drift-kit "$RUNNER_TEMP/drift-kit"
           echo "DRIFT_KIT=$RUNNER_TEMP/drift-kit" >> "$GITHUB_ENV"
 
-      # core and standard cannot pin the kit, which pins them, and the kit never runs another commit of itself.
+      # core and standard cannot pin the kit, which pins them, and the kit never runs another commit of itself;
+      # a kit artifact's producer placed the commit the repository pins.
       - name: Refuse a kit other than the one the repository pins
-        if: ${{ inputs.role != 'core' && inputs.role != 'standard' && inputs.role != 'kit' }}
+        if: ${{ inputs.kit_artifact == '' && inputs.role != 'core' && inputs.role != 'standard' && inputs.role != 'kit' }}
         uses: intisy/workflows/.github/actions/check-kit-pin@main
         with:
           kit_ref: ${{ inputs.kit_ref }}
@@ -122,7 +169,7 @@ jobs:
           repository_file: repo.json
 
       - name: Check out the dependencies the repository under test pins
-        if: ${{ contains(steps.checks.outputs.padded, ' parity ') }}
+        if: ${{ inputs.siblings_artifact == '' && contains(steps.checks.outputs.padded, ' parity ') }}
         uses: intisy/workflows/.github/actions/checkout-dependencies@main
         with:
           token: ${{ secrets.envPAT || github.token }}
@@ -130,6 +177,7 @@ jobs:
           file: repo.json
 
       - name: Check out the dependencies the kit pins
+        if: ${{ inputs.kit_artifact == '' }}
         uses: intisy/workflows/.github/actions/checkout-dependencies@main
         with:
           token: ${{ secrets.envPAT || github.token }}
@@ -157,7 +205,12 @@ jobs:
               echo "The repository under test replaces the kit's pinned $name."
               swapped=true
             fi
-            git -C "$DRIFT_KIT/$path" log -1 --format="The kit builds against $name %H"
+            # An uploaded artifact carries no .git, so a kit placed by its producer reports no commit here.
+            if [ -e "$DRIFT_KIT/$path/.git" ]; then
+              git -C "$DRIFT_KIT/$path" log -1 --format="The kit builds against $name %H"
+            else
+              echo "The kit builds against $name as its artifact placed it."
+            fi
           done <<< "$kit_dependencies"
           case "$ROLE" in
             core|standard)

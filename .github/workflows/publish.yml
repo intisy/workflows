@@ -154,6 +154,31 @@ on:
         required: false
         type: boolean
         default: false
+      npm_scope:
+        description: 'npm scope, without the leading at sign, stamped onto the package name; the one name it is published under. Not combined with scope, unscoped_name or scoped_only'
+        required: false
+        type: string
+        default: ''
+      package_name:
+        description: 'Package name stamped into package.json before publishing, the scope left to npm_scope; empty keeps the committed name'
+        required: false
+        type: string
+        default: ''
+      repository_url:
+        description: 'URL stamped into package.json as repository.url; empty keeps the committed repository'
+        required: false
+        type: string
+        default: ''
+      maven_group:
+        description: 'Maven group passed to every gradle publish as -Pgroup, which Gradle sets as the project group; refused for a pom build'
+        required: false
+        type: string
+        default: ''
+      artifact_id:
+        description: 'Maven artifact passed to every gradle publish as -Partifact_id, read by the build beside artifact_version; refused for a pom build'
+        required: false
+        type: string
+        default: ''
       pin_file_deps:
         description: 'Rewrite file: dependencies to the published version each one carries'
         required: false
@@ -302,6 +327,32 @@ jobs:
           override: ${{ inputs.toolchains }}
           targets: ${{ inputs.targets }}
 
+      - name: Resolve the stamped coordinates
+        id: coordinates
+        shell: bash
+        env:
+          MAVEN_GROUP: ${{ inputs.maven_group }}
+          ARTIFACT_ID: ${{ inputs.artifact_id }}
+          POM_DEPLOY: ${{ steps.detect.outputs.maven-target != '' && steps.detect.outputs.gradle == '' && steps.detect.outputs.maven != '' }}
+        run: |
+          set -euo pipefail
+          arguments=""
+          for pair in "maven_group=$MAVEN_GROUP" "artifact_id=$ARTIFACT_ID"; do
+            value="${pair#*=}"
+            [ -n "$value" ] || continue
+            if ! printf '%s' "$value" | grep -Eqx '[A-Za-z0-9_.-]+'; then
+              echo "::error::${pair%%=*} '$value' is not a Maven coordinate: letters, digits, dot, dash and underscore only."
+              exit 1
+            fi
+          done
+          if [ -n "$MAVEN_GROUP$ARTIFACT_ID" ] && [ "$POM_DEPLOY" = true ]; then
+            echo "::error::maven_group and artifact_id are stamped through gradle properties, and this repository deploys a pom, whose coordinates are its pom's. Fix: leave both empty."
+            exit 1
+          fi
+          [ -z "$MAVEN_GROUP" ] || arguments="-Pgroup=$MAVEN_GROUP"
+          [ -z "$ARTIFACT_ID" ] || arguments="${arguments:+$arguments }-Partifact_id=$ARTIFACT_ID"
+          echo "gradle=$arguments" >> "$GITHUB_OUTPUT"
+
       - name: Guard against a run that would publish nothing
         if: ${{ steps.detect.outputs.targets == '' && inputs.release_assets == '' && inputs.publish_task == '' }}
         run: |
@@ -399,7 +450,7 @@ jobs:
       - name: Build with gradle
         if: ${{ steps.detect.outputs.gradle != '' && inputs.publish_task == '' && steps.detect.outputs.node == '' }}
         working-directory: ${{ steps.detect.outputs.gradle_root || '.' }}
-        run: ./gradlew ${{ inputs.gradle_build }} ${{ inputs.gradle_args }} -Partifact_version=${{ steps.tag.outputs.name }}
+        run: ./gradlew ${{ inputs.gradle_build }} ${{ inputs.gradle_args }} -Partifact_version=${{ steps.tag.outputs.name }} ${{ steps.coordinates.outputs.gradle }}
         env:
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.envPAT || steps.broker.outputs.token || github.token }}
@@ -513,6 +564,38 @@ jobs:
           VERSION="${TAG#*v}"
           npm version "$VERSION" --allow-same-version --no-git-tag-version
 
+      - name: Stamp the npm coordinates
+        if: ${{ steps.detect.outputs.node != '' && (inputs.npm_scope != '' || inputs.package_name != '' || inputs.repository_url != '') }}
+        shell: bash
+        env:
+          NPM_SCOPE: ${{ inputs.npm_scope }}
+          PACKAGE_NAME: ${{ inputs.package_name }}
+          REPOSITORY_URL: ${{ inputs.repository_url }}
+          SCOPE: ${{ inputs.scope }}
+          UNSCOPED_NAME: ${{ inputs.unscoped_name }}
+          SCOPED_ONLY: ${{ inputs.scoped_only }}
+        run: |
+          set -euo pipefail
+          if [ -n "$NPM_SCOPE$PACKAGE_NAME" ]; then
+            if [ -n "$SCOPE$UNSCOPED_NAME" ] || [ "$SCOPED_ONLY" = true ]; then
+              echo "::error::npm_scope and package_name stamp the one name the package is published under, and scope, unscoped_name and scoped_only name it a second way. Fix: give only one of the two."
+              exit 1
+            fi
+            name="${PACKAGE_NAME:-$(npm pkg get name | jq -r 'if type == "string" then . else "" end')}"
+            if [ -z "$name" ]; then
+              echo "::error::package.json names no package and no package_name was stamped."
+              exit 1
+            fi
+            [ -z "$NPM_SCOPE" ] || name="@$NPM_SCOPE/${name#@*/}"
+            npm pkg set name="$name"
+            echo "the package is published as $name"
+          fi
+          if [ -n "$REPOSITORY_URL" ]; then
+            npm pkg delete repository
+            npm pkg set repository.type=git repository.url="$REPOSITORY_URL"
+            echo "the package names its repository $REPOSITORY_URL"
+          fi
+
       - name: Publish unscoped to npm
         if: ${{ steps.detect.outputs.npm != '' && !inputs.scoped_only }}
         run: npm publish --access public
@@ -551,12 +634,12 @@ jobs:
           for module in $JAR_MODULES; do
             TASKS="$TASKS :$module:jar :$module:publishGithub"
           done
-          ./gradlew $TASKS ${{ inputs.gradle_args }} -Partifact_version=${{ steps.tag.outputs.name }} -x test -x compileTestJava
+          ./gradlew $TASKS ${{ inputs.gradle_args }} -Partifact_version=${{ steps.tag.outputs.name }} ${{ steps.coordinates.outputs.gradle }} -x test -x compileTestJava
 
       - name: Publish with the one-shot gradle task
         if: ${{ inputs.publish_task != '' }}
         working-directory: ${{ steps.detect.outputs.gradle_root || '.' }}
-        run: ./gradlew ${{ inputs.publish_task }} ${{ inputs.gradle_args }} -Partifact_version=${{ steps.tag.outputs.name }}
+        run: ./gradlew ${{ inputs.publish_task }} ${{ inputs.gradle_args }} -Partifact_version=${{ steps.tag.outputs.name }} ${{ steps.coordinates.outputs.gradle }}
         env:
           GITHUB_TOKEN: ${{ secrets.envPAT || steps.broker.outputs.token || github.token }}
           GH_TOKEN: ${{ secrets.envPAT || steps.broker.outputs.token || github.token }}
@@ -564,7 +647,7 @@ jobs:
       - name: Publish to a maven repository
         if: ${{ steps.detect.outputs.maven-target != '' && steps.detect.outputs.gradle != '' }}
         working-directory: ${{ steps.detect.outputs.gradle_root || '.' }}
-        run: ./gradlew publish ${{ inputs.gradle_args }} -Partifact_version=${{ steps.tag.outputs.name }}
+        run: ./gradlew publish ${{ inputs.gradle_args }} -Partifact_version=${{ steps.tag.outputs.name }} ${{ steps.coordinates.outputs.gradle }}
         env:
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.envPAT || steps.broker.outputs.token || github.token }}
@@ -584,7 +667,7 @@ jobs:
         env:
           GRADLE_PUBLISH_KEY: ${{ secrets.envKEY }}
           GRADLE_PUBLISH_SECRET: ${{ secrets.envSECRET }}
-        run: ./gradlew publishPlugins ${{ inputs.gradle_args }} -Partifact_version=${{ steps.tag.outputs.name }}
+        run: ./gradlew publishPlugins ${{ inputs.gradle_args }} -Partifact_version=${{ steps.tag.outputs.name }} ${{ steps.coordinates.outputs.gradle }}
 
       - name: Pack the npm tarball
         if: ${{ inputs.npm_pack && steps.detect.outputs.node != '' }}

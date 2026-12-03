@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -euo pipefail
+kit=$(dirname "$(dirname "$2")")
+marker=$(cat "$kit/siblings/probe/marker.txt")
+[ "$marker" = "kit-run-$GITHUB_RUN_ID" ] || { echo "::error::the kit's own sibling reads '$marker', not the one this run uploaded"; exit 1; }
+echo "names: the kit's own sibling came from this run's kit artifact"

@@ -36,6 +36,233 @@ jobs:
         grep -qx "run-$GITHUB_RUN_ID" siblings/probe/marker.txt
         || { echo "::error::siblings/probe/marker.txt is not the one this run uploaded"; exit 1; }
 
+  library-siblings-artifact:
+    needs: siblings-artifact-upload
+    permissions:
+      contents: write
+    uses: ./.github/workflows/library.yml
+    with:
+      source_dir: .github/self-test/library-siblings
+      declaration: .github/self-test/library-siblings/library.json
+      release: false
+      siblings_artifact: self-test-siblings
+
+  library-declaration:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { case: unstamped, declaration: library/library.json, package: '', name: self-test-library }
+          - { case: stamped-alike, declaration: library/library.json, package: self-test-library, name: self-test-library }
+          - { case: stamped-unnamed, declaration: declaration-unnamed/library.json, package: stamped-library, name: stamped-library }
+          - { case: stamped-apart, declaration: library/library.json, package: stamped-library, refusal: "states importName 'self-test-library' and the stamped package_name is 'stamped-library'" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Take the step library.yml runs
+        shell: bash
+        run: node .github/self-test/step-run.ts .github/workflows/library.yml release "Add the declaration" > "$RUNNER_TEMP/declaration.sh"
+      - name: Add the declaration
+        id: declaration
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        env:
+          DECLARATION: ${{ github.workspace }}/.github/self-test/${{ matrix.declaration }}
+          PACKAGE_NAME: ${{ matrix.package }}
+        run: bash "$RUNNER_TEMP/declaration.sh" 2>&1 | tee "$RUNNER_TEMP/declaration.log"
+      - name: Expect this outcome and nothing else
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        env:
+          OUTCOME: ${{ steps.declaration.outcome }}
+          REFUSAL: ${{ matrix.refusal }}
+          EXPECTED: ${{ matrix.name }}
+          PACKAGE_NAME: ${{ matrix.package }}
+          DECLARATION: ${{ github.workspace }}/.github/self-test/${{ matrix.declaration }}
+        run: |
+          if [ -n "$REFUSAL" ]; then
+            [ "$OUTCOME" = failure ] || { echo "::error::expected the declaration to be refused, it ended $OUTCOME"; exit 1; }
+            grep -qF -- "$REFUSAL" declaration.log || { echo "::error::expected the refusal '$REFUSAL'"; exit 1; }
+            exit 0
+          fi
+          [ "$OUTCOME" = success ] || { echo "::error::expected the declaration to be added, it ended $OUTCOME"; exit 1; }
+          if [ -z "$PACKAGE_NAME" ]; then
+            cmp -s "$DECLARATION" assets/library.json || { echo "::error::an unstamped release must ship the declaration byte for byte"; exit 1; }
+          fi
+          actual=$(jq -r .importName assets/library.json)
+          [ "$actual" = "$EXPECTED" ] || { echo "::error::expected importName $EXPECTED, got '$actual'"; exit 1; }
+
+  publish-npm-stamp:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { case: scope-and-name, npm_scope: stamped, package: stamped-name, name: '@stamped/stamped-name', repository: github:committed/place }
+          - { case: scope-only, npm_scope: stamped, name: '@stamped/committed-name', repository: github:committed/place }
+          - { case: name-only, package: stamped-name, name: stamped-name, repository: github:committed/place }
+          - { case: repository-only, repository_url: 'https://example.invalid/stamped', name: '@committed/committed-name', repository: 'https://example.invalid/stamped' }
+          - { case: second-scope, npm_scope: stamped, scope: other, refusal: 'npm_scope and package_name stamp the one name' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Take the step publish.yml runs
+        shell: bash
+        run: |
+          node .github/self-test/step-run.ts .github/workflows/publish.yml publish "Stamp the npm coordinates" > "$RUNNER_TEMP/stamp.sh"
+          mkdir "$RUNNER_TEMP/package"
+          cp .github/self-test/npm-stamp/package.json "$RUNNER_TEMP/package/"
+      - name: Stamp the npm coordinates
+        id: stamp
+        continue-on-error: true
+        shell: bash
+        working-directory: ${{ runner.temp }}/package
+        env:
+          NPM_SCOPE: ${{ matrix.npm_scope }}
+          PACKAGE_NAME: ${{ matrix.package }}
+          REPOSITORY_URL: ${{ matrix.repository_url }}
+          SCOPE: ${{ matrix.scope }}
+          UNSCOPED_NAME: ''
+          SCOPED_ONLY: 'false'
+        run: bash "$RUNNER_TEMP/stamp.sh" 2>&1 | tee "$RUNNER_TEMP/stamp.log"
+      - name: Expect this outcome and nothing else
+        shell: bash
+        working-directory: ${{ runner.temp }}/package
+        env:
+          OUTCOME: ${{ steps.stamp.outcome }}
+          REFUSAL: ${{ matrix.refusal }}
+          EXPECTED_NAME: ${{ matrix.name }}
+          EXPECTED_REPOSITORY: ${{ matrix.repository }}
+        run: |
+          if [ -n "$REFUSAL" ]; then
+            [ "$OUTCOME" = failure ] || { echo "::error::expected the stamp to be refused, it ended $OUTCOME"; exit 1; }
+            grep -qF -- "$REFUSAL" "$RUNNER_TEMP/stamp.log" || { echo "::error::expected the refusal '$REFUSAL'"; exit 1; }
+            exit 0
+          fi
+          [ "$OUTCOME" = success ] || { echo "::error::expected the stamp to pass, it ended $OUTCOME"; exit 1; }
+          name=$(jq -r .name package.json)
+          repository=$(jq -r 'if (.repository | type) == "object" then .repository.url else .repository end' package.json)
+          [ "$name" = "$EXPECTED_NAME" ] || { echo "::error::expected the name $EXPECTED_NAME, got '$name'"; exit 1; }
+          [ "$repository" = "$EXPECTED_REPOSITORY" ] || { echo "::error::expected the repository $EXPECTED_REPOSITORY, got '$repository'"; exit 1; }
+
+  publish-coordinates:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { workflow: publish.yml, case: empty, gradle: '' }
+          - { workflow: publish.yml, case: both, group: com.example.stamped, artifact: stamped-artifact, gradle: '-Pgroup=com.example.stamped -Partifact_id=stamped-artifact' }
+          - { workflow: publish.yml, case: artifact-only, artifact: stamped-artifact, gradle: '-Partifact_id=stamped-artifact' }
+          - { workflow: publish.yml, case: not-a-coordinate, group: 'com.example stamped', refusal: "maven_group 'com.example stamped' is not a Maven coordinate" }
+          - { workflow: publish.yml, case: pom, group: com.example.stamped, pom: 'true', refusal: 'this repository deploys a pom' }
+          - { workflow: publish-maven-repo.yml, case: empty, gradle: '' }
+          - { workflow: publish-maven-repo.yml, case: both, group: com.example.stamped, artifact: stamped-artifact, gradle: '-Pgroup=com.example.stamped -Partifact_id=stamped-artifact' }
+          - { workflow: publish-maven-repo.yml, case: not-a-coordinate, artifact: 'stamped;artifact', refusal: "artifact_id 'stamped;artifact' is not a Maven coordinate" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Take the step the workflow runs
+        shell: bash
+        env:
+          WORKFLOW: ${{ matrix.workflow }}
+        run: node .github/self-test/step-run.ts ".github/workflows/$WORKFLOW" publish "Resolve the stamped coordinates" > "$RUNNER_TEMP/coordinates.sh"
+      - name: Resolve the stamped coordinates
+        id: coordinates
+        continue-on-error: true
+        shell: bash
+        env:
+          MAVEN_GROUP: ${{ matrix.group }}
+          ARTIFACT_ID: ${{ matrix.artifact }}
+          POM_DEPLOY: ${{ matrix.pom || 'false' }}
+        run: bash "$RUNNER_TEMP/coordinates.sh" 2>&1 | tee "$RUNNER_TEMP/coordinates.log"
+      - name: Expect this outcome and nothing else
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.coordinates.outcome }}
+          REFUSAL: ${{ matrix.refusal }}
+          EXPECTED: ${{ matrix.gradle }}
+          ACTUAL: ${{ steps.coordinates.outputs.gradle }}
+        run: |
+          if [ -n "$REFUSAL" ]; then
+            [ "$OUTCOME" = failure ] || { echo "::error::expected the coordinates to be refused, it ended $OUTCOME"; exit 1; }
+            grep -qF -- "$REFUSAL" "$RUNNER_TEMP/coordinates.log" || { echo "::error::expected the refusal '$REFUSAL'"; exit 1; }
+            exit 0
+          fi
+          [ "$OUTCOME" = success ] || { echo "::error::expected the coordinates to resolve, it ended $OUTCOME"; exit 1; }
+          [ "$ACTUAL" = "$EXPECTED" ] || { echo "::error::expected the gradle arguments '$EXPECTED', got '$ACTUAL'"; exit 1; }
+
+  drift-kit-upload:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: |
+          cp -R .github/self-test/drift-kit "$RUNNER_TEMP/kit"
+          mkdir -p "$RUNNER_TEMP/kit/siblings/probe"
+          echo "kit-run-$GITHUB_RUN_ID" > "$RUNNER_TEMP/kit/siblings/probe/marker.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: self-test-kit
+          path: ${{ runner.temp }}/kit/
+
+  # Both checks read a marker only this run's artifacts carry, so a checkout in their place fails them.
+  drift-artifacts:
+    needs: [siblings-artifact-upload, drift-kit-upload]
+    uses: ./.github/workflows/drift.yml
+    with:
+      kit_artifact: self-test-kit
+      siblings_artifact: self-test-siblings
+      role: c
+      checks: names parity
+      language: c
+
+  drift-kit-refused:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { case: two-kits, repository: owner/kit, artifact: kit, refusal: 'kit_repository and kit_artifact both name the kit' }
+          - { case: no-kit, refusal: 'no kit is named' }
+          - { case: ref-beside-artifact, artifact: kit, ref: main, refusal: 'kit_artifact already is the kit' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Take the step drift.yml runs
+        shell: bash
+        run: node .github/self-test/step-run.ts .github/workflows/drift.yml drift "Refuse a check list that cannot be run" > "$RUNNER_TEMP/checks.sh"
+      - name: Refuse a check list that cannot be run
+        id: checks
+        continue-on-error: true
+        shell: bash
+        env:
+          CHECKS: names
+          ROLE: c
+          LANGUAGE: ''
+          KIT_REPOSITORY: ${{ matrix.repository }}
+          KIT_REF: ${{ matrix.ref }}
+          KIT_ARTIFACT: ${{ matrix.artifact }}
+        run: bash "$RUNNER_TEMP/checks.sh" 2>&1 | tee "$RUNNER_TEMP/checks.log"
+      - name: Expect the refusal and nothing else
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.checks.outcome }}
+          REFUSAL: ${{ matrix.refusal }}
+        run: |
+          [ "$OUTCOME" = failure ] || { echo "::error::expected the kit inputs to be refused, it ended $OUTCOME"; exit 1; }
+          grep -qF -- "$REFUSAL" "$RUNNER_TEMP/checks.log" || { echo "::error::expected the refusal '$REFUSAL'"; exit 1; }
+
   # The release job is skipped, but a called job's permissions are checked against the caller's before any runs.
   library-without-binary:
     permissions:
@@ -439,6 +666,12 @@ jobs:
     needs:
       - actions
       - siblings-artifact
+      - library-siblings-artifact
+      - library-declaration
+      - publish-npm-stamp
+      - publish-coordinates
+      - drift-artifacts
+      - drift-kit-refused
       - node-dependencies
       - library-without-binary
       - library-target
