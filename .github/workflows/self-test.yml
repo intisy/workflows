@@ -21,7 +21,7 @@ jobs:
         run: |
           mkdir -p siblings/probe
           echo "run-$GITHUB_RUN_ID" > siblings/probe/marker.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: self-test-siblings
           path: siblings/
@@ -58,8 +58,8 @@ jobs:
           - { case: stamped-unnamed, declaration: declaration-unnamed/library.json, package: stamped-library, name: stamped-library }
           - { case: stamped-apart, declaration: library/library.json, package: stamped-library, refusal: "states importName 'self-test-library' and the stamped package_name is 'stamped-library'" }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '24'
       - name: Take the step library.yml runs
@@ -108,8 +108,8 @@ jobs:
           - { case: repository-only, repository_url: 'https://example.invalid/stamped', name: '@committed/committed-name', repository: 'https://example.invalid/stamped' }
           - { case: second-scope, npm_scope: stamped, scope: other, refusal: 'npm_scope and package_name stamp the one name' }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '24'
       - name: Take the step publish.yml runs
@@ -166,8 +166,8 @@ jobs:
           - { workflow: publish-maven-repo.yml, case: both, group: com.example.stamped, artifact: stamped-artifact, gradle: '-Pgroup=com.example.stamped -Partifact_id=stamped-artifact' }
           - { workflow: publish-maven-repo.yml, case: not-a-coordinate, artifact: 'stamped;artifact', refusal: "artifact_id 'stamped;artifact' is not a Maven coordinate" }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '24'
       - name: Take the step the workflow runs
@@ -203,13 +203,13 @@ jobs:
   drift-kit-upload:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - shell: bash
         run: |
           cp -R .github/self-test/drift-kit "$RUNNER_TEMP/kit"
           mkdir -p "$RUNNER_TEMP/kit/siblings/probe"
           echo "kit-run-$GITHUB_RUN_ID" > "$RUNNER_TEMP/kit/siblings/probe/marker.txt"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: self-test-kit
           path: ${{ runner.temp }}/kit/
@@ -235,8 +235,8 @@ jobs:
           - { case: no-kit, refusal: 'no kit is named' }
           - { case: ref-beside-artifact, artifact: kit, ref: main, refusal: 'kit_artifact already is the kit' }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '24'
       - name: Take the step drift.yml runs
@@ -285,7 +285,7 @@ jobs:
           - { case: unmatched, refusal: 'the shared target self_test_unmatched has no .so artifact' }
           - { case: versioned, artifact: libself_test_versioned.so }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Take the steps library.yml runs
         shell: bash
         run: |
@@ -347,7 +347,7 @@ jobs:
           - { input: '', variable: from-variable, branch: from-variable }
           - { input: from-input, variable: from-variable, branch: from-input }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Take the step regenerate.yml runs
         shell: bash
         run: |
@@ -381,8 +381,8 @@ jobs:
   regenerate-commit:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '24'
       - name: Expect the commit output wired to the step that pushes
@@ -436,8 +436,8 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '24'
       - name: Take the step test.yml runs
@@ -490,7 +490,7 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Check out the fixture's dependencies
         id: dependencies
         uses: ./.github/actions/checkout-dependencies
@@ -522,7 +522,7 @@ jobs:
   siblings-no-token:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Check out a sibling with checkout-siblings
         uses: ./.github/actions/checkout-siblings
         with:
@@ -553,7 +553,7 @@ jobs:
           - { case: schema-failure, refusal: schema }
           - { case: foreign-resolver, refusal: foreign-resolver }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Check out the fixture's dependencies
         id: checkout
         continue-on-error: true
@@ -580,7 +580,7 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Install the pinned cmake
         uses: ./.github/actions/setup-cmake
         with:
@@ -599,7 +599,7 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Install the toolchain the fixture pins
         uses: ./.github/actions/setup-rust
         with:
@@ -626,7 +626,7 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends ca-certificates curl git
           if command -v rustup > /dev/null; then echo "::error::the container already has rustup"; exit 1; fi
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Install rustup and the toolchain the fixture pins
         uses: ./.github/actions/setup-rust
         with:
@@ -647,7 +647,7 @@ jobs:
   setup-rust-refuses-a-tree-without-its-pin:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Set up rust where no rust-toolchain.toml lies
         id: setup
         continue-on-error: true

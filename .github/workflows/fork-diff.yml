@@ -40,7 +40,7 @@ jobs:
     steps:
       # Full history: the baseline is a ref in this repository and a shallow clone cannot reach it.
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
 
