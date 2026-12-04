@@ -36,7 +36,7 @@ on:
 
 jobs:
   decide:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     outputs:
@@ -63,7 +63,7 @@ jobs:
   promote:
     needs: decide
     if: ${{ needs.decide.outputs.acts == 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
     concurrency:

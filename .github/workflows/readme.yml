@@ -22,7 +22,7 @@ on:
         description: 'Node.js version used by the npm generator'
         required: false
         type: string
-        default: '20'
+        default: '24'
       validate_wrapper:
         description: 'Check every committed gradle-wrapper.jar against Gradle published checksums before the generator can invoke one; false skips it'
         required: false
@@ -39,7 +39,7 @@ on:
 
 jobs:
   readme:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
@@ -73,9 +73,9 @@ jobs:
 
       - name: Setup Node.js
         if: steps.select.outputs.generator == 'npm'
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        uses: intisy/workflows/.github/actions/setup-node@main
         with:
-          node-version: ${{ inputs.node_version }}
+          version: ${{ inputs.node_version }}
 
       # The npm generator renders the README from the BUILT package, and several of these repos drive
       # Gradle and TeaVM from npm run build, so the JDK has to be here or the render fails on them.
@@ -86,9 +86,9 @@ jobs:
 
       - name: Setup Java
         if: ${{ steps.select.outputs.generator == 'npm' && steps.detect.outputs.gradle_root != '' }}
-        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        uses: intisy/workflows/.github/actions/setup-jdk@main
         with:
-          java-version: '17'
+          version: '17'
           distribution: 'temurin'
 
       # The generator shells out to the wrapper to read a version, which is why a JDK is installed
@@ -107,10 +107,13 @@ jobs:
         if: ${{ steps.select.outputs.generator == 'npm' && steps.detect.outputs.gradle_root != '' }}
         run: chmod +x ${{ steps.detect.outputs.gradle_root }}/gradlew || true
 
+      - name: Install the package's dependencies
+        if: steps.select.outputs.generator == 'npm'
+        uses: intisy/workflows/.github/actions/node-install@main
+
       - name: Generate README.md from the plugin's readme spec
         if: steps.select.outputs.generator == 'npm'
         run: |
-          npm install
           npm run build
           node "$(node -p "require.resolve('.')")" readme
 

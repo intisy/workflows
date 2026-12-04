@@ -12,7 +12,7 @@ on:
         description: 'JSON array of the runner labels the job fans out over'
         required: false
         type: string
-        default: '["ubuntu-latest"]'
+        default: '["ubuntu-24.04"]'
       timeout_minutes:
         description: 'Job timeout; raise it for a genuinely slow suite'
         required: false
@@ -33,7 +33,7 @@ on:
         type: string
         default: '24'
       node_install:
-        description: 'Install command; empty runs npm ci where a package-lock.json is committed, else npm install'
+        description: 'Install command; empty runs npm ci against the committed package-lock.json, and refuses a package with dependencies and no lockfile'
         required: false
         type: string
         default: ''
@@ -45,13 +45,13 @@ on:
       node_test:
         required: false
         type: string
-        default: 'npx vitest run'
+        default: 'npx --no-install vitest run'
       java_version:
         required: false
         type: string
         default: '17'
       jdk_distribution:
-        description: 'none leaves the runner default JDK; liberica-full installs BellSoft Liberica Full'
+        description: 'temurin or liberica-full, each pinned in .github/pins/tools.tsv; none leaves the runner default JDK'
         required: false
         type: string
         default: 'temurin'
@@ -92,7 +92,7 @@ on:
       python_version:
         required: false
         type: string
-        default: '3.x'
+        default: '3.13'
       python_test:
         required: false
         type: string
@@ -354,41 +354,22 @@ jobs:
 
       - name: Setup Node.js
         if: ${{ steps.detect.outputs.node != '' }}
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        uses: intisy/workflows/.github/actions/setup-node@main
         with:
-          node-version: ${{ inputs.node_version }}
-
-      - name: Reject Liberica on a non-Linux runner
-        if: ${{ (steps.detect.outputs.gradle != '' || steps.detect.outputs.maven != '') && inputs.jdk_distribution == 'liberica-full' && runner.os != 'Linux' }}
-        shell: bash
-        run: |
-          echo "::error::jdk_distribution liberica-full installs a linux-amd64 build and cannot run on ${{ runner.os }}. Use temurin, or drop this runner from the matrix."
-          exit 1
-
-      - name: Install BellSoft Liberica JDK Full
-        if: ${{ (steps.detect.outputs.gradle != '' || steps.detect.outputs.maven != '') && inputs.jdk_distribution == 'liberica-full' && runner.os == 'Linux' }}
-        shell: bash
-        run: |
-          release="${{ inputs.liberica_full_release }}"
-          dir="jdk${release%%+*}-full"
-          wget "https://download.bell-sw.com/java/${release}/bellsoft-jdk${release}-linux-amd64-full.tar.gz"
-          tar -xzf "bellsoft-jdk${release}-linux-amd64-full.tar.gz"
-          sudo mv "$dir" "/opt/bellsoft-$dir"
-          echo "JAVA_HOME=/opt/bellsoft-$dir" >> "$GITHUB_ENV"
-          echo "/opt/bellsoft-$dir/bin" >> "$GITHUB_PATH"
+          version: ${{ inputs.node_version }}
 
       - name: Setup Java
-        if: ${{ (steps.detect.outputs.gradle != '' || steps.detect.outputs.maven != '') && inputs.jdk_distribution != 'liberica-full' && inputs.jdk_distribution != 'none' }}
-        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        if: ${{ (steps.detect.outputs.gradle != '' || steps.detect.outputs.maven != '') && inputs.jdk_distribution != 'none' }}
+        uses: intisy/workflows/.github/actions/setup-jdk@main
         with:
-          java-version: ${{ inputs.java_version }}
+          version: ${{ inputs.jdk_distribution == 'liberica-full' && inputs.liberica_full_release || inputs.java_version }}
           distribution: ${{ inputs.jdk_distribution }}
 
       - name: Setup Python
         if: ${{ steps.detect.outputs.python != '' }}
-        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        uses: intisy/workflows/.github/actions/setup-python@main
         with:
-          python-version: ${{ inputs.python_version }}
+          version: ${{ inputs.python_version }}
 
       # With the other toolchains, because a node or gradle build may drive cmake itself.
       - name: Set up the pinned cmake
@@ -455,17 +436,10 @@ jobs:
 
       - name: Install node dependencies
         if: ${{ steps.detect.outputs.node != '' }}
-        shell: bash
-        run: |
-          if [ -n "$NODE_INSTALL" ]; then
-            eval "$NODE_INSTALL"
-          elif [ -f package-lock.json ]; then
-            npm ci
-          else
-            npm install
-          fi
+        uses: intisy/workflows/.github/actions/node-install@main
+        with:
+          command: ${{ inputs.node_install }}
         env:
-          NODE_INSTALL: ${{ inputs.node_install }}
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.envPAT || steps.broker.outputs.token || github.token }}
           GH_TOKEN: ${{ secrets.envPAT || steps.broker.outputs.token || github.token }}

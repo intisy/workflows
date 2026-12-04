@@ -45,7 +45,7 @@ on:
         description: 'Node.js version the command runs under; empty installs none'
         required: false
         type: string
-        default: '20'
+        default: '24'
     outputs:
       committed:
         description: true when a commit was made, so a caller can gate its promotion on it
@@ -62,7 +62,7 @@ on:
 
 jobs:
   regenerate:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
     outputs:
@@ -91,9 +91,9 @@ jobs:
 
       - name: Setup Node.js
         if: ${{ inputs.node_version != '' }}
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        uses: intisy/workflows/.github/actions/setup-node@main
         with:
-          node-version: ${{ inputs.node_version }}
+          version: ${{ inputs.node_version }}
 
       - name: Regenerate
         shell: bash

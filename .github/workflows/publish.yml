@@ -49,13 +49,13 @@ on:
         description: 'Runner label the publish job runs on'
         required: false
         type: string
-        default: 'ubuntu-latest'
+        default: 'ubuntu-24.04'
       node_version:
         required: false
         type: string
         default: '24'
       node_install:
-        description: 'Install command; empty runs npm ci where a package-lock.json is committed, else npm install'
+        description: 'Install command; empty runs npm ci against the committed package-lock.json, and refuses a package with dependencies and no lockfile'
         required: false
         type: string
         default: ''
@@ -68,7 +68,7 @@ on:
         type: string
         default: '17'
       jdk_distribution:
-        description: 'none leaves the runner default JDK; liberica-full installs BellSoft Liberica Full'
+        description: 'temurin or liberica-full, each pinned in .github/pins/tools.tsv; none leaves the runner default JDK'
         required: false
         type: string
         default: 'temurin'
@@ -378,31 +378,16 @@ jobs:
 
       - name: Setup Node.js
         if: ${{ steps.detect.outputs.node != '' }}
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        uses: intisy/workflows/.github/actions/setup-node@main
         with:
-          node-version: ${{ inputs.node_version }}
-          registry-url: 'https://registry.npmjs.org'
+          version: ${{ inputs.node_version }}
 
-      - name: Update npm
-        if: ${{ steps.detect.outputs.npm != '' }}
-        run: npm install -g npm@latest
-
-      - name: Install BellSoft Liberica JDK Full
-        if: ${{ (steps.detect.outputs.gradle != '' || steps.detect.outputs.maven != '') && inputs.jdk_distribution == 'liberica-full' }}
-        run: |
-          release="${{ inputs.liberica_full_release }}"
-          dir="jdk${release%%+*}-full"
-          wget "https://download.bell-sw.com/java/${release}/bellsoft-jdk${release}-linux-amd64-full.tar.gz"
-          tar -xzf "bellsoft-jdk${release}-linux-amd64-full.tar.gz"
-          sudo mv "$dir" "/opt/bellsoft-$dir"
-          echo "JAVA_HOME=/opt/bellsoft-$dir" >> "$GITHUB_ENV"
-          echo "/opt/bellsoft-$dir/bin" >> "$GITHUB_PATH"
 
       - name: Setup Java
-        if: ${{ (steps.detect.outputs.gradle != '' || steps.detect.outputs.maven != '') && inputs.jdk_distribution != 'liberica-full' && inputs.jdk_distribution != 'none' }}
-        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        if: ${{ (steps.detect.outputs.gradle != '' || steps.detect.outputs.maven != '') && inputs.jdk_distribution != 'none' }}
+        uses: intisy/workflows/.github/actions/setup-jdk@main
         with:
-          java-version: ${{ inputs.java_version }}
+          version: ${{ inputs.jdk_distribution == 'liberica-full' && inputs.liberica_full_release || inputs.java_version }}
           distribution: ${{ inputs.jdk_distribution }}
 
       # Before the wrapper is made executable or invoked, since validating one after running it
@@ -424,17 +409,10 @@ jobs:
 
       - name: Install node dependencies
         if: ${{ steps.detect.outputs.node != '' }}
-        shell: bash
-        run: |
-          if [ -n "$NODE_INSTALL" ]; then
-            eval "$NODE_INSTALL"
-          elif [ -f package-lock.json ]; then
-            npm ci
-          else
-            npm install
-          fi
+        uses: intisy/workflows/.github/actions/node-install@main
+        with:
+          command: ${{ inputs.node_install }}
         env:
-          NODE_INSTALL: ${{ inputs.node_install }}
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.envPAT || steps.broker.outputs.token || github.token }}
           GH_TOKEN: ${{ secrets.envPAT || steps.broker.outputs.token || github.token }}
