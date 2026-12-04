@@ -1,0 +1,37 @@
+name: Set up a pinned JDK
+description: >-
+  Installs the JDK .github/pins/tools.tsv pins for a distribution and a line or exact version, refused unless it
+  hashes to the committed sha256, and makes it JAVA_HOME and first on the PATH.
+
+inputs:
+  version:
+    description: A line the table pins, such as 17, or an exact version it pins
+    required: true
+  distribution:
+    description: temurin or liberica-full, each a tool in the table
+    required: false
+    default: temurin
+
+runs:
+  using: composite
+  steps:
+    - name: Install the JDK
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        DISTRIBUTION: ${{ inputs.distribution }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        set -euo pipefail
+        bin=$(bash "$ACTION_PATH/../../pins/install.sh" "$DISTRIBUTION" "$VERSION")
+        "$bin/java" -version
+        home=$(dirname "$bin")
+        major=$("$bin/java" -XshowSettings:properties -version 2>&1 | awk -F' = ' '/java.specification.version/ { sub(/^1\./, "", $2); print $2 }')
+        if [ "$RUNNER_OS" = Windows ]; then
+          bin=$(cygpath -w "$bin")
+          home=$(cygpath -w "$home")
+        fi
+        echo "$bin" >> "$GITHUB_PATH"
+        echo "JAVA_HOME=$home" >> "$GITHUB_ENV"
+        # Gradle's toolchain detection reads this name, the one setup-java exports.
+        echo "JAVA_HOME_${major}_${RUNNER_ARCH}=$home" >> "$GITHUB_ENV"

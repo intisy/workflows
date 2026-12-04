@@ -1,0 +1,62 @@
+# Every tool a shared workflow downloads, pinned to an exact version and the sha256 of its archive.
+# A hash here is copied from the vendor's checksum list once, by hand, and never read from the release at run time.
+# line  <tool> <line> <exact version>
+# pin   <tool> <exact version> <platform> <sha256> <directory inside the archive holding its commands> <url>
+
+line node 24 24.23.0
+line temurin 8 8u514-b01
+line temurin 11 11.0.33.1+1
+line temurin 17 17.0.21.1+2
+line temurin 21 21.0.13.1+2
+line temurin 25 25.0.5.1+2
+line python 3.13 3.13.18
+
+pin node 24.23.0 linux-x64 87245483164e626bcc267117435d5642609c53df37a26cc51d9545cc9956b49a node-v24.23.0-linux-x64/bin https://nodejs.org/dist/v24.23.0/node-v24.23.0-linux-x64.tar.gz
+pin node 24.23.0 linux-arm64 bf65da170e4379961830989f2ae8e56cc537797ff836568da955ea66a267a7fd node-v24.23.0-linux-arm64/bin https://nodejs.org/dist/v24.23.0/node-v24.23.0-linux-arm64.tar.gz
+pin node 24.23.0 macos-x64 fea7684ed898b204119a840a8283e7062eb61c5a185c1965996d2ebfc36ef666 node-v24.23.0-darwin-x64/bin https://nodejs.org/dist/v24.23.0/node-v24.23.0-darwin-x64.tar.gz
+pin node 24.23.0 macos-arm64 fceeebf57c1f4f18aa6aa92114e60e3a55fa8a31210fffac52a2886b24a957c6 node-v24.23.0-darwin-arm64/bin https://nodejs.org/dist/v24.23.0/node-v24.23.0-darwin-arm64.tar.gz
+pin node 24.23.0 windows-x64 7f8cb5585b380e593928948c25f94dedea987f5f5a8d51fbbf3b2a1511cc8772 node-v24.23.0-win-x64 https://nodejs.org/dist/v24.23.0/node-v24.23.0-win-x64.zip
+pin node 24.23.0 windows-arm64 aae1d7736df4a9ba8d29aa4e15690b067f3444d19c1988ffddc9edfa7e9fc348 node-v24.23.0-win-arm64 https://nodejs.org/dist/v24.23.0/node-v24.23.0-win-arm64.zip
+pin temurin 8u514-b01 linux-x64 27eda854481d20806d918b30cdd417c6bed4fd15882e24f3595dc8ae7fb5d095 jdk8u514-b01/bin https://github.com/adoptium/temurin8-binaries/releases/download/jdk8u514-b01/OpenJDK8U-jdk_x64_linux_hotspot_8u514b01.tar.gz
+pin temurin 8u514-b01 linux-arm64 41e3284f630ba8d3543e7f7395ae433406bedff926c23ce70a97373aa8930f92 jdk8u514-b01/bin https://github.com/adoptium/temurin8-binaries/releases/download/jdk8u514-b01/OpenJDK8U-jdk_aarch64_linux_hotspot_8u514b01.tar.gz
+pin temurin 8u514-b01 macos-x64 c365dded7ceab54c69de6834ba59ff9405c21731770bd929c19b82106e72c7fd jdk8u514-b01/Contents/Home/bin https://github.com/adoptium/temurin8-binaries/releases/download/jdk8u514-b01/OpenJDK8U-jdk_x64_mac_hotspot_8u514b01.tar.gz
+pin temurin 8u514-b01 windows-x64 c26f8d03fdebd096851fd1affedf1bffea065073931caa898ea4af64d06e8a47 jdk8u514-b01/bin https://github.com/adoptium/temurin8-binaries/releases/download/jdk8u514-b01/OpenJDK8U-jdk_x64_windows_hotspot_8u514b01.zip
+pin temurin 11.0.33.1+1 linux-x64 3119b6dd17543e8e61fd0186f9325414bf2601270bf1edf8a314b9a51c5fb89d jdk-11.0.33.1+1/bin https://github.com/adoptium/temurin11-binaries/releases/download/jdk-11.0.33.1%2B1/OpenJDK11U-jdk_x64_linux_hotspot_11.0.33.1_1.tar.gz
+pin temurin 11.0.33.1+1 macos-x64 2e1a185a9f09ce85a7d9f6c28c8aa8e913978e92017ca62209e36e51e215091e jdk-11.0.33.1+1/Contents/Home/bin https://github.com/adoptium/temurin11-binaries/releases/download/jdk-11.0.33.1%2B1/OpenJDK11U-jdk_x64_mac_hotspot_11.0.33.1_1.tar.gz
+pin temurin 11.0.33.1+1 macos-arm64 8e77a0b5f92b261a81d4a91ecb543f683425d6ffd97e254e39f842eb32aff190 jdk-11.0.33.1+1/Contents/Home/bin https://github.com/adoptium/temurin11-binaries/releases/download/jdk-11.0.33.1%2B1/OpenJDK11U-jdk_aarch64_mac_hotspot_11.0.33.1_1.tar.gz
+pin temurin 11.0.33.1+1 linux-arm64 275b8e9f4c8892d6cbe1a2009e39124d46f8a22944c9b5722c81edd327947692 jdk-11.0.33.1+1/bin https://github.com/adoptium/temurin11-binaries/releases/download/jdk-11.0.33.1%2B1/OpenJDK11U-jdk_aarch64_linux_hotspot_11.0.33.1_1.tar.gz
+pin temurin 11.0.33.1+1 windows-x64 e4018284a707cbf7b76ac0daaaa8cfad256fb3282a4b0c1d8b2da2e8f3d14fcb jdk-11.0.33.1+1/bin https://github.com/adoptium/temurin11-binaries/releases/download/jdk-11.0.33.1%2B1/OpenJDK11U-jdk_x64_windows_hotspot_11.0.33.1_1.zip
+pin temurin 17.0.21.1+2 linux-x64 0b0ac5eab6db6abaec68c9913bcddb31321e5da411c45073d520d9c125e6f7b4 jdk-17.0.21.1+2/bin https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21.1%2B2/OpenJDK17U-jdk_x64_linux_hotspot_17.0.21.1_2.tar.gz
+pin temurin 17.0.21.1+2 macos-arm64 2a88ccb044a8fb00957be93245da6357c11b55717511509d147cbcc5d93b2109 jdk-17.0.21.1+2/Contents/Home/bin https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21.1%2B2/OpenJDK17U-jdk_aarch64_mac_hotspot_17.0.21.1_2.tar.gz
+pin temurin 17.0.21.1+2 macos-x64 63a1469b52a8063a9f70e539f815093f3a33ef71e6f901b5f43545dbe4e72858 jdk-17.0.21.1+2/Contents/Home/bin https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21.1%2B2/OpenJDK17U-jdk_x64_mac_hotspot_17.0.21.1_2.tar.gz
+pin temurin 17.0.21.1+2 windows-x64 eafba0944f777abdc74d5aad16049c9b5a1275b6ce99e2939ba9f7f3e6f08c87 jdk-17.0.21.1+2/bin https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21.1%2B2/OpenJDK17U-jdk_x64_windows_hotspot_17.0.21.1_2.zip
+pin temurin 17.0.21.1+2 linux-arm64 1d808f4b558e9de63d8ba3ead21ffc8b9de204894eff3c19d52c1480aa17cc58 jdk-17.0.21.1+2/bin https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21.1%2B2/OpenJDK17U-jdk_aarch64_linux_hotspot_17.0.21.1_2.tar.gz
+pin temurin 21.0.13.1+2 macos-arm64 48067f2b7c958ed104a9d8a5749be7d25220b0a356b4d2d1bcfaab3e16ad0b14 jdk-21.0.13.1+2/Contents/Home/bin https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_aarch64_mac_hotspot_21.0.13.1_2.tar.gz
+pin temurin 21.0.13.1+2 linux-x64 bb8a93f9ae6e7a693b2b721e85dbeff26ae1a77447985a8d7afcdd9c7cf6222e jdk-21.0.13.1+2/bin https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_linux_hotspot_21.0.13.1_2.tar.gz
+pin temurin 21.0.13.1+2 windows-x64 bbebea1469996b276683c9299c227b294f85c847039c82633218186a4ad4fbf2 jdk-21.0.13.1+2/bin https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_windows_hotspot_21.0.13.1_2.zip
+pin temurin 21.0.13.1+2 macos-x64 1b5eff1741bb83d32e2e19aade71452bb42e40f047c01d3e178d438304c9a26d jdk-21.0.13.1+2/Contents/Home/bin https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_mac_hotspot_21.0.13.1_2.tar.gz
+pin temurin 21.0.13.1+2 linux-arm64 8c72816a6b308842d5ed1f13e5826b69c567da4784f7238d7e800efa71fe54b1 jdk-21.0.13.1+2/bin https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_aarch64_linux_hotspot_21.0.13.1_2.tar.gz
+pin temurin 25.0.5.1+2 macos-arm64 248353ea41be39d5d2c1c67c7ce0ae4d1668966aacd0c5308464bc1be42f677b jdk-25.0.5.1+2/Contents/Home/bin https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/OpenJDK25U-jdk_aarch64_mac_hotspot_25.0.5.1_2.tar.gz
+pin temurin 25.0.5.1+2 linux-x64 760f91b22c3efc9bd1b64ff950598231be82928cc807e30691a0e7a2995a62c0 jdk-25.0.5.1+2/bin https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/OpenJDK25U-jdk_x64_linux_hotspot_25.0.5.1_2.tar.gz
+pin temurin 25.0.5.1+2 windows-x64 849d380ab0a64d9098e7d3a2de28beb73841c3b255c8284f019ccd8748c5eb5b jdk-25.0.5.1+2/bin https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/OpenJDK25U-jdk_x64_windows_hotspot_25.0.5.1_2.zip
+pin temurin 25.0.5.1+2 linux-arm64 c37879e0d08eeb1baa69fcbb7758cd455b7b1c0ceab1e2a136ccb1713c530984 jdk-25.0.5.1+2/bin https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/OpenJDK25U-jdk_aarch64_linux_hotspot_25.0.5.1_2.tar.gz
+pin temurin 25.0.5.1+2 macos-x64 b4b96fb7b9babd1b4faab1238e1835d0d7dd77b0690d220643c749a9ac00db36 jdk-25.0.5.1+2/Contents/Home/bin https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/OpenJDK25U-jdk_x64_mac_hotspot_25.0.5.1_2.tar.gz
+pin liberica-full 8u372+7 linux-x64 c30d6a972c9d154fdf30b35abece0b7c572d77936f989cc4babb1ec309e3af73 jdk8u372-full/bin https://download.bell-sw.com/java/8u372+7/bellsoft-jdk8u372+7-linux-amd64-full.tar.gz
+pin cmake 4.4.4 linux-x64 e5bb807f7728cb60cd8b27ebc97a2edb469b68655f21e844a600c3575b76f5bb cmake-4.4.4-linux-x86_64/bin https://github.com/Kitware/CMake/releases/download/v4.4.4/cmake-4.4.4-linux-x86_64.tar.gz
+pin cmake 4.4.4 linux-arm64 a1b6cc63636a0e55c63257cf3315a8a5f129e42fade25db1afea4ff8ab06f25e cmake-4.4.4-linux-aarch64/bin https://github.com/Kitware/CMake/releases/download/v4.4.4/cmake-4.4.4-linux-aarch64.tar.gz
+pin cmake 4.4.4 macos-x64 4b7b73704b1db9b374e5c9ab8e17ac6148b817b6396ee75cd94a852cbac9d305 cmake-4.4.4-macos-universal/CMake.app/Contents/bin https://github.com/Kitware/CMake/releases/download/v4.4.4/cmake-4.4.4-macos-universal.tar.gz
+pin cmake 4.4.4 macos-arm64 4b7b73704b1db9b374e5c9ab8e17ac6148b817b6396ee75cd94a852cbac9d305 cmake-4.4.4-macos-universal/CMake.app/Contents/bin https://github.com/Kitware/CMake/releases/download/v4.4.4/cmake-4.4.4-macos-universal.tar.gz
+pin cmake 4.4.4 windows-x64 bace36e94b31c68ab6fa295f26dfa11219e0701cf7c94b0284a7d1cb13dac536 cmake-4.4.4-windows-x86_64/bin https://github.com/Kitware/CMake/releases/download/v4.4.4/cmake-4.4.4-windows-x86_64.zip
+pin cmake 4.4.4 windows-arm64 ed673bbc4eb7c1e59b0407fd52f1680fc0ae3229a46b9b7b3ea9133764f07f67 cmake-4.4.4-windows-arm64/bin https://github.com/Kitware/CMake/releases/download/v4.4.4/cmake-4.4.4-windows-arm64.zip
+pin rustup 1.29.3 linux-x64 b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55 . https://static.rust-lang.org/rustup/archive/1.29.3/x86_64-unknown-linux-gnu/rustup-init
+pin rustup 1.29.3 linux-arm64 9f608c142e0e38a78957d0661ba1dfaf0b6fb37184cfaa4b9a0aa57af6184282 . https://static.rust-lang.org/rustup/archive/1.29.3/aarch64-unknown-linux-gnu/rustup-init
+pin rustup 1.29.3 macos-x64 bc107f1fb0228de7fa32413c89c1b305cea9cd256e94b01150cd054128145429 . https://static.rust-lang.org/rustup/archive/1.29.3/x86_64-apple-darwin/rustup-init
+pin rustup 1.29.3 macos-arm64 63752a1919a3a4793173ec70f8f212621a7ce38ba6a246095984482f4de20f9f . https://static.rust-lang.org/rustup/archive/1.29.3/aarch64-apple-darwin/rustup-init
+pin rustup 1.29.3 windows-x64 38027d51d69a5d05493627a0634dbea52d6cd793c8f072d2373d3f4163eec7db . https://static.rust-lang.org/rustup/archive/1.29.3/x86_64-pc-windows-msvc/rustup-init.exe
+pin rustup 1.29.3 windows-arm64 407e0d72f81d26a01f9d032b8317908cbb2917ba22765474b682b41390792ad9 . https://static.rust-lang.org/rustup/archive/1.29.3/aarch64-pc-windows-msvc/rustup-init.exe
+pin python 3.13.18 linux-x64 74476ed07c13f985dec8d55715c71154c1b2e88c9bcd0ef3c3ed39e8e14fef0c python/bin https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.13.18%2B20261201-x86_64-unknown-linux-gnu-install_only.tar.gz
+pin python 3.13.18 linux-arm64 2607b2f0e8ba0147d54cd84ae1f046d5acaadf3f0450322fac9e03b35e87d283 python/bin https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.13.18%2B20261201-aarch64-unknown-linux-gnu-install_only.tar.gz
+pin python 3.13.18 macos-x64 2ed9f2af4634f6bf424ef4b0f931a8df5fca11c5f2bf102f1663b7c10dc5b423 python/bin https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.13.18%2B20261201-x86_64-apple-darwin-install_only.tar.gz
+pin python 3.13.18 macos-arm64 2b0c3a141c5af9ea19383ecfc42fd52158e9ef74cfdaf5a18050534436bf27b1 python/bin https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.13.18%2B20261201-aarch64-apple-darwin-install_only.tar.gz
+pin python 3.13.18 windows-x64 f8d22ea1ca7274e0f48910911c0082b5b0562b1dd254d1aafa56887a2b4eee10 python https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.13.18%2B20261201-x86_64-pc-windows-msvc-install_only.tar.gz
+pin python 3.13.18 windows-arm64 de58bd3391e4950085ad1886dee1969b0f290f7be6f81348e87e9606dc4f30bc python https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.13.18%2B20261201-aarch64-pc-windows-msvc-install_only.tar.gz

@@ -1,0 +1,38 @@
+name: Install node dependencies from the lockfile
+description: >-
+  Runs npm ci against the committed package-lock.json. A package declaring no dependencies needs none, and any other
+  package without a lockfile is refused, since npm install would resolve versions nobody committed.
+
+inputs:
+  command:
+    description: A command that replaces the install, for a repository that installs another way; empty runs the rule above
+    required: false
+    default: ''
+  directory:
+    description: Directory holding package.json
+    required: false
+    default: '.'
+
+runs:
+  using: composite
+  steps:
+    - name: Install node dependencies
+      shell: bash
+      working-directory: ${{ inputs.directory }}
+      env:
+        COMMAND: ${{ inputs.command }}
+      run: |
+        set -euo pipefail
+        if [ -n "$COMMAND" ]; then
+          eval "$COMMAND"
+        elif [ -f package-lock.json ]; then
+          npm ci
+        elif node -e '
+          const manifest = JSON.parse(require("fs").readFileSync("package.json", "utf8"));
+          const sections = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
+          process.exit(sections.some((section) => Object.keys(manifest[section] ?? {}).length > 0) ? 1 : 0);'; then
+          echo "package.json declares no dependencies, so there is nothing to install."
+        else
+          echo "::error::package.json declares dependencies and no package-lock.json is committed, so npm install would resolve versions nobody committed. Fix: commit the lockfile npm install writes."
+          exit 1
+        fi
