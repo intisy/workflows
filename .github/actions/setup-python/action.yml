@@ -1,0 +1,27 @@
+name: Set up a pinned Python
+description: >-
+  Installs the python-build-standalone release .github/pins/tools.tsv pins for a line or exact version, refused
+  unless it hashes to the committed sha256, and puts it first on the PATH.
+
+inputs:
+  version:
+    description: A line the table pins, such as 3.13, or an exact version it pins
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Install Python
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        set -euo pipefail
+        bin=$(bash "$ACTION_PATH/../../pins/install.sh" python "$VERSION")
+        if [ "$RUNNER_OS" != Windows ] && [ ! -e "$bin/python" ]; then
+          ln -s python3 "$bin/python"
+        fi
+        "$bin/python" --version
+        [ "$RUNNER_OS" != Windows ] || bin=$(cygpath -w "$bin")
+        echo "$bin" >> "$GITHUB_PATH"

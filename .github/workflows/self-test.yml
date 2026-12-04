@@ -15,7 +15,7 @@ jobs:
       node_build: ''
 
   siblings-artifact-upload:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - shell: bash
         run: |
@@ -48,7 +48,7 @@ jobs:
       siblings_artifact: self-test-siblings
 
   library-declaration:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -59,9 +59,9 @@ jobs:
           - { case: stamped-apart, declaration: library/library.json, package: stamped-library, refusal: "states importName 'self-test-library' and the stamped package_name is 'stamped-library'" }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: ./.github/actions/setup-node
         with:
-          node-version: '24'
+          version: '24'
       - name: Take the step library.yml runs
         shell: bash
         run: node .github/self-test/step-run.ts .github/workflows/library.yml release "Add the declaration" > "$RUNNER_TEMP/declaration.sh"
@@ -97,7 +97,7 @@ jobs:
           [ "$actual" = "$EXPECTED" ] || { echo "::error::expected importName $EXPECTED, got '$actual'"; exit 1; }
 
   publish-npm-stamp:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -109,9 +109,9 @@ jobs:
           - { case: second-scope, npm_scope: stamped, scope: other, refusal: 'npm_scope and package_name stamp the one name' }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: ./.github/actions/setup-node
         with:
-          node-version: '24'
+          version: '24'
       - name: Take the step publish.yml runs
         shell: bash
         run: |
@@ -152,7 +152,7 @@ jobs:
           [ "$repository" = "$EXPECTED_REPOSITORY" ] || { echo "::error::expected the repository $EXPECTED_REPOSITORY, got '$repository'"; exit 1; }
 
   publish-coordinates:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -167,9 +167,9 @@ jobs:
           - { workflow: publish-maven-repo.yml, case: not-a-coordinate, artifact: 'stamped;artifact', refusal: "artifact_id 'stamped;artifact' is not a Maven coordinate" }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: ./.github/actions/setup-node
         with:
-          node-version: '24'
+          version: '24'
       - name: Take the step the workflow runs
         shell: bash
         env:
@@ -201,7 +201,7 @@ jobs:
           [ "$ACTUAL" = "$EXPECTED" ] || { echo "::error::expected the gradle arguments '$EXPECTED', got '$ACTUAL'"; exit 1; }
 
   drift-kit-upload:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - shell: bash
@@ -226,7 +226,7 @@ jobs:
       language: c
 
   drift-kit-refused:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -236,9 +236,9 @@ jobs:
           - { case: ref-beside-artifact, artifact: kit, ref: main, refusal: 'kit_artifact already is the kit' }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: ./.github/actions/setup-node
         with:
-          node-version: '24'
+          version: '24'
       - name: Take the step drift.yml runs
         shell: bash
         run: node .github/self-test/step-run.ts .github/workflows/drift.yml drift "Refuse a check list that cannot be run" > "$RUNNER_TEMP/checks.sh"
@@ -275,7 +275,7 @@ jobs:
 
   # A called workflow that fails reddens the run, so a refusal is proven on the very step text the workflow ships.
   library-target:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -338,7 +338,7 @@ jobs:
           [ -f "$collected" ] && [ ! -L "$collected" ] || { echo "::error::expected $collected as the library itself, not a link"; exit 1; }
 
   regenerate-branch:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -379,12 +379,12 @@ jobs:
 
   # A scheduled caller has no other way to name the commit it tests and promotes than this output.
   regenerate-commit:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: ./.github/actions/setup-node
         with:
-          node-version: '24'
+          version: '24'
       - name: Expect the commit output wired to the step that pushes
         shell: bash
         run: |
@@ -433,13 +433,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-24.04, windows-2025, macos-15]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: ./.github/actions/setup-node
         with:
-          node-version: '24'
+          version: '24'
       - name: Take the step test.yml runs
         shell: bash
         run: |
@@ -487,7 +487,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-24.04, windows-2025, macos-15]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -520,7 +520,7 @@ jobs:
           echo "no token under siblings/workflows/.git"
 
   siblings-no-token:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Check out a sibling with checkout-siblings
@@ -541,7 +541,7 @@ jobs:
           echo "no token under siblings/workflows/.git"
 
   dependencies-refused:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -577,7 +577,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-24.04, windows-2025, macos-15]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -596,7 +596,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-24.04, windows-2025, macos-15]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -617,8 +617,8 @@ jobs:
 
   # The hosted images ship rustup, so a bare container is what exercises the install path.
   setup-rust-without-rustup:
-    runs-on: ubuntu-latest
-    container: ubuntu:24.04
+    runs-on: ubuntu-24.04
+    container: ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
     steps:
       - name: Install what the action needs and no rustup
         shell: bash
@@ -645,7 +645,7 @@ jobs:
           esac
 
   setup-rust-refuses-a-tree-without-its-pin:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Set up rust where no rust-toolchain.toml lies
@@ -660,6 +660,106 @@ jobs:
           OUTCOME: ${{ steps.setup.outcome }}
         run: |
           [ "$OUTCOME" = failure ] || { echo "::error::expected setup-rust to refuse a tree with no pin, it ended $OUTCOME"; exit 1; }
+
+  setup-node:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Install the node line the table pins
+        uses: ./.github/actions/setup-node
+        with:
+          version: '24'
+      - name: Expect the pinned release first on the PATH
+        shell: bash
+        run: |
+          expected=v$(awk '$1 == "line" && $2 == "node" && $3 == "24" { print $4 }' .github/pins/tools.tsv)
+          [ "$(node --version)" = "$expected" ] || { echo "::error::node reports $(node --version), the table pins $expected"; exit 1; }
+          npm --version
+
+  setup-jdk:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, distribution: temurin, version: '17', specification: '17' }
+          - { os: windows-2025, distribution: temurin, version: '21', specification: '21' }
+          - { os: macos-15, distribution: temurin, version: '25', specification: '25' }
+          - { os: ubuntu-24.04, distribution: liberica-full, version: 8u372+7, specification: '1.8' }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Install the JDK the table pins
+        uses: ./.github/actions/setup-jdk
+        with:
+          version: ${{ matrix.version }}
+          distribution: ${{ matrix.distribution }}
+      - name: Expect it as JAVA_HOME and first on the PATH
+        shell: bash
+        env:
+          SPECIFICATION: ${{ matrix.specification }}
+        run: |
+          reported=$(java -XshowSettings:properties -version 2>&1 | awk -F' = ' '/java.specification.version/ { print $2 }')
+          [ "$reported" = "$SPECIFICATION" ] || { echo "::error::java on the PATH is specification $reported"; exit 1; }
+          "$JAVA_HOME/bin/java" -version
+
+  setup-python:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Install the python line the table pins
+        uses: ./.github/actions/setup-python
+        with:
+          version: '3.13'
+      - name: Expect the pinned release first on the PATH
+        shell: bash
+        run: |
+          expected="Python $(awk '$1 == "line" && $2 == "python" && $3 == "3.13" { print $4 }' .github/pins/tools.tsv)"
+          [ "$(python --version)" = "$expected" ] || { echo "::error::python reports $(python --version), the table pins $expected"; exit 1; }
+
+  install-refuses-an-unpinned-version:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Ask for a node line the table does not pin
+        id: install
+        continue-on-error: true
+        uses: ./.github/actions/setup-node
+        with:
+          version: '23'
+      - name: Expect the refusal
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.install.outcome }}
+        run: |
+          [ "$OUTCOME" = failure ] || { echo "::error::expected an unpinned node line to be refused, it ended $OUTCOME"; exit 1; }
+
+  install-refuses-a-changed-archive:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Expect a pin whose sha256 the archive does not match to be refused
+        shell: bash
+        run: |
+          zeros=$(printf '0%.0s' $(seq 64))
+          awk -v zeros="$zeros" '$1 == "pin" && $2 == "cmake" { $5 = zeros } { print }' .github/pins/tools.tsv > tools.tsv.changed
+          mv tools.tsv.changed .github/pins/tools.tsv
+          if output=$(bash .github/pins/install.sh cmake 4.4.4 2>&1); then
+            echo "::error::install.sh accepted an archive whose sha256 is not the pinned one: $output"
+            exit 1
+          fi
+          case "$output" in
+            *"and .github/pins/tools.tsv pins $zeros"*) echo "refused: $output" ;;
+            *) echo "::error::install.sh failed for another reason: $output"; exit 1 ;;
+          esac
+          [ ! -e "$RUNNER_TEMP/tools/cmake-4.4.4/cmake-4.4.4-linux-x86_64" ] || { echo "::error::a refused archive was unpacked"; exit 1; }
 
   # The default branch moves only here, after every job above is green, so a caller's @main is a tested version.
   promote:
@@ -684,6 +784,11 @@ jobs:
       - setup-rust
       - setup-rust-without-rustup
       - setup-rust-refuses-a-tree-without-its-pin
+      - setup-node
+      - setup-jdk
+      - setup-python
+      - install-refuses-an-unpinned-version
+      - install-refuses-a-changed-archive
     permissions:
       contents: write
     uses: ./.github/workflows/promote.yml
