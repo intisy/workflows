@@ -722,7 +722,9 @@ jobs:
         shell: bash
         run: |
           expected="Python $(awk '$1 == "line" && $2 == "python" && $3 == "3.13" { print $4 }' .github/pins/tools.tsv)"
-          [ "$(python --version)" = "$expected" ] || { echo "::error::python reports $(python --version), the table pins $expected"; exit 1; }
+          for command in python python3; do
+            [ "$($command --version)" = "$expected" ] || { echo "::error::$command reports $($command --version), the table pins $expected"; exit 1; }
+          done
 
   install-refuses-an-unpinned-version:
     runs-on: ubuntu-24.04
@@ -792,6 +794,13 @@ jobs:
           [ "$OUTCOME" = failure ] || { echo "::error::expected a package without a lockfile to be refused, it ended $OUTCOME"; exit 1; }
           [ ! -e "$RUNNER_TEMP/unlocked/node_modules" ] || { echo "::error::a refused install left node_modules behind"; exit 1; }
 
+  pins:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Refuse any action, image, runner or install that is not pinned
+        run: bash .github/self-test/check-pins.sh
+
   # The default branch moves only here, after every job above is green, so a caller's @main is a tested version.
   promote:
     needs:
@@ -821,6 +830,7 @@ jobs:
       - install-refuses-an-unpinned-version
       - install-refuses-a-changed-archive
       - node-install
+      - pins
     permissions:
       contents: write
     uses: ./.github/workflows/promote.yml

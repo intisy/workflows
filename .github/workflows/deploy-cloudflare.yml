@@ -30,17 +30,12 @@ on:
         type: string
         default: ''
       command:
-        description: 'Wrangler command and arguments, appended to npx wrangler'
+        description: 'Wrangler command and arguments, run with the wrangler the lockfile installs'
         required: false
         type: string
         default: 'deploy'
       environment:
         description: 'Wrangler environment, passed as --env; empty uses the top level config'
-        required: false
-        type: string
-        default: ''
-      wrangler_version:
-        description: 'Wrangler version npx resolves; empty uses whatever the project depends on'
         required: false
         type: string
         default: ''
@@ -70,7 +65,7 @@ on:
 
 jobs:
   deploy:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: ${{ inputs.timeout_minutes }}
     defaults:
       run:
@@ -84,11 +79,9 @@ jobs:
           token: ${{ secrets.envPAT || github.token }}
 
       - name: Set up Node
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        uses: intisy/workflows/.github/actions/setup-node@main
         with:
-          node-version: ${{ inputs.node_version }}
-          cache: npm
-          cache-dependency-path: ${{ inputs.working_directory }}/package-lock.json
+          version: ${{ inputs.node_version }}
 
       - name: Install
         run: ${{ inputs.node_install }}
@@ -126,11 +119,10 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          WRANGLER_SPEC: ${{ inputs.wrangler_version != '' && format('wrangler@{0}', inputs.wrangler_version) || 'wrangler' }}
           COMMAND: ${{ inputs.command }}
           ENVIRONMENT: ${{ inputs.environment }}
         run: |
-          set -- npx --yes "$WRANGLER_SPEC" $COMMAND
+          set -- npx --no-install wrangler $COMMAND
           if [ -n "$ENVIRONMENT" ]; then
             set -- "$@" --env "$ENVIRONMENT"
           fi
