@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# check-pins.sh: refuses anything in this repository's workflows and actions that a later upstream change could move.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+
+found=0
+report() {
+  echo "::error file=$1::$2"
+  found=1
+}
+
+while IFS= read -r file; do
+  while IFS= read -r match; do
+    line=${match%%:*}
+    text=${match#*:}
+    case "$text" in
+      *uses:*)
+        target=$(sed -E 's/.*uses:[[:space:]]*//; s/[[:space:]]+#.*//; s/[[:space:]]*$//' <<< "$text")
+        case "$target" in
+          ./* | intisy/workflows/* | '${{'*) ;;
+          *@*) grep -Eq '@[0-9a-f]{40}$' <<< "$target" || report "$file,line=$line" "$target is not pinned by a full commit sha." ;;
+          *) report "$file,line=$line" "$target names no version." ;;
+        esac
+        ;;
+      *container:* | *image:*)
+        value=$(sed -E 's/.*(container|image):[[:space:]]*//' <<< "$text")
+        case "$value" in
+          '${{'* | '') ;;
+          *@sha256:*) ;;
+          *) report "$file,line=$line" "image $value is not pinned by digest." ;;
+        esac
+        ;;
+      *-latest*) report "$file,line=$line" "a runner label ending in -latest moves with GitHub's images; name the exact one." ;;
+      *@latest* | *npx\ --yes* | *npm\ install*) report "$file,line=$line" "an install that resolves versions nobody committed." ;;
+    esac
+  done < <(grep -nE 'uses:|container:|image:|-latest|@latest|npx --yes|^[[:space:]]*(run:[[:space:]]*)?npm install' "$file" || true)
+done < <(find .github/workflows .github/actions -name '*.yml')
+
+[ "$found" -eq 0 ] && echo "every action, image, runner and install is pinned."
+exit "$found"

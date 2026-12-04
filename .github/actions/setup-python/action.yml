@@ -19,9 +19,16 @@ runs:
       run: |
         set -euo pipefail
         bin=$(bash "$ACTION_PATH/../../pins/install.sh" python "$VERSION")
-        if [ "$RUNNER_OS" != Windows ] && [ ! -e "$bin/python" ]; then
+        # Workflows call python3 and python alike, and the Windows build ships only python.exe.
+        if [ "$RUNNER_OS" = Windows ]; then
+          cp "$bin/python.exe" "$bin/python3.exe"
+        elif [ ! -e "$bin/python" ]; then
           ln -s python3 "$bin/python"
         fi
-        "$bin/python" --version
-        [ "$RUNNER_OS" != Windows ] || bin=$(cygpath -w "$bin")
+        "$bin/python3" --version
+        if [ "$RUNNER_OS" = Windows ]; then
+          cygpath -w "$bin/Scripts" >> "$GITHUB_PATH"
+          bin=$(cygpath -w "$bin")
+        fi
         echo "$bin" >> "$GITHUB_PATH"
+        echo "pythonLocation=$bin" >> "$GITHUB_ENV"
