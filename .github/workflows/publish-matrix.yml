@@ -226,7 +226,7 @@ jobs:
   release:
     needs: build
     if: ${{ !inputs.dry_run }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - name: Resolve the release tag
