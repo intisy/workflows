@@ -48,7 +48,7 @@ on:
         description: 'JSON array of the runner labels the job fans out over'
         required: false
         type: string
-        default: '["ubuntu-latest"]'
+        default: '["ubuntu-24.04"]'
       cmake_version:
         description: 'CMake release the kit is built with'
         required: false

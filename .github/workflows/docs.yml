@@ -23,10 +23,10 @@ on:
         type: string
         default: 'false'
       install:
-        description: 'Command that installs dependencies'
+        description: 'Command that replaces the install; empty runs npm ci against the committed lockfile'
         required: false
         type: string
-        default: 'npm install'
+        default: ''
       build:
         description: 'Command that builds the package the docs are generated from; empty skips it'
         required: false
@@ -61,7 +61,7 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: ${{ inputs.timeout_minutes }}
     permissions:
       contents: read
@@ -71,12 +71,14 @@ jobs:
           ref: ${{ inputs.ref }}
           submodules: ${{ inputs.submodules }}
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: intisy/workflows/.github/actions/setup-node@main
         with:
-          node-version: ${{ inputs.node_version }}
+          version: ${{ inputs.node_version }}
 
       - name: Install
-        run: ${{ inputs.install }}
+        uses: intisy/workflows/.github/actions/node-install@main
+        with:
+          command: ${{ inputs.install }}
 
       - name: Build
         if: ${{ inputs.build != '' }}
@@ -109,7 +111,7 @@ jobs:
 
   deploy:
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       pages: write
       id-token: write

@@ -1,7 +1,7 @@
 name: Install node dependencies from the lockfile
 description: >-
   Runs npm ci against the committed package-lock.json. A package declaring no dependencies needs none, and any other
-  package without a lockfile is refused, since npm install would resolve versions nobody committed.
+  package without a lockfile is refused, since installing without one resolves versions nobody committed.
 
 inputs:
   command:
