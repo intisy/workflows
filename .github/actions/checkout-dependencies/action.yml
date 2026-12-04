@@ -43,6 +43,7 @@ runs:
         EXTRA_REPOSITORIES: ${{ inputs.extra_repositories }}
         EXTRA_PATH: ${{ inputs.extra_path }}
         SCHEMA: ${{ github.action_path }}/repo.schema.json
+        SCHEMA_CHECK: ${{ github.action_path }}/schema-check
       run: |
         set -uo pipefail
         refusal_file="${RUNNER_TEMP}/checkout-dependencies.refusal"
@@ -76,7 +77,8 @@ runs:
           fi
         done <<< "$dependency_rows"
 
-        schema_report=$(env -u TOKEN npx --yes ajv-cli@5.0.0 validate --spec=draft7 --strict=false -s "$SCHEMA" -d "$REPO_FILE" 2>&1) \
+        env -u TOKEN npm ci --prefix "$SCHEMA_CHECK" --ignore-scripts --no-audit --no-fund > /dev/null
+        schema_report=$(env -u TOKEN "$SCHEMA_CHECK/node_modules/.bin/ajv" validate --spec=draft7 --strict=false -s "$SCHEMA" -d "$REPO_FILE" 2>&1) \
           || { echo "$schema_report"; refuse schema "$REPO_FILE does not match the repo file schema. Fix: correct what the report above names."; }
 
         authorization=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')

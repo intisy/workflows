@@ -761,6 +761,37 @@ jobs:
           esac
           [ ! -e "$RUNNER_TEMP/tools/cmake-4.4.4/cmake-4.4.4-linux-x86_64" ] || { echo "::error::a refused archive was unpacked"; exit 1; }
 
+  node-install:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/setup-node
+        with:
+          version: '24'
+      - name: Lay out a package with no dependencies and one with dependencies but no lockfile
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/bare" "$RUNNER_TEMP/unlocked"
+          echo '{ "name": "bare", "private": true }' > "$RUNNER_TEMP/bare/package.json"
+          echo '{ "name": "unlocked", "private": true, "dependencies": { "left-pad": "1.3.0" } }' > "$RUNNER_TEMP/unlocked/package.json"
+      - name: Install nothing for a package with no dependencies
+        uses: ./.github/actions/node-install
+        with:
+          directory: ${{ runner.temp }}/bare
+      - name: Install a package with dependencies and no lockfile
+        id: unlocked
+        continue-on-error: true
+        uses: ./.github/actions/node-install
+        with:
+          directory: ${{ runner.temp }}/unlocked
+      - name: Expect the refusal and nothing installed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.unlocked.outcome }}
+        run: |
+          [ "$OUTCOME" = failure ] || { echo "::error::expected a package without a lockfile to be refused, it ended $OUTCOME"; exit 1; }
+          [ ! -e "$RUNNER_TEMP/unlocked/node_modules" ] || { echo "::error::a refused install left node_modules behind"; exit 1; }
+
   # The default branch moves only here, after every job above is green, so a caller's @main is a tested version.
   promote:
     needs:
@@ -789,6 +820,7 @@ jobs:
       - setup-python
       - install-refuses-an-unpinned-version
       - install-refuses-a-changed-archive
+      - node-install
     permissions:
       contents: write
     uses: ./.github/workflows/promote.yml
