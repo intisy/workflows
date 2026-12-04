@@ -1,11 +1,11 @@
 name: Set up a pinned CMake
 description: >-
-  Downloads one CMake release from Kitware, checks it against the release's published SHA-256 list,
-  and puts it first on the PATH, so a build reads the same CMake on every runner whatever the image ships.
+  Installs the CMake release .github/pins/tools.tsv pins, refused unless it hashes to the committed sha256, and
+  puts it first on the PATH, so a build reads the same CMake on every runner whatever the image ships.
 
 inputs:
   version:
-    description: The CMake release to install, as x.y.z
+    description: The CMake release to install, as x.y.z, which the table must pin
     required: true
 
 runs:
@@ -15,61 +15,15 @@ runs:
       shell: bash
       env:
         VERSION: ${{ inputs.version }}
+        ACTION_PATH: ${{ github.action_path }}
       run: |
         set -euo pipefail
-        case "$RUNNER_OS-$RUNNER_ARCH" in
-          Linux-X64) package="cmake-$VERSION-linux-x86_64"; archive="$package.tar.gz"; bin="$package/bin" ;;
-          Linux-ARM64) package="cmake-$VERSION-linux-aarch64"; archive="$package.tar.gz"; bin="$package/bin" ;;
-          macOS-*) package="cmake-$VERSION-macos-universal"; archive="$package.tar.gz"; bin="$package/CMake.app/Contents/bin" ;;
-          Windows-X64) package="cmake-$VERSION-windows-x86_64"; archive="$package.zip"; bin="$package/bin" ;;
-          Windows-ARM64) package="cmake-$VERSION-windows-arm64"; archive="$package.zip"; bin="$package/bin" ;;
-          *) echo "::error::no CMake package is known for $RUNNER_OS on $RUNNER_ARCH."; exit 1 ;;
-        esac
-
-        destination="$RUNNER_TEMP/cmake-$VERSION"
-        mkdir -p "$destination"
-        cd "$destination"
-        release="https://github.com/Kitware/CMake/releases/download/v$VERSION"
-        # curl's plain --retry skips statuses it does not class as transient, and GitHub's release CDN has answered 618.
-        download() {
-          status=$(curl -sSfL --retry 5 --retry-all-errors --retry-max-time 300 -w '%{http_code}' -o "$1" "$2") || true
-          if [ "$status" != 200 ]; then
-            echo "::error::downloading $2 answered status ${status:-none} after retrying."
-            exit 1
-          fi
-        }
-        download "$archive" "$release/$archive"
-        download checksums.txt "$release/cmake-$VERSION-SHA-256.txt"
-
-        expected=$(awk -v name="$archive" '$2 == name { print $1 }' checksums.txt)
-        if [ -z "$expected" ]; then
-          echo "::error::cmake-$VERSION-SHA-256.txt lists no $archive."
-          exit 1
-        fi
-        if command -v sha256sum > /dev/null; then
-          actual=$(sha256sum "$archive" | awk '{ print $1 }')
-        else
-          actual=$(shasum -a 256 "$archive" | awk '{ print $1 }')
-        fi
-        if [ "$actual" != "$expected" ]; then
-          echo "::error::$archive hashes to $actual, and the release lists $expected."
-          exit 1
-        fi
-
-        case "$archive" in
-          *.zip) 7z x -y "$archive" > /dev/null ;;
-          *) tar -xzf "$archive" ;;
-        esac
-
-        reported=$("$destination/$bin/cmake" --version | head -n 1)
+        bin=$(bash "$ACTION_PATH/../../pins/install.sh" cmake "$VERSION")
+        reported=$("$bin/cmake" --version | head -n 1)
         if [ "$reported" != "cmake version $VERSION" ]; then
           echo "::error::the installed CMake reports '$reported', not $VERSION."
           exit 1
         fi
-
-        path_entry="$destination/$bin"
-        if [ "$RUNNER_OS" = "Windows" ]; then
-          path_entry=$(cygpath -w "$path_entry")
-        fi
-        echo "$path_entry" >> "$GITHUB_PATH"
-        echo "$reported, from $path_entry"
+        [ "$RUNNER_OS" != Windows ] || bin=$(cygpath -w "$bin")
+        echo "$bin" >> "$GITHUB_PATH"
+        echo "$reported, from $bin"
