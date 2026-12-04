@@ -1,2 +1,6 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# bash and awk read these on Windows runners too, where a checkout would otherwise give them CRLF.
+*.sh text eol=lf
+.github/pins/tools.tsv text eol=lf
