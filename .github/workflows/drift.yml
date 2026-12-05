@@ -15,7 +15,8 @@ on:
         description: >-
           Name of an artifact of this workflow run holding the kit with its own dependencies already
           under its siblings/, unpacked in place of the kit checkout, the kit's dependency checkout and
-          the kit pin check, for a caller whose own earlier job placed the kit the repository pins.
+          the kit pin check, for a caller whose own earlier job placed the kit the repository pins and,
+          where the repository is one of the kit's dependencies, the code under test in its place.
         required: false
         type: string
         default: ''
@@ -185,6 +186,7 @@ jobs:
           file: repo.json
 
       - name: Build the kit against the repository under test
+        if: ${{ inputs.kit_artifact == '' }}
         shell: bash
         env:
           ROLE: ${{ inputs.role }}
