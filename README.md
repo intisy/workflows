@@ -156,7 +156,9 @@ repository under test pins, checked out at its `siblings/core` by the repository
 `repo.json`, and needs `language`. `core-gate`, `core-sources`, `benchmark` and `vectors` (the kit's
 `vectors/core` corpus, sat by the core under test) read the core itself, so they are refused unless
 `role` is `core`, and for that role the kit is built against the checkout under test rather than its
-pinned core. The kit is built in Release, since a timing verdict from an
+pinned core. `cross-process` measures a round trip between two processes over the standard's wire
+transport under test and holds it to the kit's `benchmarks/cross-process.txt`, so it is refused unless `role`
+is `standard`. The kit is built in Release, since a timing verdict from an
 unoptimised build means nothing.
 
 A language implementation, any `role` but `core`, `standard` and `kit`, is checked only by the kit it
