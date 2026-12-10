@@ -37,7 +37,7 @@ on:
         required: true
         type: string
       checks:
-        description: 'Space separated subset of: purity names parity layers core-gate core-sources benchmark vectors'
+        description: 'Space separated subset of: purity names parity layers core-gate core-sources benchmark cross-process vectors'
         required: true
         type: string
       language:
@@ -111,13 +111,15 @@ jobs:
                 [ -n "$LANGUAGE" ] || { echo "::error::layers needs the language input."; exit 1; } ;;
               core-gate|core-sources|benchmark)
                 [ "$ROLE" = "core" ] || { echo "::error::$check reads the core under test, and this repository's role is '$ROLE', not core."; exit 1; } ;;
+              cross-process)
+                [ "$ROLE" = "standard" ] || { echo "::error::cross-process measures the standard's wire transport under test, and this repository's role is '$ROLE', not standard."; exit 1; } ;;
               vectors)
                 case "$ROLE" in
                   core|standard) ;;
                   *) echo "::error::vectors runs the corpus of the repository under test, and only core and standard have one; this repository's role is '$ROLE'."; exit 1 ;;
                 esac ;;
               *)
-                echo "::error::'$check' is not a drift check. Fix: use purity, names, parity, layers, core-gate, core-sources, benchmark or vectors."
+                echo "::error::'$check' is not a drift check. Fix: use purity, names, parity, layers, core-gate, core-sources, benchmark, cross-process or vectors."
                 exit 1 ;;
             esac
           done
@@ -283,6 +285,14 @@ jobs:
           set -euo pipefail
           "$DRIFT_PROGRAMS/weivel-benchmark-control-call" measure
           "$DRIFT_PROGRAMS/weivel-benchmark-control-call" gate "$DRIFT_KIT/benchmarks/budget.txt"
+
+      - name: Cross-process round trip
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && contains(steps.checks.outputs.padded, ' cross-process ') }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$DRIFT_PROGRAMS/weivel-benchmark-cross-process" measure
+          "$DRIFT_PROGRAMS/weivel-benchmark-cross-process" gate "$DRIFT_KIT/benchmarks/cross-process.txt"
 
       - name: Vectors
         if: ${{ !cancelled() && steps.build.outcome == 'success' && contains(steps.checks.outputs.padded, ' vectors ') }}
