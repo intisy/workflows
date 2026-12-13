@@ -741,12 +741,24 @@ jobs:
         id: unhashed
         continue-on-error: true
         uses: ./.github/actions/validate-gradle-wrapper
-      - name: Expect the refusal, then name a sha256
+      - name: Expect the refusal
         shell: bash
         env:
           OUTCOME: ${{ steps.unhashed.outcome }}
         run: |
           [ "$OUTCOME" = failure ] || { echo "::error::expected a wrapper without distributionSha256Sum to be refused, it ended $OUTCOME"; exit 1; }
+      - name: Validate it with the jar check turned off
+        id: unhashed-unchecked
+        continue-on-error: true
+        uses: ./.github/actions/validate-gradle-wrapper
+        with:
+          enabled: 'false'
+      - name: Expect the refusal still, then name a sha256
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.unhashed-unchecked.outcome }}
+        run: |
+          [ "$OUTCOME" = failure ] || { echo "::error::expected enabled false to refuse an unhashed distribution still, it ended $OUTCOME"; exit 1; }
           echo "distributionSha256Sum=$(printf '0%.0s' $(seq 64))" >> fixture/gradle/wrapper/gradle-wrapper.properties
       - name: Validate the hashed wrapper
         uses: ./.github/actions/validate-gradle-wrapper
@@ -762,11 +774,12 @@ jobs:
       - uses: ./.github/actions/setup-jdk
         with:
           version: '17'
-      - name: Lay out a build asking for a Java 21 toolchain
+      - name: Lay out a build asking for a Java 21 toolchain, beside a commented request and a sibling's
         shell: bash
         run: |
-          mkdir -p fixture
-          echo 'java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }' > fixture/build.gradle.kts
+          mkdir -p fixture siblings/dependency
+          printf '%s\n' '// jvmToolchain(16)' 'java { toolchain { languageVersion = JavaLanguageVersion.of("21") } }' > fixture/build.gradle.kts
+          echo 'java { toolchain { languageVersion = JavaLanguageVersion.of(16) } }' > siblings/dependency/build.gradle.kts
       - name: Offer the pinned JDKs
         uses: ./.github/actions/gradle-toolchains
       - name: Expect Gradle offered JAVA_HOME and the pinned 21, and nothing found or fetched
@@ -795,6 +808,93 @@ jobs:
           OUTCOME: ${{ steps.unpinned.outcome }}
         run: |
           [ "$OUTCOME" = failure ] || { echo "::error::expected a toolchain the table does not pin to be refused, it ended $OUTCOME"; exit 1; }
+
+  gradle-honours-the-offered-jdks:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/setup-jdk
+        with:
+          version: '17'
+      - uses: ./.github/actions/gradle-toolchains
+        with:
+          versions: '21'
+      - name: Lay out a build whose toolchain a property names, so no scan sees it
+        shell: bash
+        run: |
+          build="$RUNNER_TEMP/toolchain-build"
+          mkdir -p "$build/src/main/java"
+          echo 'rootProject.name = "toolchain-build"' > "$build/settings.gradle.kts"
+          printf '%s\n' 'plugins { java }' 'java { toolchain { languageVersion = JavaLanguageVersion.of(providers.gradleProperty("toolchain").get().toInt()) } }' > "$build/build.gradle.kts"
+          echo 'class Main {}' > "$build/src/main/java/Main.java"
+      - name: Expect the offered 21 to compile, and the image's 11 found only when a command line turns detection back on
+        shell: bash
+        run: |
+          gradle="$(bash .github/pins/install.sh gradle 9.9.4)/gradle"
+          cd "$RUNNER_TEMP/toolchain-build"
+          "$gradle" --no-daemon -q -Ptoolchain=21 compileJava
+          if "$gradle" --no-daemon -q -Ptoolchain=11 compileJava; then
+            echo "::error::Gradle compiled with a Java 11 toolchain it was never offered"
+            exit 1
+          fi
+          "$gradle" --no-daemon -q -Ptoolchain=11 -Dorg.gradle.java.installations.auto-detect=true compileJava
+
+  setup-rust-refuses-a-changed-manifest:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Install the toolchain the fixture pins
+        uses: ./.github/actions/setup-rust
+        with:
+          root: .github/self-test/rust-toolchain
+      - name: Change one component hash in the manifest the toolchain was installed from
+        shell: bash
+        run: |
+          manifest=("$RUSTUP_HOME"/toolchains/1.100.0-*/lib/rustlib/multirust-channel-manifest.toml)
+          sed -i -E "0,/hash = \"[0-9a-f]{64}\"/s//hash = \"$(printf '0%.0s' $(seq 64))\"/" "${manifest[0]}"
+      - name: Set it up again
+        id: changed
+        continue-on-error: true
+        uses: ./.github/actions/setup-rust
+        with:
+          root: .github/self-test/rust-toolchain
+      - name: Expect the refusal
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.changed.outcome }}
+        run: |
+          [ "$OUTCOME" = failure ] || { echo "::error::expected a manifest whose hashes differ from the pin to be refused, it ended $OUTCOME"; exit 1; }
+
+  install-apt-packages:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Read the installed version of a package the image ships
+        id: installed
+        shell: bash
+        run: echo "jq=$(dpkg-query -W -f='${Version}' jq)" >> "$GITHUB_OUTPUT"
+      - name: Install it by name and version
+        uses: ./.github/actions/install-apt-packages
+        with:
+          packages: jq=${{ steps.installed.outputs.jq }}
+      - name: Install it by name alone
+        id: unversioned
+        continue-on-error: true
+        uses: ./.github/actions/install-apt-packages
+        with:
+          packages: jq=${{ steps.installed.outputs.jq }} jq
+      - name: Install it with an empty version
+        id: empty
+        continue-on-error: true
+        uses: ./.github/actions/install-apt-packages
+        with:
+          packages: jq=
+      - name: Expect both refusals
+        shell: bash
+        env:
+          OUTCOMES: ${{ steps.unversioned.outcome }} ${{ steps.empty.outcome }}
+        run: |
+          [ "$OUTCOMES" = "failure failure" ] || { echo "::error::expected an unversioned and an empty version refused, they ended $OUTCOMES"; exit 1; }
 
   setup-python:
     strategy:
@@ -890,11 +990,11 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Refuse any action, image, runner or install that is not pinned
         run: bash .github/self-test/check-pins.sh
-      - name: Expect a reference to this repository by ref refused
+      - name: Expect a reference to this repository by ref or by the caller's workspace refused
         shell: bash
         run: |
           mkdir -p .github/actions/self-reference
-          for reference in 'intisy/workflows/.github/actions/setup-node@main' '$/.github/actions/setup-node@main'; do
+          for reference in 'intisy/workflows/.github/actions/setup-node@main' '$/.github/actions/setup-node@main' ./.github/actions/setup-node; do
             printf 'runs:\n  using: composite\n  steps:\n    - %s: %s\n' uses "$reference" > .github/actions/self-reference/action.yml
             if output=$(bash .github/self-test/check-pins.sh 2>&1); then
               echo "::error::check-pins.sh accepted $reference"
@@ -933,6 +1033,9 @@ jobs:
       - setup-jdk
       - validate-gradle-wrapper
       - gradle-toolchains
+      - gradle-honours-the-offered-jdks
+      - setup-rust-refuses-a-changed-manifest
+      - install-apt-packages
       - setup-python
       - install-refuses-an-unpinned-version
       - install-refuses-a-changed-archive
