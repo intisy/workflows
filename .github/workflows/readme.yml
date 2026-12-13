@@ -28,6 +28,11 @@ on:
         required: false
         type: boolean
         default: true
+      java_toolchains:
+        description: 'Space separated temurin lines, besides 17, that a Gradle toolchain asks for through a variable; one named by a literal version in a build script is found without it'
+        required: false
+        type: string
+        default: ''
       commit_message:
         description: 'Commit message for the generated README'
         required: false
@@ -102,6 +107,8 @@ jobs:
       - name: Offer Gradle only the pinned JDKs
         if: ${{ steps.select.outputs.generator == 'npm' && steps.detect.outputs.gradle_root != '' }}
         uses: $/.github/actions/gradle-toolchains
+        with:
+          versions: ${{ inputs.java_toolchains }}
 
       - name: Grant execute permission for gradlew
         if: ${{ steps.select.outputs.generator == 'npm' && steps.detect.outputs.gradle_root != '' }}

@@ -73,7 +73,7 @@ on:
         type: string
         default: ''
       jdk_distribution:
-        description: 'temurin or liberica-full, each pinned in .github/pins/tools.tsv; none leaves the runner default JDK'
+        description: 'temurin or liberica-full, each pinned in .github/pins/tools.tsv; none leaves the runner image JDK, unhashed, to run Gradle and offers it no toolchain'
         required: false
         type: string
         default: 'temurin'

@@ -62,3 +62,4 @@ pin python 3.13.18 macos-arm64 2b0c3a141c5af9ea19383ecfc42fd52158e9ef74cfdaf5a18
 pin python 3.13.18 windows-x64 f8d22ea1ca7274e0f48910911c0082b5b0562b1dd254d1aafa56887a2b4eee10 python https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.13.18%2B20261201-x86_64-pc-windows-msvc-install_only.tar.gz
 pin python 3.13.18 windows-arm64 de58bd3391e4950085ad1886dee1969b0f290f7be6f81348e87e9606dc4f30bc python https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.13.18%2B20261201-aarch64-pc-windows-msvc-install_only.tar.gz
 pin rust 1.100.0 any 3051e859570f64a8c5acb9d09e87425db52c7d97287c67e8f6d57d7d34ef9258 . https://static.rust-lang.org/dist/channel-rust-1.100.0.toml
+pin gradle 9.9.4 any b2e9488498a2495d12f499d55c9a16fc48b1961ef051d384e13276e333de9f9b gradle-9.9.4/bin https://services.gradle.org/distributions/gradle-9.9.4-bin.zip

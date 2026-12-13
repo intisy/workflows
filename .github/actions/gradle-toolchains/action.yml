@@ -1,9 +1,10 @@
 name: Offer Gradle only the pinned JDKs
 description: >-
   Turns off Gradle's toolchain auto-detection and auto-download and offers it only JDKs installed from
-  .github/pins/tools.tsv: the JAVA_HOME one, the temurin line of every toolchain a build script asks for
-  by a literal version, and the versions input. So no build compiles with a JDK the runner image or a
-  resolver such as foojay supplied unhashed, and a toolchain the table does not pin fails here.
+  .github/pins/tools.tsv: JAVA_HOME when the table installed it, the temurin line of every toolchain the
+  repository's build scripts or gradle-daemon-jvm.properties ask for by a literal version, and the versions
+  input. So no toolchain is a JDK the runner image or a resolver such as foojay supplied unhashed, and one the
+  table does not pin fails here.
 
 inputs:
   versions:
