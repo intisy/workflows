@@ -17,7 +17,13 @@ while IFS= read -r file; do
       *uses:*)
         target=$(sed -E "s/.*uses:[[:space:]]*//; s/[[:space:]]+#.*//; s/[[:space:]]*\$//; s/^['\"]//; s/['\"]\$//" <<< "$text")
         case "$target" in
-          ./* | '${{'*) ;;
+          ./*)
+            case "$file" in
+              .github/workflows/self-*) ;;
+              *) report "$file,line=$line" "$target resolves in the caller's workspace, not this repository; write \$/${target#./}." ;;
+            esac
+            ;;
+          '${{'*) ;;
           '$/'*@*) report "$file,line=$line" "$target carries a ref; \$/ resolves to the running commit and takes none." ;;
           '$/'*) ;;
           intisy/workflows/*)
