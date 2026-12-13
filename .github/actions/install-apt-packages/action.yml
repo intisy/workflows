@@ -1,0 +1,25 @@
+name: Install versioned apt packages
+description: >-
+  Installs apt packages each named as name=version from the runner image's signed Ubuntu archive, refusing an
+  unversioned name, so the archive cannot decide what a build installs.
+
+inputs:
+  packages:
+    description: Space separated apt packages, each as name=version
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Install the packages
+      shell: bash
+      env:
+        PACKAGES: ${{ inputs.packages }}
+      run: |
+        read -ra packages <<< "$PACKAGES"
+        for package in "${packages[@]}"; do
+          [[ "$package" =~ ^[a-z0-9][a-z0-9+.:-]*=[^=]+$ ]] \
+            || { echo "::error::apt package '$package' names no version, so the archive decides what installs. Fix: write it as name=version, as apt-cache policy lists it."; exit 1; }
+        done
+        sudo apt-get update
+        sudo apt-get install -y "${packages[@]}"

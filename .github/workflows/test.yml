@@ -56,7 +56,7 @@ on:
         type: string
         default: ''
       jdk_distribution:
-        description: 'temurin or liberica-full, each pinned in .github/pins/tools.tsv; none leaves the runner default JDK'
+        description: 'temurin or liberica-full, each pinned in .github/pins/tools.tsv; none leaves the runner image JDK, unhashed, to run Gradle and offers it no toolchain'
         required: false
         type: string
         default: 'temurin'
@@ -190,7 +190,7 @@ on:
         type: string
         default: ''
       apt_packages:
-        description: 'Space-separated apt packages, each as name=version, installed before the toolchain steps for a build needing system headers a runner image ships without; an unversioned name is refused. The packages apt adds to satisfy them come at the versions the signed Ubuntu archive serves. Runs on Linux runners only, so a macOS or Windows runner in the same matrix needs nothing set.'
+        description: 'Space-separated apt packages, each as name=version, installed before the toolchain steps for a build needing system headers a runner image ships without; an unversioned name is refused. A version from -updates or -security vanishes from the archive at its next update and differs per Ubuntu release, so pin the runner image too and expect to move the pin; the packages apt adds to satisfy them come at the versions the signed archive serves. Runs on Linux runners only, so a macOS or Windows runner in the same matrix needs nothing set.'
         required: false
         type: string
         default: ''
@@ -303,17 +303,9 @@ jobs:
 
       - name: Install apt packages
         if: ${{ inputs.apt_packages != '' && runner.os == 'Linux' }}
-        shell: bash
-        env:
-          PACKAGES: ${{ inputs.apt_packages }}
-        run: |
-          read -ra packages <<< "$PACKAGES"
-          for package in "${packages[@]}"; do
-            [[ "$package" =~ ^[a-z0-9][a-z0-9+.:-]*=[^=]+$ ]] \
-              || { echo "::error::apt package '$package' names no version, so the archive decides what installs. Fix: write it as name=version, as apt-cache policy lists it."; exit 1; }
-          done
-          sudo apt-get update
-          sudo apt-get install -y "${packages[@]}"
+        uses: $/.github/actions/install-apt-packages
+        with:
+          packages: ${{ inputs.apt_packages }}
 
       - name: Detect toolchains
         id: detect
