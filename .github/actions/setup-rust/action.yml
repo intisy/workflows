@@ -1,7 +1,9 @@
 name: Set up the pinned rust toolchain
 description: >-
-  Installs the toolchain a repository's rust-toolchain.toml names, through rustup. A runner without
-  rustup gets the rustup release .github/pins/tools.tsv pins, checked against the committed sha256, so the toolchain is the repository's pin on every runner whatever the image ships.
+  Installs the rustup release .github/pins/tools.tsv pins, checked against the committed sha256, into homes of its own
+  so the runner image's rustup is never used, then the exact release a repository's rust-toolchain.toml names. The
+  channel manifest that release installs from must hash to the table's pin, and rustup checks every component it
+  downloads against the hashes in that manifest.
 
 inputs:
   root:
@@ -9,54 +11,24 @@ inputs:
     required: false
     default: '.'
   rustup_version:
-    description: The rustup release installed when the runner has none, as x.y.z
+    description: The rustup release installed, as x.y.z
     required: false
     default: '1.29.3'
 
 runs:
   using: composite
   steps:
-    - name: Install rustup when the runner lacks it
+    - name: Install the pinned rustup
       shell: bash
       env:
         VERSION: ${{ inputs.rustup_version }}
         ACTION_PATH: ${{ github.action_path }}
-      run: |
-        set -euo pipefail
-        if command -v rustup > /dev/null; then
-          echo "$(rustup --version 2> /dev/null), from the runner"
-          exit 0
-        fi
-        bin=$(bash "$ACTION_PATH/../../pins/install.sh" rustup "$VERSION")
-        installer="$bin/rustup-init"
-        [ "$RUNNER_OS" != Windows ] || installer="$installer.exe"
-        "$installer" -y --no-modify-path --profile minimal --default-toolchain none
-        cargo_home="${CARGO_HOME:-$HOME/.cargo}"
-        path_entry="$cargo_home/bin"
-        if [ "$RUNNER_OS" = "Windows" ]; then
-          path_entry=$(cygpath -w "$path_entry")
-        fi
-        echo "$path_entry" >> "$GITHUB_PATH"
-        "$cargo_home/bin/rustup" set auto-self-update disable
-        "$cargo_home/bin/rustup" --version
+      run: bash "$ACTION_PATH/install-rustup.sh"
 
-    # A toolchain the file does not decide is one the runner image decides, which is what the pin exists to prevent.
     - name: Install the toolchain rust-toolchain.toml names
       shell: bash
       working-directory: ${{ inputs.root }}
       env:
         ROOT: ${{ inputs.root }}
-      run: |
-        set -euo pipefail
-        if [ ! -f rust-toolchain.toml ]; then
-          echo "::error::no rust-toolchain.toml in $ROOT, so the runner image would choose the toolchain. Fix: commit one naming an exact release."
-          exit 1
-        fi
-        rustup="rustup"
-        command -v rustup > /dev/null || rustup="${CARGO_HOME:-$HOME/.cargo}/bin/rustup"
-        "$rustup" toolchain install
-        active=$("$rustup" show active-toolchain)
-        case "$active" in
-          *rust-toolchain.toml*) echo "$active" ;;
-          *) echo "::error::the active toolchain is '$active', not the one rust-toolchain.toml names."; exit 1 ;;
-        esac
+        ACTION_PATH: ${{ github.action_path }}
+      run: bash "$ACTION_PATH/install-toolchain.sh"

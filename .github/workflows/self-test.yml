@@ -604,10 +604,14 @@ jobs:
         uses: ./.github/actions/setup-rust
         with:
           root: .github/self-test/rust-toolchain
-      - name: Expect the pinned toolchain in the fixture
+      - name: Expect the pinned rustup and toolchain in the fixture, not the runner's
         shell: bash
         working-directory: .github/self-test/rust-toolchain
         run: |
+          case "$(rustup --version 2> /dev/null)" in
+            "rustup 1.29.3 "*) ;;
+            *) echo "::error::rustup reports '$(rustup --version 2> /dev/null)'"; exit 1 ;;
+          esac
           reported=$(rustc --version)
           case "$reported" in
             "rustc 1.100.0 "*) echo "$reported" ;;
@@ -649,17 +653,35 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Set up rust where no rust-toolchain.toml lies
-        id: setup
+        id: missing
         continue-on-error: true
         uses: ./.github/actions/setup-rust
         with:
           root: .github/self-test/valid
-      - name: Expect the refusal
+      - name: Lay out a tree naming a channel that moves, and one naming a release the table does not pin
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/moving" "$RUNNER_TEMP/unpinned"
+          printf '[toolchain]\nchannel = "stable"\n' > "$RUNNER_TEMP/moving/rust-toolchain.toml"
+          printf '[toolchain]\nchannel = "1.99.0"\n' > "$RUNNER_TEMP/unpinned/rust-toolchain.toml"
+      - name: Set up rust for the moving channel
+        id: moving
+        continue-on-error: true
+        uses: ./.github/actions/setup-rust
+        with:
+          root: ${{ runner.temp }}/moving
+      - name: Set up rust for the unpinned release
+        id: unpinned
+        continue-on-error: true
+        uses: ./.github/actions/setup-rust
+        with:
+          root: ${{ runner.temp }}/unpinned
+      - name: Expect every refusal
         shell: bash
         env:
-          OUTCOME: ${{ steps.setup.outcome }}
+          OUTCOMES: ${{ steps.missing.outcome }} ${{ steps.moving.outcome }} ${{ steps.unpinned.outcome }}
         run: |
-          [ "$OUTCOME" = failure ] || { echo "::error::expected setup-rust to refuse a tree with no pin, it ended $OUTCOME"; exit 1; }
+          [ "$OUTCOMES" = "failure failure failure" ] || { echo "::error::expected setup-rust to refuse a missing, moving and unpinned toolchain, they ended $OUTCOMES"; exit 1; }
 
   setup-node:
     strategy:

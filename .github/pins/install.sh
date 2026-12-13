@@ -28,7 +28,7 @@ version=$(awk -v tool="$tool" -v line="$requested" '$1 == "line" && $2 "" == too
 [ -n "$version" ] || version=$requested
 
 rows=$(awk -v tool="$tool" -v version="$version" -v platform="$platform" \
-  '$1 == "pin" && $2 "" == tool "" && $3 "" == version "" && $4 "" == platform ""' "$table")
+  '$1 == "pin" && $2 "" == tool "" && $3 "" == version "" && ($4 "" == platform "" || $4 == "any")' "$table")
 [ -n "$rows" ] || fail "$tool '$requested' has no pin for $platform in .github/pins/tools.tsv. Fix: name a line or version the table pins, or add its row with the vendor's sha256."
 [ "$(printf '%s\n' "$rows" | wc -l)" -eq 1 ] || fail "$tool $version has more than one pin for $platform in .github/pins/tools.tsv."
 read -r _ _ _ _ expected directory url <<< "$rows"
@@ -61,6 +61,7 @@ case "$url" in
     fi
     rm -f "${archive##*/}"
     ;;
+  *.toml) ;;
   *) chmod +x "${archive##*/}" ;;
 esac
 
