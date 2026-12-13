@@ -86,18 +86,18 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Setup Java
-        uses: intisy/workflows/.github/actions/setup-jdk@main
+        uses: $/.github/actions/setup-jdk
         with:
           version: ${{ inputs.java_version }}
           distribution: ${{ inputs.jdk_distribution }}
 
       - name: Validate the gradle wrapper
-        uses: intisy/workflows/.github/actions/validate-gradle-wrapper@main
+        uses: $/.github/actions/validate-gradle-wrapper
         with:
           enabled: ${{ inputs.validate_wrapper }}
 
       - name: Download missing Gradle toolchains
-        uses: intisy/workflows/.github/actions/gradle-toolchains@main
+        uses: $/.github/actions/gradle-toolchains
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew

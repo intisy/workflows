@@ -800,6 +800,21 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Refuse any action, image, runner or install that is not pinned
         run: bash .github/self-test/check-pins.sh
+      - name: Expect a reference to this repository by ref refused
+        shell: bash
+        run: |
+          mkdir -p .github/actions/self-reference
+          for reference in 'intisy/workflows/.github/actions/setup-node@main' '$/.github/actions/setup-node@main'; do
+            printf 'runs:\n  using: composite\n  steps:\n    - %s: %s\n' uses "$reference" > .github/actions/self-reference/action.yml
+            if output=$(bash .github/self-test/check-pins.sh 2>&1); then
+              echo "::error::check-pins.sh accepted $reference"
+              exit 1
+            fi
+            case "$output" in
+              *"$reference"*) echo "refused $reference" ;;
+              *) echo "::error::check-pins.sh failed for another reason: $output"; exit 1 ;;
+            esac
+          done
 
   # The default branch moves only here, after every job above is green, so a caller's @main is a tested version.
   promote:

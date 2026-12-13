@@ -164,7 +164,7 @@ jobs:
       # a kit artifact's producer placed the commit the repository pins.
       - name: Refuse a kit other than the one the repository pins
         if: ${{ inputs.kit_artifact == '' && inputs.role != 'core' && inputs.role != 'standard' && inputs.role != 'kit' }}
-        uses: intisy/workflows/.github/actions/check-kit-pin@main
+        uses: $/.github/actions/check-kit-pin
         with:
           kit_ref: ${{ inputs.kit_ref }}
           kit_repository: ${{ inputs.kit_repository }}
@@ -173,7 +173,7 @@ jobs:
 
       - name: Check out the dependencies the repository under test pins
         if: ${{ inputs.siblings_artifact == '' && contains(steps.checks.outputs.padded, ' parity ') }}
-        uses: intisy/workflows/.github/actions/checkout-dependencies@main
+        uses: $/.github/actions/checkout-dependencies
         with:
           token: ${{ secrets.envPAT || github.token }}
           root: ${{ github.workspace }}
@@ -181,7 +181,7 @@ jobs:
 
       - name: Check out the dependencies the kit pins
         if: ${{ inputs.kit_artifact == '' }}
-        uses: intisy/workflows/.github/actions/checkout-dependencies@main
+        uses: $/.github/actions/checkout-dependencies
         with:
           token: ${{ secrets.envPAT || github.token }}
           root: ${{ runner.temp }}/drift-kit
@@ -225,7 +225,7 @@ jobs:
           esac
 
       - name: Set up the pinned cmake
-        uses: intisy/workflows/.github/actions/setup-cmake@main
+        uses: $/.github/actions/setup-cmake
         with:
           version: ${{ inputs.cmake_version }}
 

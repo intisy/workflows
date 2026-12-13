@@ -278,14 +278,14 @@ jobs:
       - name: Exchange an OIDC token for the build credential
         id: broker
         if: ${{ inputs.token_broker != '' }}
-        uses: intisy/workflows/.github/actions/token-broker@main
+        uses: $/.github/actions/token-broker
         with:
           broker: ${{ inputs.token_broker }}
           audience: ${{ inputs.token_broker_audience }}
 
       - name: Detect toolchains and targets
         id: detect
-        uses: intisy/workflows/.github/actions/detect-toolchains@main
+        uses: $/.github/actions/detect-toolchains
         with:
           override: ${{ inputs.toolchains }}
           targets: ${{ inputs.targets }}
@@ -341,14 +341,14 @@ jobs:
 
       - name: Setup Node.js
         if: ${{ steps.detect.outputs.node != '' }}
-        uses: intisy/workflows/.github/actions/setup-node@main
+        uses: $/.github/actions/setup-node
         with:
           version: ${{ inputs.node_version }}
 
 
       - name: Setup Java
         if: ${{ (steps.detect.outputs.gradle != '' || steps.detect.outputs.maven != '') && inputs.jdk_distribution != 'none' }}
-        uses: intisy/workflows/.github/actions/setup-jdk@main
+        uses: $/.github/actions/setup-jdk
         with:
           version: ${{ inputs.jdk_distribution == 'liberica-full' && inputs.liberica_full_release || inputs.java_version }}
           distribution: ${{ inputs.jdk_distribution }}
@@ -357,13 +357,13 @@ jobs:
       # proves nothing. Quiet when the repository has no wrapper jar at all.
       - name: Validate the gradle wrapper
         if: ${{ steps.detect.outputs.gradle != '' }}
-        uses: intisy/workflows/.github/actions/validate-gradle-wrapper@main
+        uses: $/.github/actions/validate-gradle-wrapper
         with:
           enabled: ${{ inputs.validate_wrapper }}
 
       - name: Download missing Gradle toolchains
         if: ${{ steps.detect.outputs.gradle != '' }}
-        uses: intisy/workflows/.github/actions/gradle-toolchains@main
+        uses: $/.github/actions/gradle-toolchains
 
       - name: Grant execute permission for gradlew
         if: ${{ steps.detect.outputs.gradle != '' }}
@@ -372,7 +372,7 @@ jobs:
 
       - name: Install node dependencies
         if: ${{ steps.detect.outputs.node != '' }}
-        uses: intisy/workflows/.github/actions/node-install@main
+        uses: $/.github/actions/node-install
         with:
           command: ${{ inputs.node_install }}
         env:

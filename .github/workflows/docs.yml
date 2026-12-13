@@ -71,12 +71,12 @@ jobs:
           ref: ${{ inputs.ref }}
           submodules: ${{ inputs.submodules }}
 
-      - uses: intisy/workflows/.github/actions/setup-node@main
+      - uses: $/.github/actions/setup-node
         with:
           version: ${{ inputs.node_version }}
 
       - name: Install
-        uses: intisy/workflows/.github/actions/node-install@main
+        uses: $/.github/actions/node-install
         with:
           command: ${{ inputs.install }}
 

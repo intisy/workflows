@@ -251,14 +251,14 @@ jobs:
       # everywhere, and gating it would let a Windows-only matrix skip it.
       - name: Check line endings
         if: ${{ inputs.line_endings }}
-        uses: intisy/workflows/.github/actions/check-line-endings@main
+        uses: $/.github/actions/check-line-endings
         with:
           exempt: ${{ inputs.line_endings_exempt }}
 
       - name: Exchange an OIDC token for the build credential
         id: broker
         if: ${{ inputs.token_broker != '' }}
-        uses: intisy/workflows/.github/actions/token-broker@main
+        uses: $/.github/actions/token-broker
         with:
           broker: ${{ inputs.token_broker }}
           audience: ${{ inputs.token_broker_audience }}
@@ -273,7 +273,7 @@ jobs:
       - name: Check out the dependencies the repo file names
         id: dependencies
         if: ${{ inputs.siblings_artifact == '' && hashFiles('repo.json') != '' }}
-        uses: intisy/workflows/.github/actions/checkout-dependencies@main
+        uses: $/.github/actions/checkout-dependencies
         with:
           token: ${{ steps.broker.outputs.token || secrets.envPAT || github.token }}
           extra_repositories: ${{ inputs.extra_repositories }}
@@ -291,7 +291,7 @@ jobs:
 
       - name: Checkout the further sibling repositories
         if: ${{ inputs.extra_repositories != '' }}
-        uses: intisy/workflows/.github/actions/checkout-siblings@main
+        uses: $/.github/actions/checkout-siblings
         with:
           repositories: ${{ inputs.extra_repositories }}
           token: ${{ secrets.envPAT || github.token }}
@@ -305,7 +305,7 @@ jobs:
 
       - name: Detect toolchains
         id: detect
-        uses: intisy/workflows/.github/actions/detect-toolchains@main
+        uses: $/.github/actions/detect-toolchains
         with:
           override: ${{ inputs.toolchains }}
 
@@ -318,46 +318,46 @@ jobs:
 
       - name: Setup Node.js
         if: ${{ steps.detect.outputs.node != '' }}
-        uses: intisy/workflows/.github/actions/setup-node@main
+        uses: $/.github/actions/setup-node
         with:
           version: ${{ inputs.node_version }}
 
       - name: Setup Java
         if: ${{ (steps.detect.outputs.gradle != '' || steps.detect.outputs.maven != '') && inputs.jdk_distribution != 'none' }}
-        uses: intisy/workflows/.github/actions/setup-jdk@main
+        uses: $/.github/actions/setup-jdk
         with:
           version: ${{ inputs.jdk_distribution == 'liberica-full' && inputs.liberica_full_release || inputs.java_version }}
           distribution: ${{ inputs.jdk_distribution }}
 
       - name: Setup Python
         if: ${{ steps.detect.outputs.python != '' }}
-        uses: intisy/workflows/.github/actions/setup-python@main
+        uses: $/.github/actions/setup-python
         with:
           version: ${{ inputs.python_version }}
 
       # With the other toolchains, because a node or gradle build may drive cmake itself.
       - name: Set up the pinned cmake
         if: ${{ steps.detect.outputs.cmake != '' && inputs.cmake_version != '' }}
-        uses: intisy/workflows/.github/actions/setup-cmake@main
+        uses: $/.github/actions/setup-cmake
         with:
           version: ${{ inputs.cmake_version }}
 
       # The repository's rust-toolchain.toml names the toolchain, so the workflow pins none of its own.
       - name: Set up the pinned rust toolchain
         if: ${{ steps.detect.outputs.cargo != '' }}
-        uses: intisy/workflows/.github/actions/setup-rust@main
+        uses: $/.github/actions/setup-rust
 
       # Before the wrapper is made executable or invoked, since validating one after running it
       # proves nothing. Quiet when the repository has no wrapper jar at all.
       - name: Validate the gradle wrapper
         if: ${{ steps.detect.outputs.gradle != '' }}
-        uses: intisy/workflows/.github/actions/validate-gradle-wrapper@main
+        uses: $/.github/actions/validate-gradle-wrapper
         with:
           enabled: ${{ inputs.validate_wrapper }}
 
       - name: Download missing Gradle toolchains
         if: ${{ steps.detect.outputs.gradle != '' }}
-        uses: intisy/workflows/.github/actions/gradle-toolchains@main
+        uses: $/.github/actions/gradle-toolchains
 
       # Git Bash resolves the executable bit itself on Windows, so the chmod is only needed elsewhere.
       - name: Grant execute permission for gradlew
@@ -400,7 +400,7 @@ jobs:
 
       - name: Install node dependencies
         if: ${{ steps.detect.outputs.node != '' }}
-        uses: intisy/workflows/.github/actions/node-install@main
+        uses: $/.github/actions/node-install
         with:
           command: ${{ inputs.node_install }}
         env:

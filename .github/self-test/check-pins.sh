@@ -17,7 +17,13 @@ while IFS= read -r file; do
       *uses:*)
         target=$(sed -E "s/.*uses:[[:space:]]*//; s/[[:space:]]+#.*//; s/[[:space:]]*\$//; s/^['\"]//; s/['\"]\$//" <<< "$text")
         case "$target" in
-          ./* | intisy/workflows/* | '${{'*) ;;
+          ./* | '${{'*) ;;
+          '$/'*@*) report "$file,line=$line" "$target carries a ref; \$/ resolves to the running commit and takes none." ;;
+          '$/'*) ;;
+          intisy/workflows/*)
+            local_path=${target#intisy/workflows/}
+            report "$file,line=$line" "$target reaches this repository through a ref, so a caller pinned to a sha runs another commit's action; write \$/${local_path%@*}."
+            ;;
           docker://*@sha256:*) ;;
           '' | '>'* | '|'*) report "$file,line=$line" "a uses: spread over lines cannot be checked; write it on one line." ;;
           *@*) grep -Eq '@[0-9a-f]{40}$' <<< "$target" || report "$file,line=$line" "$target is not pinned by a full commit sha." ;;

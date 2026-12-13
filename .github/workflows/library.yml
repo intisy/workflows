@@ -73,7 +73,7 @@ jobs:
 
       - name: Check out the dependencies the repo file names
         if: ${{ inputs.siblings_artifact == '' && hashFiles(format('{0}/repo.json', inputs.source_dir)) != '' }}
-        uses: intisy/workflows/.github/actions/checkout-dependencies@main
+        uses: $/.github/actions/checkout-dependencies
         with:
           token: ${{ secrets.envPAT || github.token }}
           root: ${{ inputs.source_dir }}

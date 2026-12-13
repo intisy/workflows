@@ -63,7 +63,7 @@ runs:
   using: composite
   steps:
     - name: Setup Node.js
-      uses: intisy/workflows/.github/actions/setup-node@main
+      uses: $/.github/actions/setup-node
       with:
         version: '24'
 

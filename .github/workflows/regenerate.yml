@@ -91,7 +91,7 @@ jobs:
 
       - name: Setup Node.js
         if: ${{ inputs.node_version != '' }}
-        uses: intisy/workflows/.github/actions/setup-node@main
+        uses: $/.github/actions/setup-node
         with:
           version: ${{ inputs.node_version }}
 
@@ -105,7 +105,7 @@ jobs:
 
       - name: Did anything actually change
         id: diff
-        uses: intisy/workflows/.github/actions/generated-diff@main
+        uses: $/.github/actions/generated-diff
         with:
           paths: ${{ inputs.paths }}
           skip_if_only: ${{ inputs.skip_if_only }}

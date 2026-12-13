@@ -79,7 +79,7 @@ jobs:
           token: ${{ secrets.envPAT || github.token }}
 
       - name: Set up Node
-        uses: intisy/workflows/.github/actions/setup-node@main
+        uses: $/.github/actions/setup-node
         with:
           version: ${{ inputs.node_version }}
 

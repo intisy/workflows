@@ -64,7 +64,7 @@ jobs:
 
       - name: Generate README.md from docs-config.yml
         if: steps.select.outputs.generator == 'docs-config'
-        uses: intisy/workflows/.github/actions/generate-readme@main
+        uses: $/.github/actions/generate-readme
         with:
           repository: ${{ inputs.repository }}
           tag: ${{ inputs.tag }}
@@ -73,7 +73,7 @@ jobs:
 
       - name: Setup Node.js
         if: steps.select.outputs.generator == 'npm'
-        uses: intisy/workflows/.github/actions/setup-node@main
+        uses: $/.github/actions/setup-node
         with:
           version: ${{ inputs.node_version }}
 
@@ -82,11 +82,11 @@ jobs:
       - name: Detect toolchains
         if: steps.select.outputs.generator == 'npm'
         id: detect
-        uses: intisy/workflows/.github/actions/detect-toolchains@main
+        uses: $/.github/actions/detect-toolchains
 
       - name: Setup Java
         if: ${{ steps.select.outputs.generator == 'npm' && steps.detect.outputs.gradle_root != '' }}
-        uses: intisy/workflows/.github/actions/setup-jdk@main
+        uses: $/.github/actions/setup-jdk
         with:
           version: '17'
           distribution: 'temurin'
@@ -95,13 +95,13 @@ jobs:
       # and the wrapper made executable above. Validate before it can be run.
       - name: Validate the gradle wrapper
         if: ${{ steps.select.outputs.generator == 'npm' && steps.detect.outputs.gradle_root != '' }}
-        uses: intisy/workflows/.github/actions/validate-gradle-wrapper@main
+        uses: $/.github/actions/validate-gradle-wrapper
         with:
           enabled: ${{ inputs.validate_wrapper }}
 
       - name: Download missing Gradle toolchains
         if: ${{ steps.select.outputs.generator == 'npm' && steps.detect.outputs.gradle_root != '' }}
-        uses: intisy/workflows/.github/actions/gradle-toolchains@main
+        uses: $/.github/actions/gradle-toolchains
 
       - name: Grant execute permission for gradlew
         if: ${{ steps.select.outputs.generator == 'npm' && steps.detect.outputs.gradle_root != '' }}
@@ -109,7 +109,7 @@ jobs:
 
       - name: Install the package's dependencies
         if: steps.select.outputs.generator == 'npm'
-        uses: intisy/workflows/.github/actions/node-install@main
+        uses: $/.github/actions/node-install
 
       - name: Generate README.md from the plugin's readme spec
         if: steps.select.outputs.generator == 'npm'

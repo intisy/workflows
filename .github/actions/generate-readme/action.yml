@@ -29,7 +29,7 @@ runs:
   steps:
     # Pinned, not an input: Node runs the TypeScript directly and only 24 and above can.
     - name: Setup Node.js
-      uses: intisy/workflows/.github/actions/setup-node@main
+      uses: $/.github/actions/setup-node
       with:
         version: '24'
 

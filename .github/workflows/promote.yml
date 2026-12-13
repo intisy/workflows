@@ -51,7 +51,7 @@ jobs:
 
       - name: Decide
         id: decide
-        uses: intisy/workflows/.github/actions/promote-branch@main
+        uses: $/.github/actions/promote-branch
         with:
           step: decide
           default_branch: ${{ inputs.default_branch }}
@@ -77,7 +77,7 @@ jobs:
           token: ${{ secrets.token || github.token }}
 
       - name: Promote
-        uses: intisy/workflows/.github/actions/promote-branch@main
+        uses: $/.github/actions/promote-branch
         with:
           step: promote
           default_branch: ${{ inputs.default_branch }}
