@@ -190,7 +190,7 @@ on:
         type: string
         default: ''
       apt_packages:
-        description: 'Space-separated apt packages installed before the toolchain steps, for a build needing system headers a runner image ships without. Runs on Linux runners only, so a macOS or Windows runner in the same matrix needs nothing set.'
+        description: 'Space-separated apt packages, each as name=version, installed before the toolchain steps for a build needing system headers a runner image ships without; an unversioned name is refused. The packages apt adds to satisfy them come at the versions the signed Ubuntu archive serves. Runs on Linux runners only, so a macOS or Windows runner in the same matrix needs nothing set.'
         required: false
         type: string
         default: ''
@@ -304,9 +304,16 @@ jobs:
       - name: Install apt packages
         if: ${{ inputs.apt_packages != '' && runner.os == 'Linux' }}
         shell: bash
+        env:
+          PACKAGES: ${{ inputs.apt_packages }}
         run: |
+          read -ra packages <<< "$PACKAGES"
+          for package in "${packages[@]}"; do
+            [[ "$package" =~ ^[a-z0-9][a-z0-9+.:-]*=[^=]+$ ]] \
+              || { echo "::error::apt package '$package' names no version, so the archive decides what installs. Fix: write it as name=version, as apt-cache policy lists it."; exit 1; }
+          done
           sudo apt-get update
-          sudo apt-get install -y ${{ inputs.apt_packages }}
+          sudo apt-get install -y "${packages[@]}"
 
       - name: Detect toolchains
         id: detect
