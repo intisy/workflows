@@ -706,6 +706,29 @@ jobs:
           [ "$reported" = "$SPECIFICATION" ] || { echo "::error::java on the PATH is specification $reported"; exit 1; }
           "$JAVA_HOME/bin/java" -version
 
+  validate-gradle-wrapper:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Lay out a wrapper that names no distribution sha256
+        shell: bash
+        run: |
+          mkdir -p fixture/gradle/wrapper
+          echo 'distributionUrl=https\://services.gradle.org/distributions/gradle-9.2.1-bin.zip' > fixture/gradle/wrapper/gradle-wrapper.properties
+      - name: Validate it
+        id: unhashed
+        continue-on-error: true
+        uses: ./.github/actions/validate-gradle-wrapper
+      - name: Expect the refusal, then name a sha256
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.unhashed.outcome }}
+        run: |
+          [ "$OUTCOME" = failure ] || { echo "::error::expected a wrapper without distributionSha256Sum to be refused, it ended $OUTCOME"; exit 1; }
+          echo "distributionSha256Sum=$(printf '0%.0s' $(seq 64))" >> fixture/gradle/wrapper/gradle-wrapper.properties
+      - name: Validate the hashed wrapper
+        uses: ./.github/actions/validate-gradle-wrapper
+
   setup-python:
     strategy:
       fail-fast: false
@@ -841,6 +864,7 @@ jobs:
       - setup-rust-refuses-a-tree-without-its-pin
       - setup-node
       - setup-jdk
+      - validate-gradle-wrapper
       - setup-python
       - install-refuses-an-unpinned-version
       - install-refuses-a-changed-archive

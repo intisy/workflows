@@ -1,11 +1,12 @@
 name: Validate the gradle wrapper
 description: >-
   Checks every committed gradle-wrapper.jar against Gradle's published checksums, so a tampered
-  wrapper cannot execute arbitrary code in a workflow that holds credentials.
+  wrapper cannot execute arbitrary code in a workflow that holds credentials, and refuses a wrapper
+  whose gradle-wrapper.properties lets it download a Gradle distribution no committed sha256 checks.
 
 inputs:
   enabled:
-    description: The literal false skips validation entirely; for a repository whose wrapper legitimately fails
+    description: The literal false skips the jar validation, for a repository whose wrapper jar legitimately fails; the distribution is checked either way
     required: false
     default: 'true'
   allow-snapshots:
@@ -51,3 +52,15 @@ runs:
       with:
         allow-snapshots: ${{ inputs.allow-snapshots }}
         allow-checksums: ${{ inputs.allow-checksums }}
+
+    - name: Refuse a wrapper that downloads an unhashed distribution
+      shell: bash
+      run: |
+        missing=0
+        while IFS= read -r properties; do
+          if ! grep -Eq '^[[:space:]]*distributionSha256Sum[[:space:]]*[=:][[:space:]]*[0-9a-fA-F]{64}[[:space:]]*$' "$properties"; then
+            echo "::error file=$properties::$properties names no distributionSha256Sum, so the wrapper runs whatever distribution the URL serves. Fix: add distributionSha256Sum=<the sha256 Gradle publishes for that distribution>, or run ./gradlew wrapper --gradle-version <version> --gradle-distribution-sha256-sum <sha256>."
+            missing=1
+          fi
+        done < <(find . -name gradle-wrapper.properties -path '*/gradle/wrapper/*' -not -path './.git/*' -not -path '*/node_modules/*')
+        exit "$missing"
