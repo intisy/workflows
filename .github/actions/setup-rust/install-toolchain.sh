@@ -28,9 +28,9 @@ case "$active" in
 esac
 
 # rustup stores the manifest it installed from re-serialized, so its bytes differ from the pin while its hashes match.
-sysroot=$("$CARGO_HOME/bin/rustc" --print sysroot)
-[ "$RUNNER_OS" != Windows ] || sysroot=$(cygpath -m "$sysroot")
-installed="$sysroot/lib/rustlib/multirust-channel-manifest.toml"
-[ "$(hashes_in "$installed")" = "$(hashes_in "$manifest")" ] \
+installed=("$RUSTUP_HOME/toolchains/$channel-"*/lib/rustlib/multirust-channel-manifest.toml)
+[ "${#installed[@]}" -eq 1 ] && [ -f "${installed[0]}" ] \
+  || fail "rust $channel left no single toolchain directory in $RUSTUP_HOME/toolchains to check against the pin."
+[ "$(hashes_in "${installed[0]}")" = "$(hashes_in "$manifest")" ] \
   || fail "rust $channel was installed from a channel manifest whose component hashes differ from the one .github/pins/tools.tsv pins."
 echo "rust $channel installed from the manifest .github/pins/tools.tsv pins."
