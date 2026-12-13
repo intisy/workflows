@@ -41,20 +41,20 @@ jobs:
       cells: >-
         [
           {
-            "runner": "ubuntu-latest",
-            "container": "alpine:3.21",
+            "runner": "ubuntu-24.04",
+            "container": "alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab",
             "setup": "apk add --no-cache bash build-base cmake curl-dev curl-static openssl-libs-static zlib-static nghttp2-static brotli-static zstd-static libidn2-static libunistring-static libpsl-static pkgconf git",
             "configure": "cmake -B build -DCMAKE_BUILD_TYPE=Release -DDAUKLE_STATIC=ON",
             "binary": "build/daukle",
             "asset_name": "daukle-linux-x86_64"
           },
           {
-            "runner": "macos-latest",
+            "runner": "macos-15",
             "binary": "build/daukle",
             "asset_name": "daukle-macos-arm64"
           },
           {
-            "runner": "windows-latest",
+            "runner": "windows-2025",
             "configure": "cmake -B build -DCMAKE_BUILD_TYPE=Release -DDAUKLE_STATIC=ON",
             "binary": "build/Release/daukle.exe",
             "asset_name": "daukle-windows-x86_64.exe"

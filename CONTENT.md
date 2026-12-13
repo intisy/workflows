@@ -142,7 +142,7 @@ jobs:
       kit_repository: owner/conformance
       role: core
       checks: purity names core-gate core-sources benchmark vectors
-      runners: '["ubuntu-latest","windows-latest","macos-latest"]'
+      runners: '["ubuntu-24.04","windows-2025","macos-15"]'
     secrets:
       envPAT: ${{ secrets.PAT }}
 ```
