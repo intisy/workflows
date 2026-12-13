@@ -26,12 +26,9 @@ runs:
         bin=$(bash "$ACTION_PATH/../../pins/install.sh" "$DISTRIBUTION" "$VERSION")
         "$bin/java" -version
         home=$(dirname "$bin")
-        major=$("$bin/java" -XshowSettings:properties -version 2>&1 | awk -F' = ' '/java.specification.version/ { sub(/^1\./, "", $2); print $2 }')
         if [ "$RUNNER_OS" = Windows ]; then
           bin=$(cygpath -w "$bin")
           home=$(cygpath -w "$home")
         fi
         echo "$bin" >> "$GITHUB_PATH"
         echo "JAVA_HOME=$home" >> "$GITHUB_ENV"
-        # Gradle's toolchain detection reads this name, the one setup-java exports.
-        echo "JAVA_HOME_${major}_${RUNNER_ARCH}=$home" >> "$GITHUB_ENV"

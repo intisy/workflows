@@ -61,6 +61,11 @@ on:
         required: false
         type: string
         default: '17'
+      java_toolchains:
+        description: 'Space separated temurin lines, besides java_version, that a Gradle toolchain asks for through a variable; one named by a literal version in a build script is found without it'
+        required: false
+        type: string
+        default: ''
       jdk_distribution:
         required: false
         type: string
@@ -96,8 +101,10 @@ jobs:
         with:
           enabled: ${{ inputs.validate_wrapper }}
 
-      - name: Download missing Gradle toolchains
+      - name: Offer Gradle only the pinned JDKs
         uses: $/.github/actions/gradle-toolchains
+        with:
+          versions: ${{ inputs.java_toolchains }}
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew

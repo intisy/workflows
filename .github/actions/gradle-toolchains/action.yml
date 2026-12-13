@@ -1,14 +1,22 @@
-name: Download missing Gradle toolchains
+name: Offer Gradle only the pinned JDKs
 description: >-
-  Installs a Gradle init script that lets a build's toolchain download the JDK it asks for, so a
-  build pinned to a JDK the runner image no longer ships (ubuntu 26.04 has no JDK 8) still runs.
+  Turns off Gradle's toolchain auto-detection and auto-download and offers it only JDKs installed from
+  .github/pins/tools.tsv: the JAVA_HOME one, the temurin line of every toolchain a build script asks for
+  by a literal version, and the versions input. So no build compiles with a JDK the runner image or a
+  resolver such as foojay supplied unhashed, and a toolchain the table does not pin fails here.
+
+inputs:
+  versions:
+    description: Space separated temurin lines or exact versions to offer as well, for a toolchain a build script asks for through a variable
+    required: false
+    default: ''
 
 runs:
   using: composite
   steps:
-    - name: Install the toolchain init script
+    - name: Install the pinned JDKs and offer only them
       shell: bash
-      run: |
-        init_dir="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
-        mkdir -p "$init_dir"
-        cp "${{ github.action_path }}/toolchains.init.gradle" "$init_dir/download-toolchains.gradle"
+      env:
+        VERSIONS: ${{ inputs.versions }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: bash "$ACTION_PATH/offer-pinned-jdks.sh"

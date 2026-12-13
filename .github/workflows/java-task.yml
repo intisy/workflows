@@ -18,6 +18,11 @@ on:
         required: false
         type: string
         default: '21'
+      java_toolchains:
+        description: 'Space separated temurin lines, besides java_version, that a Gradle toolchain asks for through a variable; one named by a literal version in a build script is found without it'
+        required: false
+        type: string
+        default: ''
       runs_on:
         required: false
         type: string
@@ -55,6 +60,12 @@ jobs:
         with:
           distribution: temurin
           version: ${{ inputs.java_version }}
+
+      - uses: $/.github/actions/validate-gradle-wrapper
+
+      - uses: $/.github/actions/gradle-toolchains
+        with:
+          versions: ${{ inputs.java_toolchains }}
 
       - id: task
         run: ${{ inputs.command }}

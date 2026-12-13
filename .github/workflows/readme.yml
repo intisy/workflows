@@ -99,7 +99,7 @@ jobs:
         with:
           enabled: ${{ inputs.validate_wrapper }}
 
-      - name: Download missing Gradle toolchains
+      - name: Offer Gradle only the pinned JDKs
         if: ${{ steps.select.outputs.generator == 'npm' && steps.detect.outputs.gradle_root != '' }}
         uses: $/.github/actions/gradle-toolchains
 

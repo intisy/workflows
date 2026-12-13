@@ -729,6 +729,51 @@ jobs:
       - name: Validate the hashed wrapper
         uses: ./.github/actions/validate-gradle-wrapper
 
+  gradle-toolchains:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/setup-jdk
+        with:
+          version: '17'
+      - name: Lay out a build asking for a Java 21 toolchain
+        shell: bash
+        run: |
+          mkdir -p fixture
+          echo 'java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }' > fixture/build.gradle.kts
+      - name: Offer the pinned JDKs
+        uses: ./.github/actions/gradle-toolchains
+      - name: Expect Gradle offered JAVA_HOME and the pinned 21, and nothing found or fetched
+        shell: bash
+        run: |
+          properties="$HOME/.gradle/gradle.properties"
+          cat "$properties"
+          grep -qx 'org.gradle.java.installations.auto-detect=false' "$properties" || { echo "::error::auto-detection is still on"; exit 1; }
+          grep -qx 'org.gradle.java.installations.auto-download=false' "$properties" || { echo "::error::auto-download is still on"; exit 1; }
+          specifications=""
+          IFS=, read -ra homes <<< "$(sed -n 's/^org\.gradle\.java\.installations\.paths=//p' "$properties")"
+          for home in "${homes[@]}"; do
+            specifications+="$("$home/bin/java" -XshowSettings:properties -version 2>&1 | awk -F' = ' '/java.specification.version/ { print $2 }') "
+          done
+          [ "$specifications" = "17 21 " ] || { echo "::error::Gradle is offered JDKs of specifications '$specifications'"; exit 1; }
+      - name: Ask for a toolchain the table does not pin
+        shell: bash
+        run: echo 'java { toolchain { languageVersion = JavaLanguageVersion.of(16) } }' > fixture/build.gradle.kts
+      - name: Offer the pinned JDKs again
+        id: unpinned
+        continue-on-error: true
+        uses: ./.github/actions/gradle-toolchains
+      - name: Expect the refusal
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.unpinned.outcome }}
+        run: |
+          [ "$OUTCOME" = failure ] || { echo "::error::expected a toolchain the table does not pin to be refused, it ended $OUTCOME"; exit 1; }
+
   setup-python:
     strategy:
       fail-fast: false
@@ -865,6 +910,7 @@ jobs:
       - setup-node
       - setup-jdk
       - validate-gradle-wrapper
+      - gradle-toolchains
       - setup-python
       - install-refuses-an-unpinned-version
       - install-refuses-a-changed-archive
