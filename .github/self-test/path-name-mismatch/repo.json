@@ -2,6 +2,6 @@
   "format": 1,
   "importName": "fixture",
   "dependencies": [
-    { "id": "github:845030083", "importName": "workflows", "commit": "7698e1dec71ce0e070c9c3d20334ef9ef3f6de6f", "path": "siblings/other" }
+    { "id": "github:845030083", "importName": "workflows", "commit": "99bb944752de04241ffae646e53ec17720c396d3", "path": "siblings/other" }
   ]
 }
