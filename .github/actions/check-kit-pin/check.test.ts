@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { kitPinRefusal } from "./check.ts";
 
 const PIN = "53d1a7f0c2b4e6a8d0f1e3c5b7a9d1f3e5c7b9a1";
-const OTHER = "6bd2497b149fb552a53f77834c8110e72faf570b";
+const OTHER = "303c3078b8a626e6a65ac98fa7c5837f3f732df9";
 const KIT = "github:1426141679";
 const CORE = "github:1455223370";
 
