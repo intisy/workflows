@@ -203,6 +203,11 @@ on:
         required: false
         type: string
         default: ''
+      standards-registry:
+        description: "The repository is a standards registry: check its definitions against its repo.json and index"
+        required: false
+        type: boolean
+        default: false
     secrets:
       envPAT:
         description: 'Token used for checkouts and builds; falls back to the job token'
@@ -494,3 +499,22 @@ jobs:
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.envPAT || steps.broker.outputs.token || github.token }}
           GH_TOKEN: ${{ secrets.envPAT || steps.broker.outputs.token || github.token }}
+
+  standards:
+    if: ${{ inputs.standards-registry }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.ref }}
+          token: ${{ secrets.envPAT || github.token }}
+          persist-credentials: false
+
+      - name: Check the registry
+        uses: intisy/workflows/.github/actions/standards@main
+        with:
+          token: ${{ github.token }}
+          standards-registry: true
+          development_branch: ${{ vars.DEVELOPMENT_BRANCH || 'development' }}
