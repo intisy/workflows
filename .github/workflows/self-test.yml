@@ -506,7 +506,7 @@ jobs:
       - name: Expect the dependency at its pinned commit
         shell: bash
         run: |
-          test "$(git -C siblings/workflows rev-parse HEAD)" = 7698e1dec71ce0e070c9c3d20334ef9ef3f6de6f
+          test "$(git -C siblings/workflows rev-parse HEAD)" = 99bb944752de04241ffae646e53ec17720c396d3
           test -f siblings/workflows/.github/actions/checkout-siblings/action.yml
       - name: Expect no token left under the sibling's .git
         shell: bash
@@ -526,14 +526,14 @@ jobs:
       - name: Check out a sibling with checkout-siblings
         uses: ./.github/actions/checkout-siblings
         with:
-          repositories: intisy/workflows siblings/workflows 7698e1dec71ce0e070c9c3d20334ef9ef3f6de6f
+          repositories: intisy/workflows siblings/workflows 99bb944752de04241ffae646e53ec17720c396d3
           token: ${{ github.token }}
       - name: Expect the sibling and no token under its .git
         shell: bash
         env:
           TOKEN: ${{ github.token }}
         run: |
-          test "$(git -C siblings/workflows rev-parse HEAD)" = 7698e1dec71ce0e070c9c3d20334ef9ef3f6de6f
+          test "$(git -C siblings/workflows rev-parse HEAD)" = 99bb944752de04241ffae646e53ec17720c396d3
           if grep -rqF -e "$TOKEN" -e x-access-token siblings/workflows/.git; then
             echo "::error::the token was persisted under siblings/workflows/.git"
             exit 1
