@@ -453,7 +453,7 @@ describe("the tool table", () => {
   it("reads the committed table", () => {
     const table = parseToolTable(readFileSync(join(import.meta.dirname, "tools.json"), "utf8"));
 
-    expect([...table.keys()]).toEqual(["naula", "tarn"]);
+    expect([...table.keys()]).toEqual(["naula", "tarn", "shared-ci"]);
   });
 
   it("refuses an entry that is neither shape, both, or not pinned in full", () => {
