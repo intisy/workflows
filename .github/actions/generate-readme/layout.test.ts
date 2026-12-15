@@ -163,6 +163,24 @@ Text.
     })).rejects.toThrow("503");
   });
 
+  const identity = JSON.stringify({ format: 2, name: "core", description: "From naula.", homepage: "https://a.b" });
+
+  it("takes the sentence and the homepage from naula's repo.json", async () => {
+    const readme = await page("weivel/core", {
+      files: { ".github/docs-config.yml": "kind: generic\nlayout: 2\n", "repo.json": identity },
+    });
+    expect(readme).toContain("# core\n\nFrom naula.\n");
+    expect(readme).toContain("- [Website](https://a.b)");
+  });
+
+  it("keeps repo.json out of the old layout", async () => {
+    const readme = await page("weivel/core", {
+      files: { ".github/docs-config.yml": "kind: generic\ndescription: From the config.\n", "repo.json": identity },
+    });
+    expect(readme).toContain("From the config.");
+    expect(readme).not.toContain("From naula.");
+  });
+
   it("renders the old layout without the key", async () => {
     const readme = await page("o/r", {
       release: "1.2.0",

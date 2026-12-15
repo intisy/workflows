@@ -5,6 +5,8 @@ import { STATUSES } from "./layout.ts";
 
 export interface PageSource {
   sentence: string;
+  /** Whether repo.json and the config both carry the sentence. */
+  sentenceIsTwice: boolean;
   /** CONTENT.md and START.md, as written. */
   prose: string[];
   configured: Record<string, string | string[]>;
@@ -63,6 +65,7 @@ export function checkPage(readme: string, source: PageSource, root: string): str
   const badgeCount = [...text.matchAll(/https:\/\/img\.shields\.io\//g)].length;
   return [
     ...sentenceFindings(source.sentence),
+    ...(source.sentenceIsTwice ? ["sentence-twice: repo.json has the description, remove it from the config"] : []),
     ...[...readme.matchAll(/(?<!\$)\{\{\s*[\w.-]+\s*\}\}/g)].map((match) => `placeholder-left: ${match[0]}`),
     ...linkFindings(text, root),
     ...headingFindings(readme),

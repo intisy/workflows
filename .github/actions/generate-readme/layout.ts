@@ -120,7 +120,9 @@ function developers(ctx: Context): Part {
 }
 
 function links(ctx: Context): Part {
+  const homepage = String(ctx.identity.homepage ?? "");
   const entries = ctx.getList("links").map((entry) => entry.split(/:\s+(.*)/s)).map(([label, url]) => [label, url]);
+  if (homepage) entries.unshift(["Website", homepage]);
   if (ctx.get("discord")) entries.push(["Discord", ctx.get("discord")]);
   return entries.length > 0 ? "## Links\n\n" + entries.map(([label, url]) => `- [${label}](${url})`).join("\n") : null;
 }

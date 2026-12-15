@@ -56,7 +56,8 @@ getting started, the repository's own prose, examples, links, licence. A part wi
 
 | key or file | does |
 | --- | --- |
-| `description` | the one sentence, at most 120 characters |
+| `repo.json` | naula's file: its `description` is the one sentence and its `homepage` the first link |
+| `description` | the one sentence, at most 120 characters, for a repository without a `repo.json` description |
 | `status` | `development`, `maintenance` or `archived`, written out in words; leave it out for a released project |
 | `downloads` | a list of `github`, `modrinth:<slug>`, `hangar:<owner>/<slug>` and `spigot:<id>`, added up into one number |
 | `bstats` | the servers online, averaged over the last day, and a chart of the last 90 days in `.github/readme/` |

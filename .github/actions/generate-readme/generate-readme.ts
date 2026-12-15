@@ -431,6 +431,8 @@ export class Context {
   readonly knownBranch: string;
   readonly properties: Record<string, string>;
   readonly package: Record<string, unknown>;
+  /** naula's description of the repository, which only the second layout reads. */
+  readonly identity: Record<string, unknown>;
 
   constructor(
     org: string,
@@ -454,6 +456,7 @@ export class Context {
     this.knownBranch = knownBranch;
     this.properties = readProperties("gradle.properties");
     this.package = readJson("package.json");
+    this.identity = usesLayoutTwo(config) ? readJson("repo.json") : {};
   }
 
   expand(value: string): string {
@@ -483,7 +486,8 @@ export class Context {
   }
 
   get description(): string {
-    return this.get("description")
+    return String(this.identity.description ?? "")
+      || this.get("description")
       || this.properties.description
       || this.properties.artifact_description
       || String(this.package.description ?? "")
@@ -1113,6 +1117,7 @@ export async function check(repository: string, readmePath = "README.md"): Promi
   const configured = parseConfig(CONFIG_PATH);
   return checkPage(readTextFile(readmePath), {
     sentence: ctx.description,
+    sentenceIsTwice: Boolean(ctx.identity.description && configured.description),
     prose: [ctx.content, readTextFile("START.md")],
     configured,
     knownKeys: [...Object.keys(buildConfig(ctx.kind, {})), ...LAYOUT_TWO_KEYS],

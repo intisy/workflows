@@ -16,7 +16,7 @@ beforeEach(() => {
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 const clean: PageSource = {
-  sentence: "Does one thing.", prose: ["## Guide\n\nText."], configured: { kind: "generic", layout: "2" }, knownKeys: ["kind", "layout", "status"],
+  sentence: "Does one thing.", sentenceIsTwice: false, prose: ["## Guide\n\nText."], configured: { kind: "generic", layout: "2" }, knownKeys: ["kind", "layout", "status"],
 };
 
 function rules(readme: string, source: Partial<PageSource> = {}): string[] {
@@ -34,6 +34,10 @@ describe("check", () => {
     expect(rules("# a\n", { sentence: "" })).toEqual(["sentence-missing"]);
     expect(rules("# a\n", { sentence: "x".repeat(120) })).toEqual([]);
     expect(rules("# a\n", { sentence: "x".repeat(121) })).toEqual(["sentence-long"]);
+  });
+
+  it("refuses a sentence written in two places", () => {
+    expect(rules("# a\n", { sentenceIsTwice: true })).toEqual(["sentence-twice"]);
   });
 
   it("refuses a placeholder left in the page", () => {
