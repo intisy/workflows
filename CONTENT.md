@@ -60,13 +60,13 @@ getting started, the repository's own prose, examples, links, licence. A part wi
 | `description` | the one sentence, at most 120 characters, for a repository without a `repo.json` description |
 | `status` | `development`, `maintenance` or `archived`, written out in words; leave it out for a released project |
 | `downloads` | a list of `github`, `modrinth:<slug>`, `hangar:<owner>/<slug>` and `spigot:<id>`, added up into one number |
-| `bstats` | the servers online, averaged over the last day, and a chart of the last 90 days in `.github/readme/` |
+| `bstats` | the servers online, averaged over the last day, and a chart of the last 90 days in `.github/readme-generated/` |
 | `links` | a list of `Label: address` |
 | `theme/tokens.json` | `color.accent` as `#rrggbb`, the colour of the badges |
 | `theme/logo.svg` | the logo above the title |
 | `START.md` | replaces the getting started text the kind writes |
 
-Downloads and servers are kept in `.github/readme-facts.json`. A source that cannot be read keeps its last value for
+Downloads and servers are kept in `.github/readme-generated/facts.json`. A source that cannot be read keeps its last value for
 fourteen days and is then left out. A failed release lookup stops the render instead of publishing a thinner page.
 
 `node generate-readme.ts check --repository owner/name` prints one line per finding on the rendered page and exits 1 when

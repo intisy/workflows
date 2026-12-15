@@ -14,9 +14,11 @@ export interface Reader {
   read: () => Promise<number>;
 }
 
-export const FACTS_PATH = ".github/readme-facts.json";
+export const FACTS_PATH = ".github/readme-generated/facts.json";
 
 const LONGEST_AGE_IN_DAYS = 14;
+/** Well inside the age a value is dropped at, so a quiet source is written again before it goes missing. */
+const AGE_WORTH_REWRITING_IN_DAYS = 7;
 const MILLISECONDS_PER_DAY = 86_400_000;
 
 export function readStore(path = FACTS_PATH): FactStore {
@@ -47,11 +49,17 @@ export async function refreshAll(store: FactStore, readers: Reader[], today: str
   return refreshed;
 }
 
+function ageInDays(fact: Fact, today: string): number {
+  return (Date.parse(today) - Date.parse(fact.measured)) / MILLISECONDS_PER_DAY;
+}
+
 export function current(store: FactStore, key: string, today: string): number | null {
   const fact = store[key];
-  if (!fact) return null;
-  const age = (Date.parse(today) - Date.parse(fact.measured)) / MILLISECONDS_PER_DAY;
-  return age <= LONGEST_AGE_IN_DAYS ? fact.value : null;
+  return fact && ageInDays(fact, today) <= LONGEST_AGE_IN_DAYS ? fact.value : null;
+}
+
+export function isAging(store: FactStore, today: string): boolean {
+  return Object.values(store).some((fact) => ageInDays(fact, today) >= AGE_WORTH_REWRITING_IN_DAYS);
 }
 
 export function totalDownloads(store: FactStore, readers: Reader[], today: string): number | null {

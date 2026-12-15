@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { generate } from "./generate-readme.ts";
+import { stampPage } from "./stamp.ts";
 
 const previousCwd = process.cwd();
 let directory = "";
@@ -57,7 +58,7 @@ describe("layout 2", () => {
         "CONTENT.md": "## Guide\n\nText.\n",
         "LICENSE.txt": APACHE,
       },
-    })).toBe(`# github-gradle
+    })).toBe(stampPage(`# github-gradle
 
 Resolves Gradle dependencies straight from GitHub releases.
 
@@ -78,7 +79,7 @@ Text.
 ## License
 
 [Apache License 2.0](LICENSE.txt)
-`);
+`));
   });
 
   const addon = "kind: addon\nlayout: 2\ndescription: A plugin.\ndiscord: https://discord.gg/x\nwiki_base: \"\"\n";
@@ -97,7 +98,7 @@ Text.
       + " in your server's `plugins` folder and restart.");
     expect(readme).toContain("- [Discord](https://discord.gg/x)");
     expect(readme).toContain("## Servers\n\n<picture>");
-    expect(readme).toContain('<img src=".github/readme/servers-light.svg" alt="Servers online, last 90 days" width="720">');
+    expect(readme).toContain('<img src=".github/readme-generated/servers-light.svg" alt="Servers online, last 90 days" width="720">');
   });
 
   it("leaves out numbers without a current value", async () => {

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -9,6 +9,7 @@ import {
   detectKind,
   detectLicense,
   generate,
+  main,
   parseConfig,
   findExamples,
   firstSentence,
@@ -593,6 +594,25 @@ describe("online lookups", () => {
       "/repos/owner/name": { default_branch: "main" },
     });
     expect((await generate("owner/name")).readme).toContain("1.2.0 2026-12-01 main");
+  });
+
+  it("refuses to render over a page edited by hand and writes nothing when nothing changed", async () => {
+    const directory = repository({
+      ".github/docs-config.yml": "kind: generic\nlayout: 2\ndescription: Does one thing.\n", "CONTENT.md": "Text.",
+    });
+    vi.spyOn(process.stdout, "write").mockReturnValue(true);
+    captureStderr();
+    answer({ "/repos/owner/name/tags": [], "/repos/owner/name": { default_branch: "main" } });
+    const path = join(directory, "README.md");
+    expect(await main(["unedited", "--repository", "owner/name"])).toBe(0);
+    expect(await main(["--repository", "owner/name"])).toBe(0);
+    expect(await main(["check", "--repository", "owner/name"])).toBe(0);
+    const written = statSync(path).mtimeMs;
+    expect(await main(["--repository", "owner/name"])).toBe(0);
+    expect(statSync(path).mtimeMs).toBe(written);
+    writeFileSync(path, readFileSync(path, "utf8").replace("Text.", "Edited."));
+    expect(await main(["unedited", "--repository", "owner/name"])).toBe(1);
+    expect(await main(["check", "--repository", "owner/name"])).toBe(1);
   });
 
   it("still renders when every lookup fails", async () => {

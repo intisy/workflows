@@ -19,7 +19,7 @@ export interface PageInputs {
 }
 
 export const CHART_TITLE = "Servers online, last 90 days";
-export const CHART_PATHS = { light: ".github/readme/servers-light.svg", dark: ".github/readme/servers-dark.svg" };
+export const CHART_PATHS = { light: ".github/readme-generated/servers-light.svg", dark: ".github/readme-generated/servers-dark.svg" };
 
 type Part = string | null;
 

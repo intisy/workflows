@@ -33,6 +33,14 @@ runs:
       with:
         version: '24'
 
+    # Before the render, which would overwrite the edit without a word.
+    - name: Refuse a README edited by hand
+      shell: bash
+      run: |
+        node "${{ github.action_path }}/generate-readme.ts" unedited \
+          --repository "${{ inputs.repository }}" \
+          --output "${{ inputs.output }}"
+
     # Node runs the TypeScript directly, so there is no build step and nothing to install.
     - name: Generate
       shell: bash
@@ -42,5 +50,12 @@ runs:
         README_DEFAULT_BRANCH: ${{ inputs.default_branch }}
       run: |
         node "${{ github.action_path }}/generate-readme.ts" \
+          --repository "${{ inputs.repository }}" \
+          --output "${{ inputs.output }}"
+
+    - name: Check the page
+      shell: bash
+      run: |
+        node "${{ github.action_path }}/generate-readme.ts" check \
           --repository "${{ inputs.repository }}" \
           --output "${{ inputs.output }}"

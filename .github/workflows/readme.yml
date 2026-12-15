@@ -130,6 +130,7 @@ jobs:
           set -euo pipefail
           # --force so a repo that gitignores its generated README can still have it committed by the one workflow allowed to produce it.
           git add --force README.md
+          if [ -d .github/readme-generated ]; then git add .github/readme-generated; fi
           if git diff --cached --quiet; then
             echo "README.md is unchanged."
             exit 0

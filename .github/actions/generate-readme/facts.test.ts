@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { current, readStore, refresh, refreshAll, totalDownloads, writeStore } from "./facts.ts";
+import { current, isAging, readStore, refresh, refreshAll, totalDownloads, writeStore } from "./facts.ts";
 import type { Reader } from "./facts.ts";
 
 const today = "2026-12-15";
@@ -23,6 +23,13 @@ describe("facts", () => {
     const store = { a: { value: 7, measured: "2026-12-01" } };
     expect(current(store, "a", "2026-12-15")).toBe(7);
     expect(current(store, "a", "2026-12-16")).toBeNull();
+  });
+
+  it("calls a store aging from seven days on", () => {
+    const store = { a: { value: 7, measured: "2026-12-08" } };
+    expect(isAging(store, "2026-12-14")).toBe(false);
+    expect(isAging(store, "2026-12-15")).toBe(true);
+    expect(isAging({}, today)).toBe(false);
   });
 
   it("keeps a dead source's last value in the total", async () => {

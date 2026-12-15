@@ -24,7 +24,7 @@ import { fileURLToPath } from "node:url";
 
 import { drawChart } from "./chart.ts";
 import { checkPage } from "./check.ts";
-import { FACTS_PATH, readStore, refreshAll, writeStore } from "./facts.ts";
+import { FACTS_PATH, isAging, readStore, refreshAll, writeStore } from "./facts.ts";
 import type { FactStore } from "./facts.ts";
 import {
   badgeImage, defaultBranch as fetchDefaultBranch, latestRelease, ownerUrl, release as fetchRelease, releaseUrl, releasesUrl, repositoryUrl,
@@ -33,6 +33,7 @@ import {
 import type { LiveBadge, Release, RepositoryName } from "./github.ts";
 import { CHART_PATHS, CHART_TITLE, renderLayoutTwo } from "./layout.ts";
 import { downloadReaders, serversByDay, serversReader } from "./sources.ts";
+import { stampOf, stampPage } from "./stamp.ts";
 import { readTheme } from "./theme.ts";
 
 export const CONFIG_PATH = join(".github", "docs-config.yml");
@@ -1097,7 +1098,7 @@ async function renderNewLayout(
     theme: readTheme("."), facts, downloads, servers, today,
     start: readTextFile("START.md"), examples: renderExamples(ctx),
   });
-  return { readme: substitute(page, ctx.placeholders()) + "\n", facts, images };
+  return { readme: stampPage(substitute(page, ctx.placeholders()) + "\n"), facts, images };
 }
 
 export async function generate(
@@ -1108,6 +1109,8 @@ export async function generate(
   return { readme: render(ctx), tag: ctx.tag, facts: {}, images: {} };
 }
 
+const EDITED_BY_HAND = "readme-edited: the page is not as the generator wrote it; move the edit to CONTENT.md or the config";
+
 const LAYOUT_TWO_KEYS = ["kind", "layout", "status", "downloads", "links", "featured"];
 
 /** Every finding on the committed README, empty for a repository still on the old layout. */
@@ -1115,13 +1118,15 @@ export async function check(repository: string, readmePath = "README.md"): Promi
   const ctx = await buildContext(repository, { offline: true });
   if (!usesLayoutTwo(ctx.config)) return [];
   const configured = parseConfig(CONFIG_PATH);
-  return checkPage(readTextFile(readmePath), {
+  const committed = existsSync(readmePath) ? readFileSync(readmePath, "utf8") : "";
+  const edited = stampOf(committed) === "intact" ? [] : [EDITED_BY_HAND];
+  return [...edited, ...checkPage(committed, {
     sentence: ctx.description,
     sentenceIsTwice: Boolean(ctx.identity.description && configured.description),
     prose: [ctx.content, readTextFile("START.md")],
     configured,
     knownKeys: [...Object.keys(buildConfig(ctx.kind, {})), ...LAYOUT_TWO_KEYS],
-  }, ".");
+  }, ".")];
 }
 
 function parseArguments(argv: string[]): Record<string, string | boolean> {
@@ -1149,8 +1154,15 @@ export async function main(argv: string[]): Promise<number> {
     return 2;
   }
 
+  const output = typeof args.output === "string" ? args.output : "README.md";
+  if (argv[0] === "unedited") {
+    const isBroken = existsSync(output) && stampOf(readFileSync(output, "utf8")) === "broken";
+    if (isBroken) process.stdout.write(`${EDITED_BY_HAND}\n`);
+    return isBroken ? 1 : 0;
+  }
+
   if (argv[0] === "check") {
-    const findings = await check(repository, typeof args.output === "string" ? args.output : "README.md");
+    const findings = await check(repository, output);
     process.stdout.write(findings.map((finding) => `${finding}\n`).join(""));
     return findings.length === 0 ? 0 : 1;
   }
@@ -1183,7 +1195,11 @@ export async function main(argv: string[]): Promise<number> {
     process.stdout.write(readme);
     return 0;
   }
-  const output = typeof args.output === "string" ? args.output : "README.md";
+  const today = options.today ?? new Date().toISOString().slice(0, 10);
+  if (stampOf(readme) === "intact" && readTextFile(output).replaceAll("\r\n", "\n") === readme.trim() && !isAging(readStore(), today)) {
+    process.stdout.write(`${output} is unchanged\n`);
+    return 0;
+  }
   writeFileSync(output, readme, "utf8");
   if (Object.keys(facts).length > 0) writeStore(facts, FACTS_PATH);
   for (const [path, image] of Object.entries(images)) {
