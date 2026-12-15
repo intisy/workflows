@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { type Definition, type Link, parseDefinition } from "./definition.ts";
-import { type Finding, findingOf, missingToolMessage, uncheckedFinding } from "./finding.ts";
+import { type Finding, QuotingError, findingOf } from "./finding.ts";
 import { parseRepositoryFile } from "./repository-file.ts";
 import type { RepositoryReader } from "./repository-reader.ts";
 import type { ToolTable } from "./tools.ts";
@@ -19,7 +19,18 @@ type Judgement = { table: ToolTable; reader: RepositoryReader; workingBranchPush
 export async function requireLinkedDeclaration(link: Link, name: string, reader: RepositoryReader): Promise<void> {
   const text = await reader.file(link.at, "repo.json");
   const declared = text === undefined ? [] : parseRepositoryFile(text).standards;
-  if (!declared.includes(name)) throw new Error(`its link's repo ${link.id} declares no standard "${name}" at its tip`);
+  if (!declared.includes(name)) {
+    throw new QuotingError(
+      `its link's repo ${link.id} declares no standard "${name}" at its tip`,
+      "the repo it links declares no such standard at its tip",
+    );
+  }
+}
+
+async function requireLinkedText(link: Link, reader: RepositoryReader): Promise<void> {
+  if ((await reader.file(link.at, link.path)) === undefined) {
+    throw new Error(`its link's repo ${link.id} holds no ${link.path} at its tip`);
+  }
 }
 
 function readRegistry(repositoryPath: string): Registry {
@@ -51,10 +62,12 @@ function undefinedNames(registry: Registry): Finding[] {
 
 function judgeTools(path: string, definition: Definition, table: ToolTable): Finding[] {
   const { verification } = definition;
-  if (verification.kind === "unchecked") return [uncheckedFinding(path, verification.reason, verification.task)];
+  if (verification.kind === "unchecked") {
+    return [{ level: "notice", message: `${path} is unchecked: ${verification.reason} (task ${verification.task})` }];
+  }
   return verification.tools
     .filter((word) => !table.has(word))
-    .map((word) => ({ level: "error", message: missingToolMessage(path, word) }));
+    .map((word) => ({ level: "error", message: `${path} names the tool "${word}", which is not in tools.json` }));
 }
 
 async function judgeContent(registry: Registry, name: string, judgement: Judgement): Promise<Finding[]> {
@@ -69,6 +82,7 @@ async function judgeContent(registry: Registry, name: string, judgement: Judgeme
   }
   try {
     await requireLinkedDeclaration(definition.link, name, judgement.reader);
+    await requireLinkedText(definition.link, judgement.reader);
   } catch (error) {
     findings.push(findingOf(path, error, judgement.workingBranchPush));
   }

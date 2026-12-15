@@ -3,14 +3,17 @@
  *
  * A registry's definitions are read at its tip and only ever as data: a definition names a tool by a word, and what
  * the word runs is decided by `tools.json` beside this file, pinned by hash, never by the registry.
+ *
+ * The registry may be private and this log public, so a finding here holds a standard's name, its state and its task,
+ * never text of its definition; only the registry check, the registry's own run, quotes one.
  */
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type Definition, parseDefinition } from "./definition.ts";
-import { type Finding, findingOf, missingToolMessage, renderFinding, uncheckedFinding } from "./finding.ts";
+import { type Finding, QuotingError, publicFindingOf, renderFinding } from "./finding.ts";
 import { INDEX_PATH, checkRegistry, definitionPath, requireLinkedDeclaration } from "./registry.ts";
 import { type Implementation, type ImplementedStandard, parseRepositoryFile } from "./repository-file.ts";
 import { type RepositoryReader, createGitHubReader } from "./repository-reader.ts";
@@ -26,6 +29,9 @@ export type Settings = {
 type Judged = { findings: Finding[]; tools: string[] };
 
 function readImplementations(repositoryPath: string): Implementation[] {
+  if (!statSync(repositoryPath, { throwIfNoEntry: false })?.isDirectory()) {
+    throw new Error(`the repository path ${repositoryPath} is not a directory`);
+  }
   const path = join(repositoryPath, "repo.json");
   return existsSync(path) ? parseRepositoryFile(readFileSync(path, "utf8")).implementations : [];
 }
@@ -57,9 +63,14 @@ async function findDefinition(
   const text = await reader.file(entry.at, definitionPath(name));
   if (text !== undefined) return parseDefinition(text);
   if ((await reader.file(entry.at, INDEX_PATH)) !== undefined) {
-    throw new Error(`the registry holds no ${definitionPath(name)} at its tip`);
+    const message = "its registry holds no such definition at its tip";
+    throw new QuotingError(message, message);
   }
   return findLinkingDefinition(entry, name, implementations, reader);
+}
+
+function runningNothing(message: string): Judged {
+  return { findings: [{ level: "notice", message }], tools: [] };
 }
 
 async function judgeStandard(
@@ -68,19 +79,16 @@ async function judgeStandard(
   implementations: Implementation[],
   reader: RepositoryReader,
 ): Promise<Judged> {
-  const subject = `${entry.id} ${standard.name}`;
-  if (standard.waived !== undefined) {
-    return { findings: [{ level: "notice", message: `${subject} is waived: ${standard.waived}` }], tools: [] };
-  }
-  const definition = await findDefinition(entry, standard.name, implementations, reader);
+  const { name, waived } = standard;
+  if (waived !== undefined) return runningNothing(`${name} is waived`);
+  const definition = await findDefinition(entry, name, implementations, reader);
   if (definition === undefined) {
-    const message = `${subject} has no check to run: no registry this repo implements defines it`;
-    return { findings: [{ level: "notice", message }], tools: [] };
+    return runningNothing(`${name} has no check to run: no registry this repo implements defines it`);
   }
-  if (definition.link !== undefined) await requireLinkedDeclaration(definition.link, standard.name, reader);
+  if (definition.link !== undefined) await requireLinkedDeclaration(definition.link, name, reader);
   const { verification } = definition;
   return verification.kind === "unchecked"
-    ? { findings: [uncheckedFinding(subject, verification.reason, verification.task)], tools: [] }
+    ? runningNothing(`${name} is unchecked (task ${verification.task})`)
     : { findings: [], tools: [...new Set(verification.tools)] };
 }
 
@@ -92,7 +100,7 @@ async function runNamedTool(
   reader: RepositoryReader,
 ): Promise<Finding> {
   const tool = table.get(word);
-  if (tool === undefined) return { level: "error", message: missingToolMessage(standards, word) };
+  if (tool === undefined) return { level: "error", message: `${standards} names a tool that is not in tools.json` };
   if ("ranBy" in tool) {
     return { level: "notice", message: `${word} is not run here: ${standards} relies on ${tool.ranBy}` };
   }
@@ -118,7 +126,8 @@ async function checkImplemented(settings: Settings, table: ToolTable, reader: Re
           standardsByTool.set(word, [...(standardsByTool.get(word) ?? []), standard.name]);
         }
       } catch (error) {
-        findings.push(findingOf(`${entry.id} ${standard.name}`, error, settings.workingBranchPush));
+        const subject = `${standard.name} (${definitionPath(standard.name)})`;
+        findings.push(publicFindingOf(subject, error, settings.workingBranchPush));
       }
     }
   }
@@ -170,6 +179,10 @@ async function main(environment: NodeJS.ProcessEnv): Promise<number> {
   return findings.some((finding) => finding.level === "error") ? 1 : 0;
 }
 
-if (process.argv[1] !== undefined && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
+function isEntryPoint(script: string | undefined): boolean {
+  return script !== undefined && realpathSync(script) === realpathSync(fileURLToPath(import.meta.url));
+}
+
+if (isEntryPoint(process.argv[1])) {
   process.exitCode = await main(process.env);
 }

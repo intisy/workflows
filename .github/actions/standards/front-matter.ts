@@ -6,24 +6,35 @@
 export type FrontMatterMapping = { [key: string]: FrontMatterValue };
 export type FrontMatterValue = string | FrontMatterValue[] | FrontMatterMapping;
 
-type Line = { number: number; indent: number; text: string };
+/** Refuses a line, whose text the message may quote; `field` is the top-level key the line stands under. */
+export class FrontMatterError extends Error {
+  readonly field: string;
+
+  constructor(message: string, field: string) {
+    super(message);
+    this.field = field;
+  }
+}
+
+type Line = { number: number; indent: number; text: string; field: string };
 type Cursor = { lines: Line[]; position: number };
 
 const DELIMITER = "---";
 const ENTRY = /^([A-Za-z][\w-]*):(?:\s+(.*))?$/;
+const TOP_LEVEL_KEY = /^[^\s:-][^\s:]*(?=:)/;
 const LIST_ITEM = /\s*("[^"]*"|'(?:[^']|'')*'|[^,"'[\]]+?)\s*(?:,|$)/y;
 const DOUBLE_QUOTED = /^"[^"\\]*"$/;
 const SINGLE_QUOTED = /^'(?:[^']|'')*'$/;
 const NOT_PLAIN = /^[&*!|>%@`{}[\]#"',]|^[-?:](?:\s|$)|:(?:\s|$)|\s#/;
 
 function refuse(line: Line, reason: string): never {
-  throw new Error(`front matter line ${line.number}: ${reason}`);
+  throw new FrontMatterError(`front matter line ${line.number}: ${reason}`, line.field);
 }
 
-function readLine(text: string, number: number): Line {
+function readLine(text: string, number: number, field: string): Line {
   const content = text.trim();
   const indentation = text.slice(0, text.length - text.trimStart().length);
-  const line = { number, indent: indentation.length, text: content };
+  const line = { number, indent: indentation.length, text: content, field };
   if (content !== "" && /[^ ]/.test(indentation)) refuse(line, "is indented with something other than spaces");
   return line;
 }
@@ -33,9 +44,13 @@ function frontMatterLines(text: string): Line[] {
   if (lines[0] !== DELIMITER) throw new Error("it has no front matter");
   const end = lines.indexOf(DELIMITER, 1);
   if (end === -1) throw new Error(`its front matter is never closed by ${DELIMITER}`);
+  let field = "";
   return lines
     .slice(1, end)
-    .map((line, index) => readLine(line, index + 2))
+    .map((line, index) => {
+      field = TOP_LEVEL_KEY.exec(line)?.[0] ?? field;
+      return readLine(line, index + 2, field);
+    })
     .filter((line) => line.text !== "" && !line.text.startsWith("#"));
 }
 
@@ -100,7 +115,7 @@ function parseItem(cursor: Cursor, line: Line): FrontMatterValue {
   const text = line.text.slice(1).trimStart();
   if (ENTRY.test(text)) {
     const indent = line.indent + line.text.length - text.length;
-    cursor.lines[cursor.position] = { number: line.number, indent, text };
+    cursor.lines[cursor.position] = { ...line, indent, text };
     return parseMapping(cursor, indent);
   }
   cursor.position += 1;

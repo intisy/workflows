@@ -50,6 +50,13 @@ describe("the GitHub reader", () => {
     expect(requests).toHaveLength(4);
   });
 
+  it("asks for a path as a path, whatever its characters mean in an address", async () => {
+    const answer = { [`/repositories/100/contents/docs/a%3Fb%23c%25.md?ref=${TIP}`]: { body: "text" } };
+    const { reader } = readerAnswering({ ...REPOSITORY, ...DEVELOPMENT, ...answer });
+
+    expect(await reader.file(["github:100"], "docs/a?b#c%.md")).toBe("text");
+  });
+
   it("sends no authorization without a token", async () => {
     const { reader, requests } = readerAnswering({ ...REPOSITORY, ...DEVELOPMENT, ...FILE }, "");
     await reader.file(["github:100"], "definitions/docs.md");

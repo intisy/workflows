@@ -1,6 +1,6 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -64,6 +64,8 @@ function follows(name: string): object {
   return { name, version: 1 };
 }
 
+const linkedFiles: Files = { "repo.json": declaring("interfaces"), "docs/standard.md": "# interfaces\n" };
+
 const registry: Files = {
   "repo.json": declaring("docs", "naming", "builds"),
   "definitions/README.md": "- [docs](docs.md)\n- [naming](naming.md)\n- [builds](builds.md)\n- [interfaces](interfaces.md)\n",
@@ -115,7 +117,7 @@ function messages(findings: Finding[], level: Finding["level"]): string[] {
 }
 
 describe("the standards a repo implements", () => {
-  const known = readerOf({ [REGISTRY]: registry, [LINKED]: { "repo.json": declaring("interfaces") } });
+  const known = readerOf({ [REGISTRY]: registry, [LINKED]: linkedFiles });
 
   it("takes exactly the tools the definitions name, each once however many name it", async () => {
     const findings = await checkImplementing(
@@ -130,19 +132,17 @@ describe("the standards a repo implements", () => {
     ]);
   });
 
-  it("runs nothing for a waived standard and reports its reason", async () => {
+  it("runs nothing for a waived standard and reports it", async () => {
     const waived = { name: "docs", waived: "client work" };
     const findings = await checkImplementing([implementing(REGISTRY_ID, REGISTRY, waived)], known);
 
-    expect(findings).toEqual([{ level: "notice", message: `${REGISTRY_ID} docs is waived: client work` }]);
+    expect(findings).toEqual([{ level: "notice", message: "docs is waived" }]);
   });
 
   it("reports an unchecked standard with its task and runs nothing", async () => {
     const findings = await checkImplementing([implementing(REGISTRY_ID, REGISTRY, follows("builds"))], known);
 
-    expect(findings).toEqual([
-      { level: "notice", message: `${REGISTRY_ID} builds is unchecked: no migrator exists yet (task ORG-11)` },
-    ]);
+    expect(findings).toEqual([{ level: "notice", message: "builds is unchecked (task ORG-11)" }]);
   });
 
   it("fails on a tool word missing from the table, an inherited property name included", async () => {
@@ -152,14 +152,14 @@ describe("the standards a repo implements", () => {
       });
       const findings = await checkImplementing([implementing(REGISTRY_ID, REGISTRY, follows("docs"))], reader);
 
-      expect(messages(findings, "error")).toEqual([expect.stringContaining(`"${word}", which is not in tools.json`)]);
+      expect(messages(findings, "error")).toEqual([expect.stringContaining("docs names a tool that is not in tools.json")]);
     }
   });
 
   it("fails on a name its registry holds no definition of", async () => {
     const findings = await checkImplementing([implementing(REGISTRY_ID, REGISTRY, follows("absent"))], known);
 
-    expect(messages(findings, "error")).toEqual([expect.stringContaining("no definitions/absent.md")]);
+    expect(messages(findings, "error")).toEqual([expect.stringContaining("absent (definitions/absent.md): its registry holds no such definition")]);
   });
 
   it("follows a link to the repo that declares the standard", async () => {
@@ -186,7 +186,7 @@ describe("the standards a repo implements", () => {
     const reader = readerOf({ [REGISTRY]: registry, [LINKED]: { "repo.json": declaring("other") } });
     const findings = await checkImplementing([implementing(REGISTRY_ID, REGISTRY, follows("interfaces"))], reader);
 
-    expect(messages(findings, "error")).toEqual([expect.stringContaining(`${LINKED_ID} declares no standard`)]);
+    expect(messages(findings, "error")).toEqual([expect.stringContaining("the repo it links declares no such standard")]);
   });
 
   it("reports a standard whose repo is no registry and which none links, running nothing", async () => {
@@ -204,6 +204,18 @@ describe("the standards a repo implements", () => {
 
     expect(pushed).toEqual([{ level: "error", message: expect.stringContaining("could not be read") }]);
     expect(elsewhere).toEqual([{ level: "warning", message: expect.stringContaining("could not be read") }]);
+  });
+
+  it("refuses a repository path that does not exist or is a file", async () => {
+    const path = join(work, "repository");
+    rmSync(path, { recursive: true });
+    const absent = await check(readerOf({}));
+    writeFileSync(path, "");
+    const file = await check(readerOf({}));
+
+    for (const findings of [absent, file]) {
+      expect(findings).toEqual([{ level: "error", message: expect.stringContaining("is not a directory") }]);
+    }
   });
 
   it("finds nothing to check in a repo that has no repo.json or implements no standard", async () => {
@@ -225,6 +237,52 @@ describe("the standards a repo implements", () => {
       const findings = await checkImplementing(entries as unknown[], known);
 
       expect(messages(findings, "error"), JSON.stringify(entries)).toHaveLength(1);
+    }
+  });
+});
+
+describe("what a consumer's public log says", () => {
+  const SECRET = "confidential";
+  const link = (id: string, at: string, path: string): string =>
+    `check:\n  - tool: prose\nlink:\n  id: ${id}\n  at: ["${at}"]\n  path: ${path}`;
+
+  async function log(frontMatter: string, linked: Files = linkedFiles): Promise<string> {
+    const definition = `---\n${frontMatter}\n---\n# ${SECRET}\n`;
+    const reader = readerOf({ [REGISTRY]: { ...registry, "definitions/docs.md": definition }, [LINKED]: linked });
+    const findings = await checkImplementing([implementing(REGISTRY_ID, REGISTRY, follows("docs"))], reader);
+    return findings.map(renderFinding).join("\n");
+  }
+
+  it.each([
+    ["an unchecked reason", `unchecked: ${SECRET}\ntask: ORG-1`, "docs is unchecked (task ORG-1)"],
+    ["a check's findings", `check:\n  - tool: prose\n    findings: [${SECRET}]`, "docs relies on"],
+    ["a tool the table lacks", `check:\n  - tool: ${SECRET}`, "docs names a tool that is not in tools.json"],
+    ["an unknown field", `${SECRET}: x`, "malformed front matter"],
+    ["an unknown field within check", `check:\n  - tool: prose\n    ${SECRET}: x`, 'malformed "check"'],
+    ["a string that is not plain", `unchecked: ${SECRET}: x\ntask: ORG-1`, 'malformed "unchecked"'],
+    ["a line that is no entry", `check:\n  ${SECRET}`, 'malformed "check"'],
+    ["a syntax error under an unknown field", `${SECRET}: "`, "malformed front matter"],
+    ["a malformed task", `unchecked: x\ntask: ${SECRET} x`, 'malformed "task"'],
+    ["a link's id", link(SECRET, LINKED, "a.md"), 'malformed "link"'],
+    ["a link's path", link(LINKED_ID, LINKED, `../${SECRET}`), 'malformed "link"'],
+    ["an unreadable linked repo", link(LINKED_ID, `github:${SECRET}`, "a.md"), "could not be read"],
+  ])("withholds %s, naming the standard", async (_case, frontMatter, state) => {
+    const output = await log(frontMatter);
+
+    expect(output).not.toContain(SECRET);
+    expect(output).not.toContain(LINKED_ID);
+    expect(output).toContain("docs");
+    expect(output).toContain(state);
+  });
+
+  it("withholds what a linked repo declares, well formed or not", async () => {
+    const linkToRepository = link(LINKED_ID, LINKED, "docs/standard.md");
+    for (const repositoryJson of [declaring(SECRET), `{ ${SECRET}`]) {
+      const output = await log(linkToRepository, { "repo.json": repositoryJson });
+
+      expect(output).toMatch(/^::error::docs /);
+      expect(output).not.toContain(SECRET);
+      expect(output).not.toContain(LINKED_ID);
     }
   });
 });
@@ -295,7 +353,7 @@ describe("a tool run here", () => {
 });
 
 describe("the registry check", () => {
-  const linked = readerOf({ [LINKED]: { "repo.json": declaring("interfaces") } });
+  const linked = readerOf({ [LINKED]: linkedFiles });
 
   async function refusals(changes: Files, reader = linked, removed: string[] = []): Promise<string[]> {
     const files = Object.fromEntries(
@@ -331,6 +389,14 @@ describe("the registry check", () => {
     const reader = readerOf({ [LINKED]: { "repo.json": declaring("other") } });
 
     expect(await refusals({}, reader)).toEqual([expect.stringContaining('declares no standard "interfaces"')]);
+  });
+
+  it("refuses a link whose path the linked repo does not hold at its tip", async () => {
+    const reader = readerOf({ [LINKED]: { "repo.json": declaring("interfaces") } });
+
+    expect(await refusals({}, reader)).toEqual([
+      expect.stringContaining(`definitions/interfaces.md: its link's repo ${LINKED_ID} holds no docs/standard.md`),
+    ]);
   });
 
   it("refuses a tool missing from the table", async () => {
@@ -422,8 +488,8 @@ describe("the run as the step makes it", () => {
     expect(renderFinding({ level: "notice", message: "50%\r\n::error::x" })).toBe("::notice::50%25%0D%0A::error::x");
   });
 
-  function runStep(): { status: number | null; output: string } {
-    const result = spawnSync(process.execPath, [join(import.meta.dirname, "standards.ts")], {
+  function runStep(script = join(import.meta.dirname, "standards.ts")): { status: number | null; output: string } {
+    const result = spawnSync(process.execPath, [script], {
       env: { ...process.env, REPOSITORY_PATH: join(work, "repository"), STANDARDS_REGISTRY: "false", RUNNER_TEMP: work },
       encoding: "utf8",
     });
@@ -438,5 +504,12 @@ describe("the run as the step makes it", () => {
 
     expect(failed.status).toBe(1);
     expect(failed.output).toMatch(/^::error::repo\.json/);
+  });
+
+  it("runs when it is started through a link to its directory", () => {
+    symlinkSync(import.meta.dirname, join(work, "linked"), "junction");
+    place({ "repo.json": "{" });
+
+    expect(runStep(join(work, "linked", "standards.ts")).status).toBe(1);
   });
 });

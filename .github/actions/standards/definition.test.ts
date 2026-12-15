@@ -34,6 +34,15 @@ describe("parseDefinition", () => {
     expect(parseDefinition(text).link).toEqual({ id: ID, at: ["github:1"], path: "docs/a.md" });
   });
 
+  it.each(["../a.md", "a/../b.md", "/a.md", "a\\b.md", "C:\\a.md", "./a.md", "a//b.md", "a/"])(
+    "refuses the link path %s, which is not a plain relative one",
+    (path) => {
+      const link = ["link:", `  id: ${ID}`, "  at: [github:1]", `  path: ${path}`];
+
+      expect(() => parseDefinition(definition("check:", "  - tool: a", ...link))).toThrow(/relative path/);
+    },
+  );
+
   it.each([
     ["no front matter", "# a standard\n"],
     ["front matter never closed", "---\ncheck:\n  - tool: naula\n"],

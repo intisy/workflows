@@ -73,7 +73,8 @@ export function createGitHubReader(settings: GitHubSettings): RepositoryReader {
     if (number === undefined) throw new UnreadableRepositoryError(`${place} is not a github:<number> place`);
     const repository = `/repositories/${number}`;
     const tip = await tipOf(repository);
-    return requestFound(`${repository}/contents/${path}?ref=${tip}`, RAW_MEDIA_TYPE);
+    const address = path.split("/").map(encodeURIComponent).join("/");
+    return requestFound(`${repository}/contents/${address}?ref=${tip}`, RAW_MEDIA_TYPE);
   }
 
   return {
