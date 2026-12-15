@@ -1,7 +1,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   decide, type Options, promote, PromotionRefused, resolveDefaultBranch, resolveDevelopmentBranch, type RunEvent,
@@ -16,6 +16,7 @@ function git(cwd: string, ...args: string[]): string {
 }
 
 function commit(cwd: string, file: string, body: string, message: string): string {
+  mkdirSync(dirname(join(cwd, file)), { recursive: true });
   writeFileSync(join(cwd, file), body);
   git(cwd, "add", "--all");
   git(cwd, "commit", "-m", message);
@@ -117,6 +118,23 @@ describe("promote into the default branch", () => {
     promote(runner, options(tested));
 
     expect(git(remote, "show", `${DEFAULT}:README.md`)).toBe("generated");
+  });
+
+  it("holds the default branch's generated files and takes the hand-written ones beside them", () => {
+    const { remote, runner, author } = fixture();
+    git(author, "checkout", "--quiet", DEFAULT);
+    commit(author, ".github/readme-generated/facts.json", "{}\n", "docs: generate readme");
+    git(author, "push", "--quiet", "origin", DEFAULT);
+    git(author, "checkout", "--quiet", DEVELOPMENT);
+    commit(author, ".github/readme-generated/stray.svg", "by hand\n", "docs: a generated file by hand");
+    const tested = commit(author, ".github/readme/picture.txt", "picture\n", "docs: a picture");
+    git(author, "push", "--quiet", "origin", DEVELOPMENT);
+
+    promote(runner, options(tested));
+
+    expect(git(remote, "ls-tree", "-r", "--name-only", DEFAULT).split("\n")).toEqual([
+      ".github/readme-generated/facts.json", ".github/readme/picture.txt", "README.md", "feature.txt", "source.txt",
+    ]);
   });
 
   it("removes a README the default branch does not hold", () => {

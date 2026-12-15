@@ -41,8 +41,9 @@ export class PromotionRefused extends Error {
   }
 }
 
-const GENERATED_README = "README.md";
-const OUTSIDE_README = `:(exclude)${GENERATED_README}`;
+/** What the README generator writes on the default branch, which the development branch never holds. */
+const GENERATED_PATHS = ["README.md", ".github/readme-generated"];
+const OUTSIDE_GENERATED = GENERATED_PATHS.map((path) => `:(exclude)${path}`);
 
 function git(cwd: string, args: string[], env?: NodeJS.ProcessEnv): string {
   return execFileSync("git", args, { cwd, encoding: "utf-8", stdio: "pipe", env }).trim();
@@ -184,7 +185,7 @@ function strayOf(cwd: string, sha: string, carry: string, changed: string[], dif
 function lastPromotion(cwd: string, commit: string, defaultTip: string): string | undefined {
   return lines(git(cwd, ["rev-list", "--first-parent", "--merges", defaultTip, `^${commit}`]))
     .find(merge => isAncestor(cwd, `${merge}^2`, commit)
-      && gitSucceeds(cwd, "diff", "--quiet", "--no-renames", merge, `${merge}^2`, "--", ".", OUTSIDE_README));
+      && gitSucceeds(cwd, "diff", "--quiet", "--no-renames", merge, `${merge}^2`, "--", ".", ...OUTSIDE_GENERATED));
 }
 
 /**
@@ -196,7 +197,7 @@ function lastPromotion(cwd: string, commit: string, defaultTip: string): string 
 function sinceLastPromotion(cwd: string, commit: string, defaultTip: string, kind: string[]): string[] {
   const bound = lastPromotion(cwd, commit, defaultTip);
   return lines(git(cwd, ["rev-list", "--reverse", "--right-only", ...kind,
-    `${commit}...${defaultTip}`, ...(bound ? [`^${bound}`] : []), "--", ".", OUTSIDE_README]));
+    `${commit}...${defaultTip}`, ...(bound ? [`^${bound}`] : []), "--", ".", ...OUTSIDE_GENERATED]));
 }
 
 /** Each such commit, unless the promoted commit holds its patch. */
@@ -204,7 +205,7 @@ function uncarriedCommits(cwd: string, commit: string, defaultTip: string, diffe
   return sinceLastPromotion(cwd, commit, defaultTip, ["--cherry-pick", "--no-merges"])
     .map(sha => strayOf(cwd, sha, `git cherry-pick ${sha}`,
       lines(git(cwd, ["diff-tree", "--no-renames", "--no-commit-id", "--name-only", "-r", sha, "--", ".",
-        OUTSIDE_README])), differing));
+        ...OUTSIDE_GENERATED])), differing));
 }
 
 /**
@@ -215,7 +216,7 @@ function mergesWithOwnContent(cwd: string, commit: string, defaultTip: string, d
   return sinceLastPromotion(cwd, commit, defaultTip, ["--merges"])
     .map(sha => strayOf(cwd, sha, `git cherry-pick -m 1 ${sha}`,
       lines(git(cwd, ["diff-tree", "--no-renames", "--no-commit-id", "--cc", "--name-only", "-r", sha, "--", ".",
-        OUTSIDE_README])), differing));
+        ...OUTSIDE_GENERATED])), differing));
 }
 
 /**
@@ -233,7 +234,7 @@ function refuseStrayCommits(cwd: string, defaultTip: string, commit: string, dev
       + `made on it; join their histories by hand`);
   }
   const differing = new Set(lines(git(cwd, ["diff", "--no-renames", "--name-only", commit, defaultTip, "--", ".",
-    OUTSIDE_README])));
+    ...OUTSIDE_GENERATED])));
   if (differing.size === 0) {
     return;
   }
@@ -247,24 +248,24 @@ function refuseStrayCommits(cwd: string, defaultTip: string, commit: string, dev
   const named = stray.map(({ sha, subject, carry }) => `  ${sha} ${subject}\n    carry it with: ${carry}`);
   const paths = [...new Set(stray.flatMap(candidate => candidate.paths))];
   throw new PromotionRefused("stray-commit",
-    `${defaultBranch} holds commits that ${developmentBranch} lacks and that change more than ${GENERATED_README}:\n`
+    `${defaultBranch} holds commits that ${developmentBranch} lacks and that change more than ${GENERATED_PATHS.join(" and ")}:\n`
     + `${named.join("\n")}\n`
     + `paths: ${paths.join(", ")}\n`
     + `carry each onto ${developmentBranch} and push it there; the next promotion then lands`);
 }
 
-/** The commit's tree with the README resolved to the default branch's own copy, or removed where it has none. */
-function treeWithDefaultReadme(cwd: string, commit: string, defaultTip: string): string {
+/** The commit's tree with the generated files resolved to the default branch's own, or removed where it has none. */
+function treeWithDefaultGenerated(cwd: string, commit: string, defaultTip: string): string {
   const scratch = mkdtempSync(join(tmpdir(), "promote-index-"));
   const env = { ...process.env, GIT_INDEX_FILE: join(scratch, "index") };
   try {
     git(cwd, ["read-tree", commit], env);
-    const entry = git(cwd, ["ls-tree", defaultTip, "--", GENERATED_README]);
-    if (entry === "") {
-      git(cwd, ["update-index", "--force-remove", "--", GENERATED_README], env);
-    } else {
-      const [mode, , blob] = entry.split(/\s+/);
-      git(cwd, ["update-index", "--add", "--cacheinfo", `${mode},${blob},${GENERATED_README}`], env);
+    for (const path of lines(git(cwd, ["ls-tree", "-r", "--name-only", commit, "--", ...GENERATED_PATHS]))) {
+      git(cwd, ["update-index", "--force-remove", "--", path], env);
+    }
+    for (const entry of lines(git(cwd, ["ls-tree", "-r", defaultTip, "--", ...GENERATED_PATHS]))) {
+      const [mode, , blob, path] = entry.split(/\s+/);
+      git(cwd, ["update-index", "--add", "--cacheinfo", `${mode},${blob},${path}`], env);
     }
     return git(cwd, ["write-tree"], env);
   } finally {
@@ -296,7 +297,7 @@ function promoteIntoDefault(cwd: string, options: Options, commit: string): stri
     return defaultTip;
   }
   refuseStrayCommits(cwd, defaultTip, commit, developmentTip, defaultBranch, developmentBranch);
-  const tree = treeWithDefaultReadme(cwd, commit, defaultTip);
+  const tree = treeWithDefaultGenerated(cwd, commit, defaultTip);
   const short = git(cwd, ["rev-parse", "--short", commit]);
   const merge = git(cwd, ["commit-tree", tree, "-p", defaultTip, "-p", commit,
     "-m", `chore: merge ${short} into ${defaultBranch}`]);
