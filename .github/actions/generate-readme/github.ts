@@ -53,11 +53,14 @@ export function badgeImage(badge: LiveBadge, repository: RepositoryName): string
   }
 }
 
+class NotFound extends Error {}
+
 async function api(path: string, token?: string): Promise<unknown> {
   const headers: Record<string, string> = { "User-Agent": "readme-generator" };
   if (token) headers.Authorization = "token " + token;
   const response = await fetch(API + path, { headers, signal: AbortSignal.timeout(10000) });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  if (response.status === 404) throw new NotFound(`HTTP 404 ${path}`);
+  if (!response.ok) throw new Error(`HTTP ${response.status} ${path}`);
   return response.json();
 }
 
@@ -87,8 +90,13 @@ export async function release(
   repository: RepositoryName, tag: string, token?: string,
 ): Promise<Release | null> {
   const path = tag.split("/").map(encodeURIComponent).join("/");
-  const data = await api(`/repos/${slug(repository)}/releases/tags/${path}`, token);
-  return isObject(data) ? toRelease(data) : null;
+  try {
+    const data = await api(`/repos/${slug(repository)}/releases/tags/${path}`, token);
+    return isObject(data) ? toRelease(data) : null;
+  } catch (error) {
+    if (error instanceof NotFound) return null;
+    throw error;
+  }
 }
 
 export async function releaseDownloads(repository: RepositoryName, token?: string): Promise<number> {

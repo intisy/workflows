@@ -22,11 +22,17 @@ import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { checkPage } from "./check.ts";
+import { FACTS_PATH, readStore, refreshAll, writeStore } from "./facts.ts";
+import type { FactStore } from "./facts.ts";
 import {
   badgeImage, defaultBranch as fetchDefaultBranch, ownerUrl, release as fetchRelease, releaseUrl, releasesUrl, repositoryUrl,
   tags as fetchTags,
 } from "./github.ts";
 import type { LiveBadge, Release, RepositoryName } from "./github.ts";
+import { renderLayoutTwo } from "./layout.ts";
+import { downloadReaders, serversReader } from "./sources.ts";
+import { readTheme } from "./theme.ts";
 
 export const CONFIG_PATH = join(".github", "docs-config.yml");
 
@@ -285,12 +291,14 @@ export function detectKind(): string {
   return "generic";
 }
 
+const LICENSE_FILES = ["LICENSE", "LICENSE.md", "LICENSE.txt", "COPYING"];
+
 /** Explicit `license` key, else LICENSE, else package.json, else the kind's default. */
 export function detectLicense(config: Config, pkg: Record<string, unknown>): string {
   const configured = config.license;
   if (typeof configured === "string" && configured) return configured;
 
-  for (const name of ["LICENSE", "LICENSE.md", "LICENSE.txt", "COPYING"]) {
+  for (const name of LICENSE_FILES) {
     if (existsSync(name)) {
       const head = readFileSync(name, "utf8").slice(0, 4000).toUpperCase();
       if (head.includes("GNU GENERAL PUBLIC LICENSE")) {
@@ -344,10 +352,11 @@ function compareVersions(left: string, right: string): number {
   return 0;
 }
 
+/** A missing tag is the fallback; a failed lookup is the caller's to judge. */
 async function latestTag(
   repository: RepositoryName, tagFilter: string, fallback: string, token?: string,
 ): Promise<string> {
-  const names = await fetchTags(repository, token).catch((): string[] => []);
+  const names = await fetchTags(repository, token);
   if (names.length === 0) return fallback;
   if (!tagFilter) return names[0];
   const pattern = new RegExp(tagFilter);
@@ -494,6 +503,10 @@ export class Context {
 
   get licenseName(): string {
     return detectLicense(this.config, this.package);
+  }
+
+  get licenseFile(): string {
+    return LICENSE_FILES.find((name) => existsSync(name)) ?? "";
   }
 
   get licenseSlug(): string {
@@ -989,6 +1002,16 @@ export interface BuildOptions {
   offline?: boolean;
   token?: string;
   defaultBranch?: string;
+  /** The day the page is rendered, as YYYY-MM-DD. */
+  today?: string;
+}
+
+function usesLayoutTwo(config: Config): boolean {
+  return config.layout === "2";
+}
+
+function rethrow(error: unknown): never {
+  throw error;
 }
 
 export async function buildContext(repository: string, options: BuildOptions = {}): Promise<Context> {
@@ -1005,14 +1028,18 @@ export async function buildContext(repository: string, options: BuildOptions = {
   const config = buildConfig(kindSpec, overrides);
   if (defaultBranch) config.default_branch = defaultBranch;
 
+  // The old layout hides a failed lookup behind a fallback; the new one refuses to publish a page it would thin out.
+  const failed = <T>(fallback: T) => (usesLayoutTwo(config) ? rethrow : () => fallback);
+
   let tag = options.tag ?? "";
   if (!tag) {
     tag = offline
       ? fallbackTag(config)
-      : await latestTag(repositoryName, String(config.tag_filter ?? ""), fallbackTag(config), token);
+      : await latestTag(repositoryName, String(config.tag_filter ?? ""), fallbackTag(config), token)
+        .catch(failed(fallbackTag(config)));
   }
 
-  const release = offline ? null : await fetchRelease(repositoryName, tag, token).catch(() => null);
+  const release = offline ? null : await fetchRelease(repositoryName, tag, token).catch(failed(null));
   const branchIsGiven = offline || Boolean(config.default_branch);
   const knownBranch = branchIsGiven ? "" : await fetchDefaultBranch(repositoryName, token).catch(() => "");
 
@@ -1030,11 +1057,43 @@ export function render(ctx: Context): string {
   return substitute(parts.join("\n\n"), ctx.placeholders()) + "\n";
 }
 
+async function renderNewLayout(
+  ctx: Context, options: BuildOptions,
+): Promise<{ readme: string; facts: FactStore }> {
+  const today = options.today ?? new Date().toISOString().slice(0, 10);
+  const downloads = downloadReaders(ctx.getList("downloads"), ctx.repositoryName, options.token);
+  const servers = ctx.get("bstats") ? serversReader(ctx.get("bstats")) : null;
+  const readers = servers ? [...downloads, servers] : downloads;
+  const stored = readStore();
+  const facts = options.offline ? stored : await refreshAll(stored, readers, today);
+  const page = renderLayoutTwo(ctx, {
+    theme: readTheme("."), facts, downloads, servers, today,
+    start: readTextFile("START.md"), examples: renderExamples(ctx),
+  });
+  return { readme: substitute(page, ctx.placeholders()) + "\n", facts };
+}
+
 export async function generate(
   repository: string, options: BuildOptions = {},
-): Promise<{ readme: string; tag: string }> {
+): Promise<{ readme: string; tag: string; facts: FactStore }> {
   const ctx = await buildContext(repository, options);
-  return { readme: render(ctx), tag: ctx.tag };
+  if (usesLayoutTwo(ctx.config)) return { ...await renderNewLayout(ctx, options), tag: ctx.tag };
+  return { readme: render(ctx), tag: ctx.tag, facts: {} };
+}
+
+const LAYOUT_TWO_KEYS = ["kind", "layout", "status", "downloads", "links", "featured"];
+
+/** Every finding on the committed README, empty for a repository still on the old layout. */
+export async function check(repository: string, readmePath = "README.md"): Promise<string[]> {
+  const ctx = await buildContext(repository, { offline: true });
+  if (!usesLayoutTwo(ctx.config)) return [];
+  const configured = parseConfig(CONFIG_PATH);
+  return checkPage(readTextFile(readmePath), {
+    sentence: ctx.description,
+    prose: [ctx.content, readTextFile("START.md")],
+    configured,
+    knownKeys: [...Object.keys(buildConfig(ctx.kind, {})), ...LAYOUT_TWO_KEYS],
+  }, ".");
 }
 
 function parseArguments(argv: string[]): Record<string, string | boolean> {
@@ -1062,6 +1121,12 @@ export async function main(argv: string[]): Promise<number> {
     return 2;
   }
 
+  if (argv[0] === "check") {
+    const findings = await check(repository, typeof args.output === "string" ? args.output : "README.md");
+    process.stdout.write(findings.map((finding) => `${finding}\n`).join(""));
+    return findings.length === 0 ? 0 : 1;
+  }
+
   const options: BuildOptions = {
     tag: (typeof args.tag === "string" ? args.tag : "") || process.env.README_TAG || "",
     defaultBranch: (typeof args["default-branch"] === "string" ? args["default-branch"] : "")
@@ -1084,7 +1149,7 @@ export async function main(argv: string[]): Promise<number> {
     return 1;
   }
 
-  const { readme, tag } = await generate(repository, options);
+  const { readme, tag, facts } = await generate(repository, options);
 
   if (args.stdout === true) {
     process.stdout.write(readme);
@@ -1092,6 +1157,7 @@ export async function main(argv: string[]): Promise<number> {
   }
   const output = typeof args.output === "string" ? args.output : "README.md";
   writeFileSync(output, readme, "utf8");
+  if (Object.keys(facts).length > 0) writeStore(facts, FACTS_PATH);
   process.stdout.write(`Generated ${output} for ${repository} (tag: ${tag})\n`);
   return 0;
 }

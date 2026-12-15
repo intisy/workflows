@@ -49,6 +49,28 @@ Values the generator can read for itself are not settings: the title and descrip
 LICENSE file or the `package.json` SPDX id, the module list from the release's classifier assets,
 and the offline version from `artifact_version` or the `package.json` version.
 
+### The second layout
+
+`layout: 2` opts a repository into the new page: logo, title, one sentence, badges, status, numbers, requirements,
+getting started, the repository's own prose, examples, links, licence. A part without a source renders nothing.
+
+| key or file | does |
+| --- | --- |
+| `description` | the one sentence, at most 120 characters |
+| `status` | `development`, `maintenance` or `archived`, written out in words; leave it out for a released project |
+| `downloads` | a list of `github`, `modrinth:<slug>`, `hangar:<owner>/<slug>` and `spigot:<id>`, added up into one number |
+| `bstats` | the servers online, averaged over the last day |
+| `links` | a list of `Label: address` |
+| `theme/tokens.json` | `color.accent` as `#rrggbb`, the colour of the badges |
+| `theme/logo.svg` | the logo above the title |
+| `START.md` | replaces the getting started text the kind writes |
+
+Downloads and servers are kept in `.github/readme-facts.json`. A source that cannot be read keeps its last value for
+fourteen days and is then left out. A failed release lookup stops the render instead of publishing a thinner page.
+
+`node generate-readme.ts check --repository owner/name` prints one line per finding on the rendered page and exits 1 when
+there is any.
+
 ### Placeholders
 
 `CONTENT.md` and every prose setting take `\{{ placeholder }}` substitutions, so a long
