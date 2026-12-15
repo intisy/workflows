@@ -22,6 +22,12 @@ import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import {
+  badgeImage, defaultBranch as fetchDefaultBranch, ownerUrl, release as fetchRelease, releaseUrl, releasesUrl, repositoryUrl,
+  tags as fetchTags,
+} from "./github.ts";
+import type { LiveBadge, Release, RepositoryName } from "./github.ts";
+
 export const CONFIG_PATH = join(".github", "docs-config.yml");
 
 const LICENSE_BADGE_SLUGS: Record<string, string> = {
@@ -70,7 +76,7 @@ const COMMON_DEFAULTS: Config = {
   about_heading: "What is {{ repo }}?",
   releases_text:
     "Archives containing JAR files are available as " +
-    "[releases](https://github.com/{org}/{repo}/releases).",
+    `[releases](${releasesUrl({ owner: "{org}", name: "{repo}" })}).`,
 };
 
 const GRADLE_DEFAULTS: Config = {
@@ -323,14 +329,6 @@ export function quote(value: string, safe = "/"): string {
   return out;
 }
 
-async function apiJson(url: string, token?: string): Promise<unknown> {
-  const headers: Record<string, string> = { "User-Agent": "readme-generator" };
-  if (token) headers.Authorization = "token " + token;
-  const response = await fetch(url, { headers, signal: AbortSignal.timeout(10000) });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  return response.json();
-}
-
 export function versionKey(tag: string): number[] {
   return tag.split(/[._-]/).map((part) => (/^[0-9]+$/.test(part) ? Number(part) : 0));
 }
@@ -346,21 +344,12 @@ function compareVersions(left: string, right: string): number {
   return 0;
 }
 
-async function fetchLatestTag(
-  repository: string, tagFilter: string, fallback: string, token?: string,
+async function latestTag(
+  repository: RepositoryName, tagFilter: string, fallback: string, token?: string,
 ): Promise<string> {
-  let data: unknown;
-  try {
-    data = await apiJson(`https://api.github.com/repos/${repository}/tags`, token);
-  } catch {
-    return fallback;
-  }
-  if (!Array.isArray(data) || data.length === 0) return fallback;
-  const names = data
-    .filter((entry): entry is Record<string, unknown> => !!entry && typeof entry === "object")
-    .map((entry) => String(entry.name ?? ""))
-    .filter(Boolean);
-  if (!tagFilter) return names.length > 0 ? names[0] : fallback;
+  const names = await fetchTags(repository, token).catch((): string[] => []);
+  if (names.length === 0) return fallback;
+  if (!tagFilter) return names[0];
   const pattern = new RegExp(tagFilter);
   // Python's re.match anchors at the start only, which a bare RegExp test does not.
   const matching = names.filter((name) => {
@@ -371,42 +360,17 @@ async function fetchLatestTag(
   return matching.sort(compareVersions)[matching.length - 1];
 }
 
-async function fetchRepository(repository: string, token?: string): Promise<Record<string, unknown>> {
-  try {
-    const data = await apiJson(`https://api.github.com/repos/${repository}`, token);
-    return data && typeof data === "object" && !Array.isArray(data)
-      ? (data as Record<string, unknown>) : {};
-  } catch {
-    return {};
-  }
-}
-
-async function fetchRelease(
-  repository: string, tag: string, token?: string,
-): Promise<Record<string, unknown>> {
-  try {
-    const data = await apiJson(
-      `https://api.github.com/repos/${repository}/releases/tags/${quote(tag)}`, token,
-    );
-    return data && typeof data === "object" && !Array.isArray(data)
-      ? (data as Record<string, unknown>) : {};
-  } catch {
-    return {};
-  }
-}
-
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 /** Classifier names of a multi-module release, sources/javadoc excluded. */
-export function releaseModules(release: Record<string, unknown>, artifact: string): string[] {
-  const assets = release.assets;
-  if (!Array.isArray(assets)) return [];
+export function releaseModules(
+  release: { assets: { name: string }[] } | null, artifact: string,
+): string[] {
   const pattern = new RegExp(`^${escapeRegExp(artifact)}-(.+)\\.jar$`);
   const modules = new Set<string>();
-  for (const asset of assets) {
-    const name = String((asset as Record<string, unknown>)?.name ?? "");
+  for (const { name } of release?.assets ?? []) {
     const match = pattern.exec(name);
     if (match && match[1] !== "sources" && match[1] !== "javadoc") modules.add(match[1]);
   }
@@ -453,8 +417,8 @@ export class Context {
   readonly config: Config;
   readonly content: string;
   readonly tag: string;
-  readonly release: Record<string, unknown>;
-  readonly repositoryMeta: Record<string, unknown>;
+  readonly release: Release | null;
+  readonly knownBranch: string;
   readonly properties: Record<string, string>;
   readonly package: Record<string, unknown>;
 
@@ -466,8 +430,8 @@ export class Context {
     config: Config,
     content: string,
     tag: string,
-    release: Record<string, unknown>,
-    repositoryMeta: Record<string, unknown>,
+    release: Release | null,
+    knownBranch: string,
   ) {
     this.org = org;
     this.repo = repo;
@@ -477,7 +441,7 @@ export class Context {
     this.content = content;
     this.tag = tag;
     this.release = release;
-    this.repositoryMeta = repositoryMeta;
+    this.knownBranch = knownBranch;
     this.properties = readProperties("gradle.properties");
     this.package = readJson("package.json");
   }
@@ -502,6 +466,10 @@ export class Context {
 
   get repository(): string {
     return `${this.org}/${this.repo}`;
+  }
+
+  get repositoryName(): RepositoryName {
+    return { owner: this.org, name: this.repo };
   }
 
   get description(): string {
@@ -555,7 +523,7 @@ export class Context {
   }
 
   get defaultBranch(): string {
-    return this.get("default_branch") || String(this.repositoryMeta.default_branch ?? "");
+    return this.get("default_branch") || this.knownBranch;
   }
 
   get version(): string {
@@ -563,7 +531,7 @@ export class Context {
   }
 
   get releaseDate(): string {
-    return String(this.release.published_at ?? "").slice(0, 10);
+    return (this.release?.publishedAt ?? "").slice(0, 10);
   }
 
   placeholders(): Record<string, string> {
@@ -578,9 +546,9 @@ export class Context {
       org: this.org,
       repo: this.repo,
       repository: this.repository,
-      repo_url: `https://github.com/${this.repository}`,
-      releases_url: `https://github.com/${this.repository}/releases`,
-      release_url: `https://github.com/${this.repository}/releases/tag/${this.tag}`,
+      repo_url: repositoryUrl(this.repositoryName),
+      releases_url: releasesUrl(this.repositoryName),
+      release_url: releaseUrl(this.repositoryName, this.tag),
       release_date: this.releaseDate,
       default_branch: this.defaultBranch,
       kind: this.kindName,
@@ -618,18 +586,19 @@ function badgeBuild(ctx: Context): string | null {
 }
 
 function badgeDownloads(ctx: Context): string {
-  return "![GitHub Downloads (all assets, all releases)]"
-    + `(https://img.shields.io/github/downloads/${ctx.org}/${ctx.repo}/total)`;
+  return `![GitHub Downloads (all assets, all releases)](${badgeImage("downloads", ctx.repositoryName)})`;
+}
+
+function socialBadge(label: string, badge: LiveBadge, ctx: Context, target: string): string {
+  return `[![${label}](${badgeImage(badge, ctx.repositoryName)}?style=social)](${target})`;
 }
 
 function badgeFollowers(ctx: Context): string {
-  return `[![GitHub Followers](https://img.shields.io/github/followers/${ctx.org}?style=social)]`
-    + `(https://github.com/${ctx.org})`;
+  return socialBadge("GitHub Followers", "followers", ctx, ownerUrl(ctx.org));
 }
 
 function badgeStars(ctx: Context): string {
-  return `[![GitHub Stars](https://img.shields.io/github/stars/${ctx.org}/${ctx.repo}?style=social)]`
-    + `(https://github.com/${ctx.org}/${ctx.repo})`;
+  return socialBadge("GitHub Stars", "stars", ctx, repositoryUrl(ctx.repositoryName));
 }
 
 function badgeBstats(ctx: Context): string | null {
@@ -649,8 +618,8 @@ function badgeLicense(ctx: Context): string | null {
 }
 
 function badgeRelease(ctx: Context): string {
-  return `[![Latest Release](https://img.shields.io/github/v/release/${ctx.org}/${ctx.repo})]`
-    + `(https://github.com/${ctx.org}/${ctx.repo}/releases/latest)`;
+  const latest = `${releasesUrl(ctx.repositoryName)}/latest`;
+  return `[![Latest Release](${badgeImage("release", ctx.repositoryName)})](${latest})`;
 }
 
 function badgeNpmVersion(ctx: Context): string | null {
@@ -1025,6 +994,7 @@ export interface BuildOptions {
 export async function buildContext(repository: string, options: BuildOptions = {}): Promise<Context> {
   const { offline = false, token, defaultBranch = "" } = options;
   const [org, repo] = repository.split("/");
+  const repositoryName = { owner: org, name: repo };
   const overrides = parseConfig(CONFIG_PATH);
   const kindName = (typeof overrides.kind === "string" && overrides.kind) || detectKind();
   if (!(kindName in KINDS)) {
@@ -1039,15 +1009,15 @@ export async function buildContext(repository: string, options: BuildOptions = {
   if (!tag) {
     tag = offline
       ? fallbackTag(config)
-      : await fetchLatestTag(repository, String(config.tag_filter ?? ""), fallbackTag(config), token);
+      : await latestTag(repositoryName, String(config.tag_filter ?? ""), fallbackTag(config), token);
   }
 
-  const release = offline ? {} : await fetchRelease(repository, tag, token);
-  const knownBranch = offline || config.default_branch;
-  const repositoryMeta = knownBranch ? {} : await fetchRepository(repository, token);
+  const release = offline ? null : await fetchRelease(repositoryName, tag, token).catch(() => null);
+  const branchIsGiven = offline || Boolean(config.default_branch);
+  const knownBranch = branchIsGiven ? "" : await fetchDefaultBranch(repositoryName, token).catch(() => "");
 
   return new Context(org, repo, kindName, kindSpec, config, readTextFile("CONTENT.md"),
-    tag, release, repositoryMeta);
+    tag, release, knownBranch);
 }
 
 export function render(ctx: Context): string {

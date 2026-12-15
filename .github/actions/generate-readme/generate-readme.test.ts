@@ -564,3 +564,41 @@ describe("examples section", () => {
     });
   });
 });
+
+describe("online lookups", () => {
+  const release = { tag_name: "1.2.0", published_at: "2026-12-01T10:00:00Z", assets: [] };
+
+  function answer(routes: Record<string, unknown>): void {
+    vi.stubGlobal("fetch", async (input: unknown) => {
+      const { pathname } = new URL(String(input));
+      return pathname in routes
+        ? new Response(JSON.stringify(routes[pathname]), { status: 200 })
+        : new Response("{}", { status: 404 });
+    });
+  }
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  const files = {
+    ".github/docs-config.yml": "kind: generic\n",
+    "CONTENT.md": "{{ tag }} {{ release_date }} {{ default_branch }}",
+  };
+
+  it("reads the tag, the release date and the default branch", async () => {
+    repository(files);
+    captureStderr();
+    answer({
+      "/repos/owner/name/tags": [{ name: "1.2.0" }],
+      "/repos/owner/name/releases/tags/1.2.0": release,
+      "/repos/owner/name": { default_branch: "main" },
+    });
+    expect((await generate("owner/name")).readme).toContain("1.2.0 2026-12-01 main");
+  });
+
+  it("still renders when every lookup fails", async () => {
+    repository(files);
+    captureStderr();
+    answer({});
+    expect((await generate("owner/name")).readme).toContain("1.0.0");
+  });
+});
