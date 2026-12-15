@@ -18,10 +18,11 @@
  * install step. Node runs this file directly; there is no build.
  */
 
-import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { drawChart } from "./chart.ts";
 import { checkPage } from "./check.ts";
 import { FACTS_PATH, readStore, refreshAll, writeStore } from "./facts.ts";
 import type { FactStore } from "./facts.ts";
@@ -30,8 +31,8 @@ import {
   tags as fetchTags,
 } from "./github.ts";
 import type { LiveBadge, Release, RepositoryName } from "./github.ts";
-import { renderLayoutTwo } from "./layout.ts";
-import { downloadReaders, serversReader } from "./sources.ts";
+import { CHART_PATHS, CHART_TITLE, renderLayoutTwo } from "./layout.ts";
+import { downloadReaders, serversByDay, serversReader } from "./sources.ts";
 import { readTheme } from "./theme.ts";
 
 export const CONFIG_PATH = join(".github", "docs-config.yml");
@@ -1058,28 +1059,49 @@ export function render(ctx: Context): string {
   return substitute(parts.join("\n\n"), ctx.placeholders()) + "\n";
 }
 
+/** Image files to write beside the page, by path. */
+export type Images = Record<string, string>;
+
+const CHART_DAYS = 90;
+
+/** Both chart images, or none when the readings cannot be had, which leaves the committed ones in place. */
+async function drawServers(bstatsId: string, accent: string): Promise<Images> {
+  try {
+    const points = await serversByDay(bstatsId, CHART_DAYS);
+    return {
+      [CHART_PATHS.light]: drawChart(points, { title: CHART_TITLE, accent, dark: false }),
+      [CHART_PATHS.dark]: drawChart(points, { title: CHART_TITLE, accent, dark: true }),
+    };
+  } catch (error) {
+    warn(`the server chart was not redrawn (${error instanceof Error ? error.message : String(error)})`);
+    return {};
+  }
+}
+
 async function renderNewLayout(
   ctx: Context, options: BuildOptions,
-): Promise<{ readme: string; facts: FactStore }> {
+): Promise<{ readme: string; facts: FactStore; images: Images }> {
   const today = options.today ?? new Date().toISOString().slice(0, 10);
   const downloads = downloadReaders(ctx.getList("downloads"), ctx.repositoryName, options.token);
   const servers = ctx.get("bstats") ? serversReader(ctx.get("bstats")) : null;
   const readers = servers ? [...downloads, servers] : downloads;
   const stored = readStore();
   const facts = options.offline ? stored : await refreshAll(stored, readers, today);
+  const images = servers && !options.offline ? await drawServers(ctx.get("bstats"), readTheme(".").accent) : {};
   const page = renderLayoutTwo(ctx, {
+    chart: servers !== null && (Object.keys(images).length > 0 || Object.values(CHART_PATHS).every((path) => existsSync(path))),
     theme: readTheme("."), facts, downloads, servers, today,
     start: readTextFile("START.md"), examples: renderExamples(ctx),
   });
-  return { readme: substitute(page, ctx.placeholders()) + "\n", facts };
+  return { readme: substitute(page, ctx.placeholders()) + "\n", facts, images };
 }
 
 export async function generate(
   repository: string, options: BuildOptions = {},
-): Promise<{ readme: string; tag: string; facts: FactStore }> {
+): Promise<{ readme: string; tag: string; facts: FactStore; images: Images }> {
   const ctx = await buildContext(repository, options);
   if (usesLayoutTwo(ctx.config)) return { ...await renderNewLayout(ctx, options), tag: ctx.tag };
-  return { readme: render(ctx), tag: ctx.tag, facts: {} };
+  return { readme: render(ctx), tag: ctx.tag, facts: {}, images: {} };
 }
 
 const LAYOUT_TWO_KEYS = ["kind", "layout", "status", "downloads", "links", "featured"];
@@ -1150,7 +1172,7 @@ export async function main(argv: string[]): Promise<number> {
     return 1;
   }
 
-  const { readme, tag, facts } = await generate(repository, options);
+  const { readme, tag, facts, images } = await generate(repository, options);
 
   if (args.stdout === true) {
     process.stdout.write(readme);
@@ -1159,6 +1181,10 @@ export async function main(argv: string[]): Promise<number> {
   const output = typeof args.output === "string" ? args.output : "README.md";
   writeFileSync(output, readme, "utf8");
   if (Object.keys(facts).length > 0) writeStore(facts, FACTS_PATH);
+  for (const [path, image] of Object.entries(images)) {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, image, "utf8");
+  }
   process.stdout.write(`Generated ${output} for ${repository} (tag: ${tag})\n`);
   return 0;
 }

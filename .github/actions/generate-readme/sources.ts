@@ -1,3 +1,5 @@
+import { dailyMeans } from "./chart.ts";
+import type { DayValue } from "./chart.ts";
 import type { Reader } from "./facts.ts";
 import { releaseDownloads } from "./github.ts";
 import type { RepositoryName } from "./github.ts";
@@ -47,15 +49,24 @@ export function downloadReaders(entries: string[], repository: RepositoryName, t
   return entries.map((entry) => ({ key: `downloads:${entry}`, read: downloadReader(entry, repository, token) }));
 }
 
+async function serverReadings(bstatsId: string, days: number): Promise<unknown[]> {
+  const readings = HALF_HOURS_PER_DAY * days;
+  const points = await json(`https://bstats.org/api/v1/plugins/${bstatsId}/charts/servers/data?maxElements=${readings}`);
+  if (!Array.isArray(points) || points.length === 0) throw new Error(`bstats:${bstatsId}: no readings`);
+  return points;
+}
+
+export async function serversByDay(bstatsId: string, days: number): Promise<DayValue[]> {
+  return dailyMeans(await serverReadings(bstatsId, days));
+}
+
 /** The mean of the last day, because single readings swing by a tenth within hours. */
 export function serversReader(bstatsId: string): Reader {
   const source = `bstats:${bstatsId}`;
-  const url = `https://bstats.org/api/v1/plugins/${bstatsId}/charts/servers/data?maxElements=${HALF_HOURS_PER_DAY}`;
   return {
     key: `servers:${source}`,
     read: async () => {
-      const points = await json(url);
-      if (!Array.isArray(points) || points.length === 0) throw new Error(`${source}: no readings`);
+      const points = await serverReadings(bstatsId, 1);
       const readings = points.map((point: unknown) => count(Array.isArray(point) ? point[1] : point, source));
       return Math.round(readings.reduce((sum, value) => sum + value, 0) / readings.length);
     },

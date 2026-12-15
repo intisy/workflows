@@ -59,7 +59,7 @@ getting started, the repository's own prose, examples, links, licence. A part wi
 | `description` | the one sentence, at most 120 characters |
 | `status` | `development`, `maintenance` or `archived`, written out in words; leave it out for a released project |
 | `downloads` | a list of `github`, `modrinth:<slug>`, `hangar:<owner>/<slug>` and `spigot:<id>`, added up into one number |
-| `bstats` | the servers online, averaged over the last day |
+| `bstats` | the servers online, averaged over the last day, and a chart of the last 90 days in `.github/readme/` |
 | `links` | a list of `Label: address` |
 | `theme/tokens.json` | `color.accent` as `#rrggbb`, the colour of the badges |
 | `theme/logo.svg` | the logo above the title |

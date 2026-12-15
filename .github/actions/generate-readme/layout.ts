@@ -14,7 +14,12 @@ export interface PageInputs {
   start: string;
   /** The rendered examples section, or null. */
   examples: string | null;
+  /** Whether the two chart images exist beside the page. */
+  chart: boolean;
 }
+
+export const CHART_TITLE = "Servers online, last 90 days";
+export const CHART_PATHS = { light: ".github/readme/servers-light.svg", dark: ".github/readme/servers-dark.svg" };
 
 type Part = string | null;
 
@@ -62,6 +67,18 @@ function numbers({ facts, downloads, servers, today }: PageInputs): Part {
     online === null ? null : `about ${Math.round(online / 10) * 10} servers online`,
   ].filter(Boolean);
   return parts.length > 0 ? `${parts.join(", ")}.` : null;
+}
+
+function chart(inputs: PageInputs): Part {
+  if (!inputs.chart) return null;
+  return [
+    "## Servers",
+    "",
+    "<picture>",
+    `  <source media="(prefers-color-scheme: dark)" srcset="${CHART_PATHS.dark}">`,
+    `  <img src="${CHART_PATHS.light}" alt="${CHART_TITLE}" width="720">`,
+    "</picture>",
+  ].join("\n");
 }
 
 function requirements(ctx: Context): Part {
@@ -124,6 +141,7 @@ export function renderLayoutTwo(ctx: Context, inputs: PageInputs): string {
     start(ctx, inputs.start),
     content(ctx),
     inputs.examples,
+    chart(inputs),
     developers(ctx),
     links(ctx),
     licence(ctx),

@@ -31,7 +31,7 @@ function sentenceFindings(sentence: string): string[] {
 function linkFindings(text: string, root: string): string[] {
   const targets = [
     ...[...text.matchAll(/\]\(([^)\s]+)[^)]*\)/g)].map((match) => match[1]),
-    ...[...text.matchAll(/(?:src|href)="([^"]+)"/g)].map((match) => match[1]),
+    ...[...text.matchAll(/(?:src|href|srcset)="([^"]+)"/g)].map((match) => match[1]),
   ];
   return targets
     .filter((target) => !/^([a-z][a-z0-9+.-]*:|#|\/\/)/i.test(target))

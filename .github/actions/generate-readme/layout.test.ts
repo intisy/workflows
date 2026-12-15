@@ -96,6 +96,8 @@ Text.
     expect(readme).toContain("Put the jar of the [latest release](https://github.com/Slimefun5/Slimefun5/releases/latest)"
       + " in your server's `plugins` folder and restart.");
     expect(readme).toContain("- [Discord](https://discord.gg/x)");
+    expect(readme).toContain("## Servers\n\n<picture>");
+    expect(readme).toContain('<img src=".github/readme/servers-light.svg" alt="Servers online, last 90 days" width="720">');
   });
 
   it("leaves out numbers without a current value", async () => {
@@ -103,7 +105,7 @@ Text.
       release: "5.3.3.8",
       files: { ".github/docs-config.yml": `${addon}bstats: 31272\ndownloads:\n  - modrinth:sf\n` },
     });
-    expect(readme).not.toMatch(/downloads|online|NaN|null/);
+    expect(readme).not.toMatch(/downloads|online|NaN|null|<picture>/);
   });
 
   it("introduces content that opens with an example", async () => {
