@@ -86,17 +86,23 @@ export async function defaultBranch(repository: RepositoryName, token?: string):
   return isObject(data) ? String(data.default_branch ?? "") : "";
 }
 
-export async function release(
-  repository: RepositoryName, tag: string, token?: string,
-): Promise<Release | null> {
-  const path = tag.split("/").map(encodeURIComponent).join("/");
+async function releaseAt(path: string, repository: RepositoryName, token?: string): Promise<Release | null> {
   try {
-    const data = await api(`/repos/${slug(repository)}/releases/tags/${path}`, token);
+    const data = await api(`/repos/${slug(repository)}/releases/${path}`, token);
     return isObject(data) ? toRelease(data) : null;
   } catch (error) {
     if (error instanceof NotFound) return null;
     throw error;
   }
+}
+
+export function release(repository: RepositoryName, tag: string, token?: string): Promise<Release | null> {
+  return releaseAt(`tags/${tag.split("/").map(encodeURIComponent).join("/")}`, repository, token);
+}
+
+/** The release GitHub marks as latest, which the first entry of the tag list often is not. */
+export function latestRelease(repository: RepositoryName, token?: string): Promise<Release | null> {
+  return releaseAt("latest", repository, token);
 }
 
 export async function releaseDownloads(repository: RepositoryName, token?: string): Promise<number> {

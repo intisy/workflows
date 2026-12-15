@@ -34,6 +34,7 @@ async function page(repository: string, { files, release, routes = {}, status = 
   if (release) {
     answers[`/repos/${repository}/tags`] = [{ name: release }];
     answers[`/repos/${repository}/releases/tags/${release}`] = { tag_name: release, assets: [] };
+    answers[`/repos/${repository}/releases/latest`] = { tag_name: release, assets: [] };
   }
   vi.stubGlobal("fetch", async (input: unknown) => {
     const { pathname } = new URL(String(input));
@@ -132,6 +133,16 @@ Text.
       files: { ".github/docs-config.yml": "kind: gradle-plugin\nlayout: 2\ndescription: A plugin.\n" },
     });
     expect(readme).not.toMatch(/1\.0\.0|Version|Getting started/);
+  });
+
+  it("takes the latest release, not the first tag", async () => {
+    const readme = await page("Slimefun5/Slimefun5", {
+      release: "5.3.3.8",
+      routes: { "/repos/Slimefun5/Slimefun5/tags": [{ name: "v5.3.3" }, { name: "5.3.3.8" }] },
+      files: { ".github/docs-config.yml": addon },
+    });
+    expect(readme).toContain(":5.3.3.8\")");
+    expect(readme).not.toContain("v5.3.3");
   });
 
   it("says a status in words", async () => {

@@ -26,7 +26,7 @@ import { checkPage } from "./check.ts";
 import { FACTS_PATH, readStore, refreshAll, writeStore } from "./facts.ts";
 import type { FactStore } from "./facts.ts";
 import {
-  badgeImage, defaultBranch as fetchDefaultBranch, ownerUrl, release as fetchRelease, releaseUrl, releasesUrl, repositoryUrl,
+  badgeImage, defaultBranch as fetchDefaultBranch, latestRelease, ownerUrl, release as fetchRelease, releaseUrl, releasesUrl, repositoryUrl,
   tags as fetchTags,
 } from "./github.ts";
 import type { LiveBadge, Release, RepositoryName } from "./github.ts";
@@ -1032,6 +1032,7 @@ export async function buildContext(repository: string, options: BuildOptions = {
   const failed = <T>(fallback: T) => (usesLayoutTwo(config) ? rethrow : () => fallback);
 
   let tag = options.tag ?? "";
+  if (!tag && !offline && usesLayoutTwo(config)) tag = (await latestRelease(repositoryName, token))?.tag ?? "";
   if (!tag) {
     tag = offline
       ? fallbackTag(config)
