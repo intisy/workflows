@@ -454,6 +454,7 @@ describe("the tool table", () => {
     const table = parseToolTable(readFileSync(join(import.meta.dirname, "tools.json"), "utf8"));
 
     expect([...table.keys()]).toEqual(["naula", "tarn", "shared-ci"]);
+    expect(table.get("shared-ci")).toEqual({ ranBy: "intisy/workflows/.github/workflows/test.yml" });
   });
 
   it("refuses an entry that is neither shape, both, or not pinned in full", () => {
