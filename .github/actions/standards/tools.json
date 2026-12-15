@@ -1,0 +1,4 @@
+{
+  "naula": { "ranBy": "naula/workflows/.github/workflows/test.yml" },
+  "tarn": { "ranBy": "intisy/tarn/.github/workflows/check-docs.yml" }
+}

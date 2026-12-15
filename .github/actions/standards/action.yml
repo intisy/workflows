@@ -1,0 +1,45 @@
+name: Check the implemented standards
+description: >-
+  Runs the check of every standard the repository's repo.json implements. The registry's definitions are read as data
+  at its tip and name each check by a word; what a word runs is decided by tools.json beside this action, pinned by
+  hash, or left to the workflow named there. A waived or unchecked standard is reported and runs nothing.
+
+inputs:
+  token:
+    description: Token the registry, the repositories its definitions link and the tools are read with
+    required: true
+  path:
+    description: The checkout of the repository under test
+    required: false
+    default: .
+  standards-registry:
+    description: The literal true also checks the repository itself as a registry, its definitions against its repo.json
+    required: false
+    default: 'false'
+  default_branch:
+    description: A push to it, or to the development branch, fails where a registry cannot be read; any other run warns
+    required: false
+    default: ${{ github.event.repository.default_branch }}
+  development_branch:
+    description: The development branch, which is also the tip a registry is read at where it has one
+    required: false
+    default: development
+
+runs:
+  using: composite
+  steps:
+    # Pinned, not an input: Node runs the TypeScript directly and only 24 and above can.
+    - name: Setup Node.js
+      uses: intisy/workflows/.github/actions/setup-node@main
+      with:
+        version: '24'
+
+    - name: Check the standards
+      shell: bash
+      env:
+        STANDARDS_TOKEN: ${{ inputs.token }}
+        REPOSITORY_PATH: ${{ inputs.path }}
+        STANDARDS_REGISTRY: ${{ inputs.standards-registry }}
+        DEFAULT_BRANCH: ${{ inputs.default_branch }}
+        DEVELOPMENT_BRANCH: ${{ inputs.development_branch }}
+      run: node "${{ github.action_path }}/standards.ts"
