@@ -374,10 +374,11 @@ jobs:
       # Before the repository's own install, which resolves a linked dependency by its built output. Only a linked one:
       # a dependency checked out for its sources or data is not a package this repository installs.
       - name: Install and build the node dependencies
-        if: ${{ steps.detect.outputs.node != '' && steps.dependencies.outputs.paths != '' }}
+        if: ${{ steps.detect.outputs.node != '' && (steps.dependencies.outputs.paths != '' || inputs.siblings_artifact != '') }}
         shell: bash
         env:
           DEPENDENCY_PATHS: ${{ steps.dependencies.outputs.paths }}
+          SIBLINGS_ARTIFACT: ${{ inputs.siblings_artifact }}
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.envPAT || steps.broker.outputs.token || github.token }}
           GH_TOKEN: ${{ secrets.envPAT || steps.broker.outputs.token || github.token }}
@@ -393,6 +394,8 @@ jobs:
                 if (match) console.log(posix.normalize(match[1].replaceAll("\\", "/")).replace(/\/$/, ""));
               }
             }')
+          # An artifact's siblings/ holds only what the caller's earlier job placed, so each one linked there counts.
+          [ -z "$SIBLINGS_ARTIFACT" ] || DEPENDENCY_PATHS=$(grep '^siblings/' <<< "$linked" || true)
           while IFS= read -r dependency; do
             dependency="${dependency#./}"
             dependency="${dependency%/}"

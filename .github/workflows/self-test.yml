@@ -468,6 +468,22 @@ jobs:
           done
           [ ! -e plain/node_modules ] || { echo "::error::the path without a package.json was installed"; exit 1; }
           [ ! -e unlinked/node_modules ] || { echo "::error::a dependency the package.json does not link was installed"; exit 1; }
+      - name: Install and build what an artifact placed, which names no paths of its own
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        env:
+          DEPENDENCY_PATHS: ''
+          SIBLINGS_ARTIFACT: self-test-siblings
+        run: |
+          mkdir -p placed/siblings
+          cp -R "$GITHUB_WORKSPACE/.github/self-test/node-dependencies/." placed/siblings/
+          rm -rf placed/siblings/*/node_modules
+          cd placed
+          echo '{"devDependencies":{"first":"file:./siblings/first"}}' > package.json
+          ORDER_FILE="$RUNNER_TEMP/placed-order" bash -eo pipefail "$RUNNER_TEMP/install.sh"
+          [ "$(tr -d '\r' < "$RUNNER_TEMP/placed-order")" = first ] || { echo "::error::the linked sibling was not built once"; exit 1; }
+          [ -d siblings/first/node_modules ] || { echo "::error::the linked sibling was not installed"; exit 1; }
+          [ ! -e siblings/unlinked/node_modules ] || { echo "::error::a sibling the package.json does not link was installed"; exit 1; }
       - name: Install the dependencies of a repository with no package.json of its own
         shell: bash
         working-directory: .github/self-test/no-root-package
