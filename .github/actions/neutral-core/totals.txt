@@ -1,0 +1,890 @@
+total weivel/core 0 claude
+total weivel/core 0 anthropic
+total weivel/core 0 openai
+total weivel/core 0 chatgpt
+total weivel/core 0 opencode
+total weivel/core 0 copilot
+total weivel/core 0 deepseek
+total weivel/core 0 openrouter
+total weivel/core 0 huggingface
+total weivel/core 0 perplexity.ai
+total weivel/core 0 mistral
+total weivel/core 0 ollama
+total weivel/core 0 lmstudio
+total weivel/core 0 litellm
+total weivel/core 0 langchain
+total weivel/core 0 windsurf
+total weivel/core 0 codeium
+total weivel/core 0 tabnine
+total weivel/core 0 antigravity
+total weivel/core 0 zhipu
+total weivel/core 0 cerebras
+total weivel/core 0 ampcode
+total weivel/core 0 anysphere
+total weivel/core 0 cursor.com
+total weivel/core 0 cursor.sh
+total weivel/core 0 cursorrules
+total weivel/core 0 .cursor/
+total weivel/core 0 cohere.ai
+total weivel/core 0 cohere.com
+total weivel/core 0 continue.dev
+total weivel/core 0 generativelanguage
+total weivel/core 0 cursor ai
+total weivel/core 0 cursor ide
+total weivel/core 0 cursor cli
+total weivel/core 0 cursor agent
+total weivel/core 0 codex*
+total weivel/core 0 gpt*
+total weivel/core 0 gemini
+total weivel/core 0 opus
+total weivel/core 0 sonnet
+total weivel/core 0 haiku
+total weivel/core 0 llama
+total weivel/core 0 qwen
+total weivel/core 0 kimi
+total weivel/core 0 groq
+total weivel/core 0 grok
+total weivel/core 0 xai
+total weivel/core 0 x ai
+total weivel/core 0 aider
+total weivel/core 0 cline
+total weivel/core 0 roo code
+total weivel/core 0 kiro
+total weivel/core 0 junie
+total weivel/core 0 devin ai
+total weivel/core 0 glm
+total weivel/core 0 minimax
+total weivel/core 0 moonshot
+total weivel/core 0 gemma
+total weivel/core 0 bedrock
+total weivel/core 0 t3code
+total weivel/core 0 lm studio
+total weivel/core 0 hugging face
+total weivel/core 0 vertex ai
+total weivel/core 0 "cache_control
+total weivel/core 0 cache_creation_input
+total weivel/core 0 cache_read_input
+total weivel/core 0 content_block_start
+total weivel/core 0 content_block_delta
+total weivel/core 0 content_block_stop
+total weivel/core 0 input_json_delta
+total weivel/core 0 chat/completions
+total weivel/core 0 chat.completion
+total weivel/core 0 :generatecontent
+total weivel/core 0 :streamgeneratecontent
+total weivel/core 0 "usagemetadata
+total weivel/core 0 "inlinedata
+total weivel/core 0 v1/messages
+total weivel/core 0 custom-provider
+total weivel/core 0 provider-stub
+total weivel/core 0 proxy-stub
+total weivel/core 0 translator-stub
+total weivel/core 0 proxy-pool
+total weivel/core 0 plugin-updater
+total weivel/core 1 config-ledger
+total weivel/core 0 sync-bridge
+total weivel/core 0 metric-dashboard
+total weivel/core 0 wakatime
+total weivel/core 0 forebay
+total weivel/core 0 spisor
+total weivel/standard 0 claude
+total weivel/standard 0 anthropic
+total weivel/standard 0 openai
+total weivel/standard 0 chatgpt
+total weivel/standard 0 opencode
+total weivel/standard 0 copilot
+total weivel/standard 0 deepseek
+total weivel/standard 0 openrouter
+total weivel/standard 0 huggingface
+total weivel/standard 0 perplexity.ai
+total weivel/standard 0 mistral
+total weivel/standard 0 ollama
+total weivel/standard 0 lmstudio
+total weivel/standard 0 litellm
+total weivel/standard 0 langchain
+total weivel/standard 0 windsurf
+total weivel/standard 0 codeium
+total weivel/standard 0 tabnine
+total weivel/standard 0 antigravity
+total weivel/standard 0 zhipu
+total weivel/standard 0 cerebras
+total weivel/standard 0 ampcode
+total weivel/standard 0 anysphere
+total weivel/standard 0 cursor.com
+total weivel/standard 0 cursor.sh
+total weivel/standard 0 cursorrules
+total weivel/standard 0 .cursor/
+total weivel/standard 0 cohere.ai
+total weivel/standard 0 cohere.com
+total weivel/standard 0 continue.dev
+total weivel/standard 0 generativelanguage
+total weivel/standard 0 cursor ai
+total weivel/standard 0 cursor ide
+total weivel/standard 0 cursor cli
+total weivel/standard 0 cursor agent
+total weivel/standard 0 codex*
+total weivel/standard 0 gpt*
+total weivel/standard 0 gemini
+total weivel/standard 0 opus
+total weivel/standard 0 sonnet
+total weivel/standard 0 haiku
+total weivel/standard 0 llama
+total weivel/standard 0 qwen
+total weivel/standard 0 kimi
+total weivel/standard 0 groq
+total weivel/standard 0 grok
+total weivel/standard 0 xai
+total weivel/standard 0 x ai
+total weivel/standard 0 aider
+total weivel/standard 0 cline
+total weivel/standard 0 roo code
+total weivel/standard 0 kiro
+total weivel/standard 0 junie
+total weivel/standard 0 devin ai
+total weivel/standard 0 glm
+total weivel/standard 0 minimax
+total weivel/standard 0 moonshot
+total weivel/standard 0 gemma
+total weivel/standard 0 bedrock
+total weivel/standard 0 t3code
+total weivel/standard 0 lm studio
+total weivel/standard 0 hugging face
+total weivel/standard 0 vertex ai
+total weivel/standard 0 "cache_control
+total weivel/standard 0 cache_creation_input
+total weivel/standard 0 cache_read_input
+total weivel/standard 0 content_block_start
+total weivel/standard 0 content_block_delta
+total weivel/standard 0 content_block_stop
+total weivel/standard 0 input_json_delta
+total weivel/standard 0 chat/completions
+total weivel/standard 0 chat.completion
+total weivel/standard 0 :generatecontent
+total weivel/standard 0 :streamgeneratecontent
+total weivel/standard 0 "usagemetadata
+total weivel/standard 0 "inlinedata
+total weivel/standard 0 v1/messages
+total weivel/standard 0 custom-provider
+total weivel/standard 0 provider-stub
+total weivel/standard 0 proxy-stub
+total weivel/standard 0 translator-stub
+total weivel/standard 0 proxy-pool
+total weivel/standard 0 plugin-updater
+total weivel/standard 18 config-ledger
+total weivel/standard 0 sync-bridge
+total weivel/standard 0 metric-dashboard
+total weivel/standard 0 wakatime
+total weivel/standard 0 forebay
+total weivel/standard 0 spisor
+total weivel/conformance 1 claude
+total weivel/conformance 1 anthropic
+total weivel/conformance 0 openai
+total weivel/conformance 0 chatgpt
+total weivel/conformance 1 opencode
+total weivel/conformance 0 copilot
+total weivel/conformance 0 deepseek
+total weivel/conformance 0 openrouter
+total weivel/conformance 0 huggingface
+total weivel/conformance 0 perplexity.ai
+total weivel/conformance 0 mistral
+total weivel/conformance 0 ollama
+total weivel/conformance 0 lmstudio
+total weivel/conformance 0 litellm
+total weivel/conformance 0 langchain
+total weivel/conformance 0 windsurf
+total weivel/conformance 0 codeium
+total weivel/conformance 0 tabnine
+total weivel/conformance 0 antigravity
+total weivel/conformance 0 zhipu
+total weivel/conformance 0 cerebras
+total weivel/conformance 0 ampcode
+total weivel/conformance 0 anysphere
+total weivel/conformance 0 cursor.com
+total weivel/conformance 0 cursor.sh
+total weivel/conformance 0 cursorrules
+total weivel/conformance 0 .cursor/
+total weivel/conformance 0 cohere.ai
+total weivel/conformance 0 cohere.com
+total weivel/conformance 0 continue.dev
+total weivel/conformance 0 generativelanguage
+total weivel/conformance 0 cursor ai
+total weivel/conformance 0 cursor ide
+total weivel/conformance 0 cursor cli
+total weivel/conformance 0 cursor agent
+total weivel/conformance 0 codex*
+total weivel/conformance 0 gpt*
+total weivel/conformance 0 gemini
+total weivel/conformance 0 opus
+total weivel/conformance 0 sonnet
+total weivel/conformance 0 haiku
+total weivel/conformance 0 llama
+total weivel/conformance 0 qwen
+total weivel/conformance 0 kimi
+total weivel/conformance 0 groq
+total weivel/conformance 0 grok
+total weivel/conformance 0 xai
+total weivel/conformance 0 x ai
+total weivel/conformance 0 aider
+total weivel/conformance 0 cline
+total weivel/conformance 0 roo code
+total weivel/conformance 0 kiro
+total weivel/conformance 0 junie
+total weivel/conformance 0 devin ai
+total weivel/conformance 0 glm
+total weivel/conformance 0 minimax
+total weivel/conformance 0 moonshot
+total weivel/conformance 0 gemma
+total weivel/conformance 0 bedrock
+total weivel/conformance 0 t3code
+total weivel/conformance 0 lm studio
+total weivel/conformance 0 hugging face
+total weivel/conformance 0 vertex ai
+total weivel/conformance 0 "cache_control
+total weivel/conformance 0 cache_creation_input
+total weivel/conformance 0 cache_read_input
+total weivel/conformance 0 content_block_start
+total weivel/conformance 0 content_block_delta
+total weivel/conformance 0 content_block_stop
+total weivel/conformance 0 input_json_delta
+total weivel/conformance 0 chat/completions
+total weivel/conformance 0 chat.completion
+total weivel/conformance 0 :generatecontent
+total weivel/conformance 0 :streamgeneratecontent
+total weivel/conformance 0 "usagemetadata
+total weivel/conformance 0 "inlinedata
+total weivel/conformance 0 v1/messages
+total weivel/conformance 0 custom-provider
+total weivel/conformance 0 provider-stub
+total weivel/conformance 0 proxy-stub
+total weivel/conformance 0 translator-stub
+total weivel/conformance 0 proxy-pool
+total weivel/conformance 0 plugin-updater
+total weivel/conformance 20 config-ledger
+total weivel/conformance 0 sync-bridge
+total weivel/conformance 0 metric-dashboard
+total weivel/conformance 0 wakatime
+total weivel/conformance 1 forebay
+total weivel/conformance 1 spisor
+total weivel/c 0 claude
+total weivel/c 0 anthropic
+total weivel/c 0 openai
+total weivel/c 0 chatgpt
+total weivel/c 0 opencode
+total weivel/c 0 copilot
+total weivel/c 0 deepseek
+total weivel/c 0 openrouter
+total weivel/c 0 huggingface
+total weivel/c 0 perplexity.ai
+total weivel/c 0 mistral
+total weivel/c 0 ollama
+total weivel/c 0 lmstudio
+total weivel/c 0 litellm
+total weivel/c 0 langchain
+total weivel/c 0 windsurf
+total weivel/c 0 codeium
+total weivel/c 0 tabnine
+total weivel/c 0 antigravity
+total weivel/c 0 zhipu
+total weivel/c 0 cerebras
+total weivel/c 0 ampcode
+total weivel/c 0 anysphere
+total weivel/c 0 cursor.com
+total weivel/c 0 cursor.sh
+total weivel/c 0 cursorrules
+total weivel/c 0 .cursor/
+total weivel/c 0 cohere.ai
+total weivel/c 0 cohere.com
+total weivel/c 0 continue.dev
+total weivel/c 0 generativelanguage
+total weivel/c 0 cursor ai
+total weivel/c 0 cursor ide
+total weivel/c 0 cursor cli
+total weivel/c 0 cursor agent
+total weivel/c 0 codex*
+total weivel/c 0 gpt*
+total weivel/c 0 gemini
+total weivel/c 0 opus
+total weivel/c 0 sonnet
+total weivel/c 0 haiku
+total weivel/c 0 llama
+total weivel/c 0 qwen
+total weivel/c 0 kimi
+total weivel/c 0 groq
+total weivel/c 0 grok
+total weivel/c 0 xai
+total weivel/c 0 x ai
+total weivel/c 0 aider
+total weivel/c 0 cline
+total weivel/c 0 roo code
+total weivel/c 0 kiro
+total weivel/c 0 junie
+total weivel/c 0 devin ai
+total weivel/c 0 glm
+total weivel/c 0 minimax
+total weivel/c 0 moonshot
+total weivel/c 0 gemma
+total weivel/c 0 bedrock
+total weivel/c 0 t3code
+total weivel/c 0 lm studio
+total weivel/c 0 hugging face
+total weivel/c 0 vertex ai
+total weivel/c 0 "cache_control
+total weivel/c 0 cache_creation_input
+total weivel/c 0 cache_read_input
+total weivel/c 0 content_block_start
+total weivel/c 0 content_block_delta
+total weivel/c 0 content_block_stop
+total weivel/c 0 input_json_delta
+total weivel/c 0 chat/completions
+total weivel/c 0 chat.completion
+total weivel/c 0 :generatecontent
+total weivel/c 0 :streamgeneratecontent
+total weivel/c 0 "usagemetadata
+total weivel/c 0 "inlinedata
+total weivel/c 0 v1/messages
+total weivel/c 0 custom-provider
+total weivel/c 0 provider-stub
+total weivel/c 0 proxy-stub
+total weivel/c 0 translator-stub
+total weivel/c 0 proxy-pool
+total weivel/c 0 plugin-updater
+total weivel/c 0 config-ledger
+total weivel/c 0 sync-bridge
+total weivel/c 0 metric-dashboard
+total weivel/c 0 wakatime
+total weivel/c 0 forebay
+total weivel/c 0 spisor
+total weivel/java 0 claude
+total weivel/java 0 anthropic
+total weivel/java 0 openai
+total weivel/java 0 chatgpt
+total weivel/java 0 opencode
+total weivel/java 0 copilot
+total weivel/java 0 deepseek
+total weivel/java 0 openrouter
+total weivel/java 0 huggingface
+total weivel/java 0 perplexity.ai
+total weivel/java 0 mistral
+total weivel/java 0 ollama
+total weivel/java 0 lmstudio
+total weivel/java 0 litellm
+total weivel/java 0 langchain
+total weivel/java 0 windsurf
+total weivel/java 0 codeium
+total weivel/java 0 tabnine
+total weivel/java 0 antigravity
+total weivel/java 0 zhipu
+total weivel/java 0 cerebras
+total weivel/java 0 ampcode
+total weivel/java 0 anysphere
+total weivel/java 0 cursor.com
+total weivel/java 0 cursor.sh
+total weivel/java 0 cursorrules
+total weivel/java 0 .cursor/
+total weivel/java 0 cohere.ai
+total weivel/java 0 cohere.com
+total weivel/java 0 continue.dev
+total weivel/java 0 generativelanguage
+total weivel/java 0 cursor ai
+total weivel/java 0 cursor ide
+total weivel/java 0 cursor cli
+total weivel/java 0 cursor agent
+total weivel/java 0 codex*
+total weivel/java 0 gpt*
+total weivel/java 0 gemini
+total weivel/java 0 opus
+total weivel/java 0 sonnet
+total weivel/java 0 haiku
+total weivel/java 0 llama
+total weivel/java 0 qwen
+total weivel/java 0 kimi
+total weivel/java 0 groq
+total weivel/java 0 grok
+total weivel/java 0 xai
+total weivel/java 0 x ai
+total weivel/java 0 aider
+total weivel/java 0 cline
+total weivel/java 0 roo code
+total weivel/java 0 kiro
+total weivel/java 0 junie
+total weivel/java 0 devin ai
+total weivel/java 0 glm
+total weivel/java 0 minimax
+total weivel/java 0 moonshot
+total weivel/java 0 gemma
+total weivel/java 0 bedrock
+total weivel/java 0 t3code
+total weivel/java 0 lm studio
+total weivel/java 0 hugging face
+total weivel/java 0 vertex ai
+total weivel/java 0 "cache_control
+total weivel/java 0 cache_creation_input
+total weivel/java 0 cache_read_input
+total weivel/java 0 content_block_start
+total weivel/java 0 content_block_delta
+total weivel/java 0 content_block_stop
+total weivel/java 0 input_json_delta
+total weivel/java 0 chat/completions
+total weivel/java 0 chat.completion
+total weivel/java 0 :generatecontent
+total weivel/java 0 :streamgeneratecontent
+total weivel/java 0 "usagemetadata
+total weivel/java 0 "inlinedata
+total weivel/java 0 v1/messages
+total weivel/java 0 custom-provider
+total weivel/java 0 provider-stub
+total weivel/java 0 proxy-stub
+total weivel/java 0 translator-stub
+total weivel/java 0 proxy-pool
+total weivel/java 0 plugin-updater
+total weivel/java 0 config-ledger
+total weivel/java 0 sync-bridge
+total weivel/java 0 metric-dashboard
+total weivel/java 0 wakatime
+total weivel/java 0 forebay
+total weivel/java 0 spisor
+total weivel/rust 0 claude
+total weivel/rust 0 anthropic
+total weivel/rust 0 openai
+total weivel/rust 0 chatgpt
+total weivel/rust 0 opencode
+total weivel/rust 0 copilot
+total weivel/rust 0 deepseek
+total weivel/rust 0 openrouter
+total weivel/rust 0 huggingface
+total weivel/rust 0 perplexity.ai
+total weivel/rust 0 mistral
+total weivel/rust 0 ollama
+total weivel/rust 0 lmstudio
+total weivel/rust 0 litellm
+total weivel/rust 0 langchain
+total weivel/rust 0 windsurf
+total weivel/rust 0 codeium
+total weivel/rust 0 tabnine
+total weivel/rust 0 antigravity
+total weivel/rust 0 zhipu
+total weivel/rust 0 cerebras
+total weivel/rust 0 ampcode
+total weivel/rust 0 anysphere
+total weivel/rust 0 cursor.com
+total weivel/rust 0 cursor.sh
+total weivel/rust 0 cursorrules
+total weivel/rust 0 .cursor/
+total weivel/rust 0 cohere.ai
+total weivel/rust 0 cohere.com
+total weivel/rust 0 continue.dev
+total weivel/rust 0 generativelanguage
+total weivel/rust 0 cursor ai
+total weivel/rust 0 cursor ide
+total weivel/rust 0 cursor cli
+total weivel/rust 0 cursor agent
+total weivel/rust 0 codex*
+total weivel/rust 0 gpt*
+total weivel/rust 0 gemini
+total weivel/rust 0 opus
+total weivel/rust 0 sonnet
+total weivel/rust 0 haiku
+total weivel/rust 0 llama
+total weivel/rust 0 qwen
+total weivel/rust 0 kimi
+total weivel/rust 0 groq
+total weivel/rust 0 grok
+total weivel/rust 0 xai
+total weivel/rust 0 x ai
+total weivel/rust 0 aider
+total weivel/rust 0 cline
+total weivel/rust 0 roo code
+total weivel/rust 0 kiro
+total weivel/rust 0 junie
+total weivel/rust 0 devin ai
+total weivel/rust 0 glm
+total weivel/rust 0 minimax
+total weivel/rust 0 moonshot
+total weivel/rust 0 gemma
+total weivel/rust 0 bedrock
+total weivel/rust 0 t3code
+total weivel/rust 0 lm studio
+total weivel/rust 0 hugging face
+total weivel/rust 0 vertex ai
+total weivel/rust 0 "cache_control
+total weivel/rust 0 cache_creation_input
+total weivel/rust 0 cache_read_input
+total weivel/rust 0 content_block_start
+total weivel/rust 0 content_block_delta
+total weivel/rust 0 content_block_stop
+total weivel/rust 0 input_json_delta
+total weivel/rust 0 chat/completions
+total weivel/rust 0 chat.completion
+total weivel/rust 0 :generatecontent
+total weivel/rust 0 :streamgeneratecontent
+total weivel/rust 0 "usagemetadata
+total weivel/rust 0 "inlinedata
+total weivel/rust 0 v1/messages
+total weivel/rust 0 custom-provider
+total weivel/rust 0 provider-stub
+total weivel/rust 0 proxy-stub
+total weivel/rust 0 translator-stub
+total weivel/rust 0 proxy-pool
+total weivel/rust 0 plugin-updater
+total weivel/rust 0 config-ledger
+total weivel/rust 0 sync-bridge
+total weivel/rust 0 metric-dashboard
+total weivel/rust 0 wakatime
+total weivel/rust 0 forebay
+total weivel/rust 0 spisor
+total weivel/typescript 0 claude
+total weivel/typescript 0 anthropic
+total weivel/typescript 0 openai
+total weivel/typescript 0 chatgpt
+total weivel/typescript 0 opencode
+total weivel/typescript 0 copilot
+total weivel/typescript 0 deepseek
+total weivel/typescript 0 openrouter
+total weivel/typescript 0 huggingface
+total weivel/typescript 0 perplexity.ai
+total weivel/typescript 0 mistral
+total weivel/typescript 0 ollama
+total weivel/typescript 0 lmstudio
+total weivel/typescript 0 litellm
+total weivel/typescript 0 langchain
+total weivel/typescript 0 windsurf
+total weivel/typescript 0 codeium
+total weivel/typescript 0 tabnine
+total weivel/typescript 0 antigravity
+total weivel/typescript 0 zhipu
+total weivel/typescript 0 cerebras
+total weivel/typescript 0 ampcode
+total weivel/typescript 0 anysphere
+total weivel/typescript 0 cursor.com
+total weivel/typescript 0 cursor.sh
+total weivel/typescript 0 cursorrules
+total weivel/typescript 0 .cursor/
+total weivel/typescript 0 cohere.ai
+total weivel/typescript 0 cohere.com
+total weivel/typescript 0 continue.dev
+total weivel/typescript 0 generativelanguage
+total weivel/typescript 0 cursor ai
+total weivel/typescript 0 cursor ide
+total weivel/typescript 0 cursor cli
+total weivel/typescript 0 cursor agent
+total weivel/typescript 0 codex*
+total weivel/typescript 0 gpt*
+total weivel/typescript 0 gemini
+total weivel/typescript 0 opus
+total weivel/typescript 0 sonnet
+total weivel/typescript 0 haiku
+total weivel/typescript 0 llama
+total weivel/typescript 0 qwen
+total weivel/typescript 0 kimi
+total weivel/typescript 0 groq
+total weivel/typescript 0 grok
+total weivel/typescript 0 xai
+total weivel/typescript 0 x ai
+total weivel/typescript 0 aider
+total weivel/typescript 0 cline
+total weivel/typescript 0 roo code
+total weivel/typescript 0 kiro
+total weivel/typescript 0 junie
+total weivel/typescript 0 devin ai
+total weivel/typescript 0 glm
+total weivel/typescript 0 minimax
+total weivel/typescript 0 moonshot
+total weivel/typescript 0 gemma
+total weivel/typescript 0 bedrock
+total weivel/typescript 0 t3code
+total weivel/typescript 0 lm studio
+total weivel/typescript 0 hugging face
+total weivel/typescript 0 vertex ai
+total weivel/typescript 0 "cache_control
+total weivel/typescript 0 cache_creation_input
+total weivel/typescript 0 cache_read_input
+total weivel/typescript 0 content_block_start
+total weivel/typescript 0 content_block_delta
+total weivel/typescript 0 content_block_stop
+total weivel/typescript 0 input_json_delta
+total weivel/typescript 0 chat/completions
+total weivel/typescript 0 chat.completion
+total weivel/typescript 0 :generatecontent
+total weivel/typescript 0 :streamgeneratecontent
+total weivel/typescript 0 "usagemetadata
+total weivel/typescript 0 "inlinedata
+total weivel/typescript 0 v1/messages
+total weivel/typescript 0 custom-provider
+total weivel/typescript 0 provider-stub
+total weivel/typescript 0 proxy-stub
+total weivel/typescript 0 translator-stub
+total weivel/typescript 0 proxy-pool
+total weivel/typescript 0 plugin-updater
+total weivel/typescript 0 config-ledger
+total weivel/typescript 0 sync-bridge
+total weivel/typescript 0 metric-dashboard
+total weivel/typescript 0 wakatime
+total weivel/typescript 0 forebay
+total weivel/typescript 0 spisor
+total spisor/library 534 claude
+total spisor/library 36 anthropic
+total spisor/library 0 openai
+total spisor/library 0 chatgpt
+total spisor/library 52 opencode
+total spisor/library 0 copilot
+total spisor/library 0 deepseek
+total spisor/library 0 openrouter
+total spisor/library 0 huggingface
+total spisor/library 0 perplexity.ai
+total spisor/library 0 mistral
+total spisor/library 0 ollama
+total spisor/library 0 lmstudio
+total spisor/library 0 litellm
+total spisor/library 0 langchain
+total spisor/library 0 windsurf
+total spisor/library 0 codeium
+total spisor/library 0 tabnine
+total spisor/library 11 antigravity
+total spisor/library 0 zhipu
+total spisor/library 0 cerebras
+total spisor/library 0 ampcode
+total spisor/library 0 anysphere
+total spisor/library 0 cursor.com
+total spisor/library 0 cursor.sh
+total spisor/library 0 cursorrules
+total spisor/library 0 .cursor/
+total spisor/library 0 cohere.ai
+total spisor/library 0 cohere.com
+total spisor/library 0 continue.dev
+total spisor/library 0 generativelanguage
+total spisor/library 0 cursor ai
+total spisor/library 0 cursor ide
+total spisor/library 0 cursor cli
+total spisor/library 0 cursor agent
+total spisor/library 19 codex*
+total spisor/library 0 gpt*
+total spisor/library 10 gemini
+total spisor/library 145 opus
+total spisor/library 17 sonnet
+total spisor/library 27 haiku
+total spisor/library 0 llama
+total spisor/library 0 qwen
+total spisor/library 0 kimi
+total spisor/library 0 groq
+total spisor/library 0 grok
+total spisor/library 0 xai
+total spisor/library 0 x ai
+total spisor/library 0 aider
+total spisor/library 0 cline
+total spisor/library 0 roo code
+total spisor/library 0 kiro
+total spisor/library 0 junie
+total spisor/library 0 devin ai
+total spisor/library 0 glm
+total spisor/library 0 minimax
+total spisor/library 0 moonshot
+total spisor/library 0 gemma
+total spisor/library 0 bedrock
+total spisor/library 0 t3code
+total spisor/library 0 lm studio
+total spisor/library 0 hugging face
+total spisor/library 0 vertex ai
+total spisor/library 0 "cache_control
+total spisor/library 0 cache_creation_input
+total spisor/library 0 cache_read_input
+total spisor/library 0 content_block_start
+total spisor/library 0 content_block_delta
+total spisor/library 0 content_block_stop
+total spisor/library 0 input_json_delta
+total spisor/library 0 chat/completions
+total spisor/library 0 chat.completion
+total spisor/library 0 :generatecontent
+total spisor/library 0 :streamgeneratecontent
+total spisor/library 0 "usagemetadata
+total spisor/library 0 "inlinedata
+total spisor/library 0 v1/messages
+total spisor/library 0 custom-provider
+total spisor/library 0 provider-stub
+total spisor/library 0 proxy-stub
+total spisor/library 0 translator-stub
+total spisor/library 0 proxy-pool
+total spisor/library 0 plugin-updater
+total spisor/library 6 config-ledger
+total spisor/library 0 sync-bridge
+total spisor/library 0 metric-dashboard
+total spisor/library 0 wakatime
+total spisor/library 245 forebay
+total spisor/library 0 spisor
+total spisor/interface 12 claude
+total spisor/interface 0 anthropic
+total spisor/interface 5 openai
+total spisor/interface 0 chatgpt
+total spisor/interface 0 opencode
+total spisor/interface 0 copilot
+total spisor/interface 0 deepseek
+total spisor/interface 0 openrouter
+total spisor/interface 0 huggingface
+total spisor/interface 0 perplexity.ai
+total spisor/interface 0 mistral
+total spisor/interface 0 ollama
+total spisor/interface 0 lmstudio
+total spisor/interface 0 litellm
+total spisor/interface 0 langchain
+total spisor/interface 0 windsurf
+total spisor/interface 0 codeium
+total spisor/interface 0 tabnine
+total spisor/interface 0 antigravity
+total spisor/interface 0 zhipu
+total spisor/interface 0 cerebras
+total spisor/interface 0 ampcode
+total spisor/interface 0 anysphere
+total spisor/interface 0 cursor.com
+total spisor/interface 0 cursor.sh
+total spisor/interface 0 cursorrules
+total spisor/interface 0 .cursor/
+total spisor/interface 0 cohere.ai
+total spisor/interface 0 cohere.com
+total spisor/interface 0 continue.dev
+total spisor/interface 0 generativelanguage
+total spisor/interface 0 cursor ai
+total spisor/interface 0 cursor ide
+total spisor/interface 0 cursor cli
+total spisor/interface 0 cursor agent
+total spisor/interface 0 codex*
+total spisor/interface 0 gpt*
+total spisor/interface 6 gemini
+total spisor/interface 58 opus
+total spisor/interface 0 sonnet
+total spisor/interface 22 haiku
+total spisor/interface 0 llama
+total spisor/interface 0 qwen
+total spisor/interface 0 kimi
+total spisor/interface 0 groq
+total spisor/interface 0 grok
+total spisor/interface 0 xai
+total spisor/interface 0 x ai
+total spisor/interface 0 aider
+total spisor/interface 0 cline
+total spisor/interface 0 roo code
+total spisor/interface 0 kiro
+total spisor/interface 0 junie
+total spisor/interface 0 devin ai
+total spisor/interface 0 glm
+total spisor/interface 0 minimax
+total spisor/interface 0 moonshot
+total spisor/interface 0 gemma
+total spisor/interface 0 bedrock
+total spisor/interface 0 t3code
+total spisor/interface 0 lm studio
+total spisor/interface 0 hugging face
+total spisor/interface 0 vertex ai
+total spisor/interface 0 "cache_control
+total spisor/interface 0 cache_creation_input
+total spisor/interface 0 cache_read_input
+total spisor/interface 0 content_block_start
+total spisor/interface 0 content_block_delta
+total spisor/interface 0 content_block_stop
+total spisor/interface 0 input_json_delta
+total spisor/interface 0 chat/completions
+total spisor/interface 0 chat.completion
+total spisor/interface 0 :generatecontent
+total spisor/interface 0 :streamgeneratecontent
+total spisor/interface 0 "usagemetadata
+total spisor/interface 0 "inlinedata
+total spisor/interface 0 v1/messages
+total spisor/interface 0 custom-provider
+total spisor/interface 0 provider-stub
+total spisor/interface 0 proxy-stub
+total spisor/interface 0 translator-stub
+total spisor/interface 0 proxy-pool
+total spisor/interface 0 plugin-updater
+total spisor/interface 0 config-ledger
+total spisor/interface 0 sync-bridge
+total spisor/interface 0 metric-dashboard
+total spisor/interface 0 wakatime
+total spisor/interface 0 forebay
+total spisor/interface 0 spisor
+total forebay/forebay-library 364 claude
+total forebay/forebay-library 2603 anthropic
+total forebay/forebay-library 1258 openai
+total forebay/forebay-library 0 chatgpt
+total forebay/forebay-library 32 opencode
+total forebay/forebay-library 0 copilot
+total forebay/forebay-library 16 deepseek
+total forebay/forebay-library 8 openrouter
+total forebay/forebay-library 0 huggingface
+total forebay/forebay-library 0 perplexity.ai
+total forebay/forebay-library 0 mistral
+total forebay/forebay-library 0 ollama
+total forebay/forebay-library 0 lmstudio
+total forebay/forebay-library 0 litellm
+total forebay/forebay-library 0 langchain
+total forebay/forebay-library 0 windsurf
+total forebay/forebay-library 0 codeium
+total forebay/forebay-library 0 tabnine
+total forebay/forebay-library 71 antigravity
+total forebay/forebay-library 0 zhipu
+total forebay/forebay-library 0 cerebras
+total forebay/forebay-library 0 ampcode
+total forebay/forebay-library 0 anysphere
+total forebay/forebay-library 0 cursor.com
+total forebay/forebay-library 0 cursor.sh
+total forebay/forebay-library 0 cursorrules
+total forebay/forebay-library 0 .cursor/
+total forebay/forebay-library 0 cohere.ai
+total forebay/forebay-library 0 cohere.com
+total forebay/forebay-library 0 continue.dev
+total forebay/forebay-library 0 generativelanguage
+total forebay/forebay-library 0 cursor ai
+total forebay/forebay-library 0 cursor ide
+total forebay/forebay-library 0 cursor cli
+total forebay/forebay-library 0 cursor agent
+total forebay/forebay-library 0 codex*
+total forebay/forebay-library 127 gpt*
+total forebay/forebay-library 1486 gemini
+total forebay/forebay-library 375 opus
+total forebay/forebay-library 218 sonnet
+total forebay/forebay-library 143 haiku
+total forebay/forebay-library 29 llama
+total forebay/forebay-library 0 qwen
+total forebay/forebay-library 0 kimi
+total forebay/forebay-library 18 groq
+total forebay/forebay-library 3 grok
+total forebay/forebay-library 0 xai
+total forebay/forebay-library 0 x ai
+total forebay/forebay-library 0 aider
+total forebay/forebay-library 0 cline
+total forebay/forebay-library 0 roo code
+total forebay/forebay-library 0 kiro
+total forebay/forebay-library 0 junie
+total forebay/forebay-library 0 devin ai
+total forebay/forebay-library 0 glm
+total forebay/forebay-library 0 minimax
+total forebay/forebay-library 0 moonshot
+total forebay/forebay-library 0 gemma
+total forebay/forebay-library 0 bedrock
+total forebay/forebay-library 0 t3code
+total forebay/forebay-library 0 lm studio
+total forebay/forebay-library 0 hugging face
+total forebay/forebay-library 0 vertex ai
+total forebay/forebay-library 33 "cache_control
+total forebay/forebay-library 20 cache_creation_input
+total forebay/forebay-library 26 cache_read_input
+total forebay/forebay-library 125 content_block_start
+total forebay/forebay-library 54 content_block_delta
+total forebay/forebay-library 102 content_block_stop
+total forebay/forebay-library 7 input_json_delta
+total forebay/forebay-library 1 chat/completions
+total forebay/forebay-library 0 chat.completion
+total forebay/forebay-library 0 :generatecontent
+total forebay/forebay-library 0 :streamgeneratecontent
+total forebay/forebay-library 27 "usagemetadata
+total forebay/forebay-library 11 "inlinedata
+total forebay/forebay-library 58 v1/messages
+total forebay/forebay-library 0 custom-provider
+total forebay/forebay-library 0 provider-stub
+total forebay/forebay-library 0 proxy-stub
+total forebay/forebay-library 0 translator-stub
+total forebay/forebay-library 0 proxy-pool
+total forebay/forebay-library 0 plugin-updater
+total forebay/forebay-library 0 config-ledger
+total forebay/forebay-library 0 sync-bridge
+total forebay/forebay-library 0 metric-dashboard
+total forebay/forebay-library 0 wakatime
+total forebay/forebay-library 0 forebay
+total forebay/forebay-library 0 spisor
