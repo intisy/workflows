@@ -132,6 +132,77 @@ such as a MinGW-w64 cross compiler, musl or wine, and it keeps those tools in th
 needs them rather than in this one. The command is the repository's own script, so the logic stays
 there; `.examples/cmake/container-test.yml` is the caller.
 
+## Keeping a core repo neutral
+
+`neutral-core.yml` refuses a change that brings something of one company, application, format or plugin into a core
+repo. It compares with the repo's own `main`: each name is counted over the files that changed, paths, comments and
+tests included, and none may stand more often than before. So a file may be moved or split, and what leaves `main` does
+not come back.
+
+```yaml
+jobs:
+  neutral:
+    uses: intisy/workflows/.github/workflows/neutral-core.yml@<commit>
+    with:
+      commit: <the same commit>
+
+  promote:
+    needs: [test, neutral]
+    uses: intisy/workflows/.github/workflows/promote.yml@main
+    with:
+      neutral: true
+    permissions:
+      contents: write
+      statuses: write
+```
+
+A README job takes the same `neutral: true` and permissions. Both then check the commit they make themselves, mark it
+as the job `neutral` would, and only then push it to `main`, which takes no commit without that mark.
+
+The pin holds the program. What decides is read from `main` at each run, out of `.github/actions/neutral-core`:
+
+| file | holds |
+| --- | --- |
+| `names.txt` | the names. A new one is one line; no core repo needs a commit for it, since what its `main` holds is no finding |
+| `layers.txt` | which repo stands on which, where a core repo offers something, and the repos of the core orgs that are no core repo |
+| `answers.txt` | who uses a function or member offered anew, two files that name it in repos that serve different things; and a raise somebody allowed, with its reason |
+| `totals.txt` | what each core repo's `main` held last, written by the daily run and never by hand |
+
+One command judges a checkout, uncommitted files included:
+
+```sh
+cmake -DREPOSITORY=<checkout> -P .github/actions/neutral-core/check.cmake
+```
+
+`self-neutral-core.yml` judges `development` and `main` of every core repo each day, whatever their own workflows say,
+refuses a public repo of the core orgs that `layers.txt` does not list, and compares with the totals of the day before,
+so a rewritten history shows.
+
+### The rulesets of a core repo
+
+`.github/rulesets` holds the two rulesets each core repo carries. `core-development` lets a push through only when its
+last commit already has a green `neutral / neutral`, so a change is pushed to its feature branch first and lands by
+fast-forward once that is green. `core-main` asks the same of `main`, where the promotion marks its own commits. No
+other check is asked, no pull request, both refuse a force push and a deletion, and nobody is exempt, the owner
+included. A run started by hand does not count for GitHub, only one from a push.
+
+They are set after the repo's `test.yml` calls the check and promotes with `neutral: true`: before that every push is
+refused.
+
+```sh
+gh api -X POST repos/<owner>/<repo>/rulesets --input .github/rulesets/core-development.json
+gh api -X POST repos/<owner>/<repo>/rulesets --input .github/rulesets/core-main.json
+```
+
+**In an emergency** the owner turns one off, pushes, and turns it on again in the same sitting. GitHub keeps every push
+and what the rules said of it under the repo's `Settings`, `Rules`, `Insights`.
+
+```sh
+gh api repos/<owner>/<repo>/rulesets -q '.[] | "\(.id) \(.name) \(.enforcement)"'
+gh api -X PUT repos/<owner>/<repo>/rulesets/<id> -f enforcement=disabled
+gh api -X PUT repos/<owner>/<repo>/rulesets/<id> -f enforcement=active
+```
+
 ## Running a conformance kit's drift checks
 
 `drift.yml` checks a repository out, checks a conformance kit out OUTSIDE the workspace, builds the
