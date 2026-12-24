@@ -92,7 +92,7 @@ jobs:
           development_branch_variable: ${{ vars.DEVELOPMENT_BRANCH }}
           commit: ${{ needs.decide.outputs.commit }}
           into: ${{ inputs.into }}
-          hold: ${{ inputs.neutral }}
+          hold: ${{ inputs.neutral && inputs.into == 'default' }}
 
       - name: Land the checked merge
         if: ${{ steps.promote.outputs.held != '' }}
