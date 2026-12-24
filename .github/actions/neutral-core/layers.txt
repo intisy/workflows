@@ -25,6 +25,9 @@ repo forebay git:f13b30ab5b1c2d06813e323bc9b23ce011134d2e forebay/forebay-librar
 repo forebay git:07dbb428bc7028ee61947cef46430e0a22bd91de forebay/organization
 
 # Where a core repo offers something: the functions of its public headers, and the members it reads from a declaration.
+functions weivel/core include/
+functions weivel/standard include/
+functions weivel/c include/
 functions spisor/library include/
 members spisor/library runtime/src/loader_
 functions forebay/forebay-library include/
