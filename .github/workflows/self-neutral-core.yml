@@ -1,0 +1,33 @@
+# This repository's own run, not a reusable workflow. A core repo can drop its caller of neutral-core.yml, or keep it
+# pinned to an older list, so every core repo is judged here each day with the newest one.
+name: "Self: neutral core repos"
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 4 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  core-repos:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Judge the development branch of every core repo
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        env:
+          CHECK: ${{ github.workspace }}/.github/actions/neutral-core
+        run: |
+          cmake -S "$CHECK" -B check > /dev/null
+          cmake --build check --target neutral-core > /dev/null
+          repos=$(check/bin/neutral-core --core-repos "$CHECK")
+          refused=0
+          for repo in $repos; do
+            git clone --quiet --branch development "https://github.com/$repo.git" "core/$repo"
+            check/bin/neutral-core "core/$repo" "$CHECK" || { echo "::error::$repo is refused"; refused=1; }
+          done
+          exit "$refused"

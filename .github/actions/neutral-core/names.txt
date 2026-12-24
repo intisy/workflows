@@ -1,0 +1,99 @@
+# The names no core repo holds, in code, comments, texts, tests or paths. This is their one place.
+#
+#   <layer> letters <name> [unless <word>...]    found inside any longer word, in any case
+#   <layer> words <word>... [unless <word>...]   whole words, in prose or in an identifier: gpt-4, toGptModel, gpt_model
+#
+# The layer is the highest one that may not hold the name. `unless` names words that, within two lines, show that the
+# ordinary meaning is meant. A name that is an ordinary word stands only with what makes it a name.
+# Raise the version with every change that could find something new; each core repo then writes its record again.
+version 1
+
+# Companies, their applications and their models
+forebay letters claude unless shannon
+forebay letters anthropic
+forebay letters openai
+forebay letters chatgpt
+forebay letters opencode
+forebay letters copilot
+forebay letters deepseek
+forebay letters openrouter
+forebay letters huggingface
+forebay letters perplexity.ai
+forebay letters mistral
+forebay letters ollama
+forebay letters lmstudio
+forebay letters litellm
+forebay letters langchain
+forebay letters windsurf
+forebay letters codeium
+forebay letters tabnine
+forebay letters antigravity
+forebay letters zhipu
+forebay letters cerebras
+forebay letters ampcode
+forebay letters anysphere
+forebay letters cursor.com
+forebay letters cursor.sh
+forebay letters cursorrules
+forebay letters .cursor/
+forebay letters cohere.ai
+forebay letters cohere.com
+forebay letters continue.dev
+forebay letters generativelanguage
+forebay words cursor ide
+forebay words cursor cli
+forebay words cursor agent
+forebay words codex unless manuscript leicester
+forebay words gpt unless partition disk
+forebay words gemini unless zodiac constellation horoscope taurus cancer castor pollux
+forebay words opus unless codec encoder decoder bitrate audio ogg webm magnum
+forebay words sonnet unless poem verse shakespeare
+forebay words haiku unless poem verse syllables
+forebay words llama
+forebay words qwen
+forebay words kimi
+forebay words groq
+forebay words grok
+forebay words xai
+forebay words x ai
+forebay words aider
+forebay words cline
+forebay words roo code
+forebay words kiro
+forebay words junie
+forebay words devin ai
+forebay words glm 4
+forebay words glm 5
+forebay words lm studio
+forebay words hugging face
+forebay words vertex ai
+forebay words amazon bedrock
+forebay words aws bedrock
+
+# What only one of their formats says, so a format is seen without its name
+forebay letters cache_control
+forebay letters cache_creation_input
+forebay letters cache_read_input
+forebay letters content_block_
+forebay letters input_json_delta
+forebay letters chat/completions
+forebay letters chat.completion
+forebay letters generatecontent
+forebay letters usagemetadata
+forebay letters inlinedata
+forebay letters v1/messages
+
+# Plugins, loaders and proxies that stand on the libraries
+forebay letters custom-provider
+forebay letters custom_provider
+forebay letters provider-stub
+forebay letters provider_stub
+forebay letters proxy-pool
+forebay letters plugin-updater
+forebay letters config-ledger
+forebay letters sync-bridge
+forebay letters wakatime
+
+# The layers themselves
+spisor letters forebay
+weivel letters spisor

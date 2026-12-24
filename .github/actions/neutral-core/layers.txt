@@ -1,0 +1,30 @@
+# The layers, lowest first, and the repos in each by the id of their first commit. A core repo holds nothing of a layer
+# above its own, and depends on no repo that no line lists.
+layer base
+layer weivel
+layer spisor
+layer forebay
+
+repo base git:c6dddbd02bad9654ed58cdb0feb360934d105dec libffi/libffi
+repo base git:f208cfe09b23274fafce2cb15d10451f1bb3b9f8 naula/naula
+repo base git:afb130120c6e180eb1c4ab4d014ee5b52d711aca intisy/download
+repo base git:db22cf016187d41a7d0d0849c3f029b4f5151700 intisy/standards
+
+repo weivel git:48f4f179323bba14d0bbde60183da7c9d50acdbb weivel/core core
+repo weivel git:d343862b1b1c21340122e4cc3c30793431ffad22 weivel/standard core
+repo weivel git:8f2dedf283e6b152c703cce2dff8e6bb30f589ba weivel/conformance core
+repo weivel git:7a5a7e6514447b1319909a2f20ad10c43ffc3237 weivel/c core
+repo weivel git:8cd1eb2f40eab7d6a23c897eee10edfed3b1c871 weivel/java core
+repo weivel git:63d4352ca9ba392a0f8a7d84608d8d7a986eb1d2 weivel/rust core
+repo weivel git:9b4c05d5e822c4d21bbbbad98c6733fdfd1d9036 weivel/typescript core
+
+repo spisor git:47990e995ce01f1ae67bc22efb0559e9542ee1f0 spisor/library core
+repo spisor git:e215000b38ee884a00048aea6a80cc4927f4a6ad spisor/interface core
+
+repo forebay git:f13b30ab5b1c2d06813e323bc9b23ce011134d2e forebay/forebay-library core
+repo forebay git:07dbb428bc7028ee61947cef46430e0a22bd91de forebay/organization
+
+# Where a core repo offers something: the functions of its public headers, and the members it reads from a declaration.
+functions spisor/library include/
+members spisor/library runtime/src/loader_
+functions forebay/forebay-library include/

@@ -128,6 +128,42 @@ such as a MinGW-w64 cross compiler, musl or wine, and it keeps those tools in th
 needs them rather than in this one. The command is the repository's own script, so the logic stays
 there; `.examples/cmake/container-test.yml` is the caller.
 
+## Keeping a core repo neutral
+
+`neutral-core.yml` refuses a change that brings something of one company, application, format or plugin into a core
+repo. Two lists in `.github/actions/neutral-core` decide it: `names.txt` holds the names, and `layers.txt` which repo
+stands on which and where a core repo offers something. The whole tree is judged, paths, comments and tests included.
+
+```yaml
+jobs:
+  neutral:
+    uses: intisy/workflows/.github/workflows/neutral-core.yml@<commit>
+    with:
+      commit: <the same commit>
+
+  promote:
+    needs: [test, neutral]
+```
+
+What a repo held before it was wired stands in its `neutral-core.txt`, which only shrinks: every version of that file
+in the history is compared, so neither a raise nor a file begun anew passes.
+
+| line | means |
+| --- | --- |
+| `names <version>` | the version of `names.txt` the counts were made with |
+| `known <times> <file>` | names still in that file, its path included |
+| `open <file> <offered>...` | functions and members offered before, without two known users |
+| `used <file> <offered> \| <one user> \| <another>` | one offered since, and the two users that share nothing |
+
+One command judges a checkout, uncommitted files included; `-DRECORD=ON` writes the record, lowered to the tree:
+
+```sh
+cmake -DREPOSITORY=<checkout> -P .github/actions/neutral-core/check.cmake
+```
+
+A new name is one line in `names.txt`. When it can hit something, raise `version` there, move the pin in each core
+repo and write its record again. `self-neutral-core.yml` judges every core repo each day with the newest lists.
+
 ## Running a conformance kit's drift checks
 
 `drift.yml` checks a repository out, checks a conformance kit out OUTSIDE the workspace, builds the

@@ -1,0 +1,47 @@
+#ifndef NEUTRAL_CORE_TEXT_H
+#define NEUTRAL_CORE_TEXT_H
+
+#include <stddef.h>
+
+/** Bytes with a NUL after them; a program that runs out of memory ends, so no call here answers a failure of its own. */
+typedef struct {
+    char *bytes;
+    size_t length;
+    size_t capacity;
+} text;
+
+typedef struct {
+    char **items;
+    size_t count;
+    size_t capacity;
+} text_list;
+
+typedef enum { FILE_READ, FILE_MISSING, FILE_UNREADABLE } file_outcome;
+
+void *memory_grown(void *memory, size_t count, size_t size);
+
+void text_append(text *into, const char *bytes, size_t length);
+void text_release(text *released);
+
+char *text_copy(const char *bytes, size_t length);
+char *text_joined(const char *first, const char *between, const char *second);
+
+void list_append(text_list *into, const char *bytes, size_t length);
+int list_holds(const text_list *list, const char *item);
+void list_release(text_list *released);
+
+/** The words of a line, split at blanks; a line that is empty or begins with `#` has none. */
+text_list line_words(const char *line);
+
+/** The words from `first` on, each pair joined by `between`; the caller frees it. */
+char *words_joined(const text_list *words, size_t first, size_t end, const char *between);
+
+/** The lines of a text without their line ends. */
+text_list text_lines(const char *bytes);
+
+file_outcome file_read(const char *path, text *into);
+
+int starts_with(const char *whole, const char *start);
+int ends_with(const char *whole, const char *end);
+
+#endif
