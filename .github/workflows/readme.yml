@@ -148,11 +148,3 @@ jobs:
             exit 0
           fi
           git push --recurse-submodules=no origin "HEAD:refs/heads/$BRANCH"
-
-      - name: Land the checked README
-        if: ${{ steps.commit.outputs.held != '' }}
-        uses: intisy/workflows/.github/actions/land-checked@main
-        with:
-          commit: ${{ steps.commit.outputs.held }}
-          branch: ${{ inputs.default_branch }}
-          token: ${{ github.token }}

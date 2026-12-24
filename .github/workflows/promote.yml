@@ -93,11 +93,3 @@ jobs:
           commit: ${{ needs.decide.outputs.commit }}
           into: ${{ inputs.into }}
           hold: ${{ inputs.neutral && inputs.into == 'default' }}
-
-      - name: Land the checked merge
-        if: ${{ steps.promote.outputs.held != '' }}
-        uses: intisy/workflows/.github/actions/land-checked@main
-        with:
-          commit: ${{ steps.promote.outputs.held }}
-          branch: ${{ inputs.default_branch }}
-          token: ${{ github.token }}
