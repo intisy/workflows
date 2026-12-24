@@ -36,7 +36,7 @@ on:
       neutral:
         description: >-
           For a core repo whose main asks for the neutral-core check: checks and marks the commit made here before it
-          is pushed. The caller grants `statuses: write` as well.
+          is pushed. The caller has to grant writing statuses as well.
         required: false
         type: boolean
         default: false
