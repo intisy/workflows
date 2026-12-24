@@ -161,25 +161,38 @@ static void find_words(const name_list *names, size_t found, const char *bytes, 
 }
 
 /** `Open AI` is a name and `an open AI model` is none, so a blank joins only what goes on with a capital. */
-static int is_skipped(const char *text, const char *start) {
+static int is_joint(const char *text, const char *start) {
     return *text == '_' || *text == '-' || (*text == ' ' && is_upper(*start) && is_upper(text[1]));
 }
 
-/** How long the name stands at `text`, or 0. */
+static int is_hump(const char *text) {
+    return is_upper(*text) && is_lower(text[-1]);
+}
+
+/**
+ * How long the name stands at `text`, or 0. A `-` in the name is any joint or none. Where the text has a joint or a
+ * capital inside of the name, the name has to end with a word too: `open_ai` is one, `open_air` is none.
+ */
 static size_t letters_at(const char *text, const char *wanted) {
     size_t at = 0;
+    int is_apart = 0;
     for (size_t letter = 0; wanted[letter] != '\0'; letter++) {
-        int is_there = tolower((unsigned char)text[at]) == wanted[letter];
-        if (!is_there && at > 0 && is_skipped(text + at, text)) {
-            at++;
-            is_there = tolower((unsigned char)text[at]) == wanted[letter];
+        int is_joined = at > 0 && is_joint(text + at, text);
+        if (wanted[letter] == '-') {
+            at += is_joined;
+            continue;
         }
-        if (!is_there) {
+        if (is_joined && *wanted != '"' && tolower((unsigned char)text[at]) != wanted[letter]) {
+            is_apart = 1;
+            at++;
+        }
+        if (tolower((unsigned char)text[at]) != wanted[letter]) {
             return 0;
         }
+        is_apart = is_apart || (at > 0 && is_hump(text + at));
         at++;
     }
-    return at;
+    return is_apart && is_lower(text[at]) ? 0 : at;
 }
 
 static size_t word_from(const word_list *words, size_t position) {

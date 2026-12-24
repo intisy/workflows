@@ -26,6 +26,10 @@ inputs:
     description: default merges into the default branch; development fast-forwards the development branch
     required: false
     default: default
+  hold:
+    description: The literal true leaves the merge commit unpushed and answers it as held
+    required: false
+    default: 'false'
 
 outputs:
   acts:
@@ -34,6 +38,9 @@ outputs:
   commit:
     description: The full sha the promote step promotes, resolved once by the decide step; empty when it does not act
     value: ${{ steps.run.outputs.commit }}
+  held:
+    description: The merge commit a held promotion made; empty when there was nothing to promote
+    value: ${{ steps.run.outputs.held }}
 
 runs:
   using: composite
@@ -54,6 +61,7 @@ runs:
         DEVELOPMENT_BRANCH_VARIABLE: ${{ inputs.development_branch_variable }}
         COMMIT: ${{ inputs.commit }}
         INTO: ${{ inputs.into }}
+        HOLD: ${{ inputs.hold }}
         EVENT_NAME: ${{ github.event_name }}
         EVENT_REF: ${{ github.ref }}
         EVENT_SHA: ${{ github.sha }}

@@ -6,6 +6,7 @@
 
 #include "git.h"
 #include "offers.h"
+#include "totals.h"
 
 #define NEW_FILES "ls-files -z --others --exclude-standard"
 
@@ -160,12 +161,24 @@ static void print_places(const counted *found, const char *what) {
     }
 }
 
+/** @implNote Only an allowed name is counted in the whole checkout, since that takes longer than all the rest. */
+static size_t whole_count(const core_check *check, const char *shown) {
+    size_t *times = totals_count(check->repository, check->lists, check->self);
+    size_t held = (size_t)-1;
+    for (size_t at = 0; times != NULL && at < check->lists->names.count; at++) {
+        held = strcmp(check->lists->names.items[at].shown, shown) == 0 ? times[at] : held;
+    }
+    free(times);
+    return held;
+}
+
 static int is_allowed(const core_check *check, const counted *found) {
-    const allowed_raise *allowed = answers_allow(&check->lists->answers, check->self->place, found->item);
-    if (allowed == NULL || found->raise > allowed->times) {
+    const allowed_bound *allowed = answers_allow(&check->lists->answers, check->self->place, found->item);
+    if (allowed == NULL || whole_count(check, found->item) > (size_t)allowed->times) {
         return 0;
     }
-    printf("neutral-core: '%s' rises by %ld, as answers.txt allows: %s\n", found->item, found->raise, allowed->reason);
+    printf("neutral-core: '%s' may stand %ld times, as answers.txt says: %s\n", found->item, allowed->times,
+           allowed->reason);
     return 1;
 }
 

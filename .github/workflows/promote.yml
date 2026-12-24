@@ -29,6 +29,13 @@ on:
         required: false
         type: string
         default: 'default'
+      neutral:
+        description: >-
+          For a core repo whose main asks for the neutral-core check: checks and marks the commit made here before it
+          is pushed. The caller grants `statuses: write` as well.
+        required: false
+        type: boolean
+        default: false
     secrets:
       token:
         description: 'Token the push is made with; falls back to the job token'
@@ -64,8 +71,7 @@ jobs:
     needs: decide
     if: ${{ needs.decide.outputs.acts == 'true' }}
     runs-on: ubuntu-24.04
-    permissions:
-      contents: write
+    # No permissions here: the job has what its caller grants, since only a core repo's caller grants statuses.
     concurrency:
       group: promote-${{ github.repository }}-${{ inputs.into }}
       cancel-in-progress: false
@@ -77,6 +83,7 @@ jobs:
           token: ${{ secrets.token || github.token }}
 
       - name: Promote
+        id: promote
         uses: intisy/workflows/.github/actions/promote-branch@main
         with:
           step: promote
@@ -85,3 +92,12 @@ jobs:
           development_branch_variable: ${{ vars.DEVELOPMENT_BRANCH }}
           commit: ${{ needs.decide.outputs.commit }}
           into: ${{ inputs.into }}
+          hold: ${{ inputs.neutral }}
+
+      - name: Land the checked merge
+        if: ${{ steps.promote.outputs.held != '' }}
+        uses: intisy/workflows/.github/actions/land-checked@main
+        with:
+          commit: ${{ steps.promote.outputs.held }}
+          branch: ${{ inputs.default_branch }}
+          token: ${{ github.token }}

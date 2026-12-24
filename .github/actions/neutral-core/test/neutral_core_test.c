@@ -68,6 +68,8 @@ static void finds_names_in_every_spelling(const name_list *names, size_t layer) 
         "groqcloud", "LLaMA", "a GEMINI key", "\"opus\", 3", "/* audio */ int opus_model;", "cursor-agent",
         "CursorIde", "cursor.com", "x.ai", "\"cache_control\"", "\\\"usageMetadata\\\"", "/v1/messages", "llama.cpp",
         "MiniMax-M2", "metric-dashboard", "GLM-6", "config-ledger",
+        "custom_provider", "customProvider", "CustomProvider", "proxyPool", "PLUGIN_UPDATER", "Sync Bridge", "Codex",
+        "toCodexReply", "t3code", "OpenAI's",
     };
     for (size_t at = 0; at < sizeof named / sizeof named[0]; at++) {
         expect(hits_in(names, layer, named[at], strlen(named[at])) > 0, named[at]);
@@ -80,6 +82,7 @@ static void leaves_ordinary_words(const name_list *names, size_t layer) {
         "a GPT partition on the disk", "Claude Shannon's entropy", "Claude Monet", "an open AI model", "the open code",
         "max AI-free text", "coherent, grouped, maximal", "a minimax search", "Cache-Control: no-store", "inlineData",
         "content_block_size", "generateContent()",
+        "code_x", "codeX", "Code XML", "code-x86", "open_aio", "open_air", "open_codec", "OpenCodec",
         "\"integrity\": \"sha512-abcdefghij/gpt+opus/GEMMA+xai/0123456789abcdefghijklmnop==\"",
     };
     for (size_t at = 0; at < sizeof ordinary / sizeof ordinary[0]; at++) {
@@ -288,8 +291,14 @@ static void holds_main_to_what_it_reached(void) {
     promote(&held);
     git(&held, "revert --no-edit HEAD");
     judged(&held, "1 more 'acmebot' than on main", "a cleanup taken back after it was on main");
-    write_lists(&held, "", "allow acme/core 1 acmebot because the cleanup broke the start\n");
+    write_lists(&held, "", "allow acme/core 2 acmebot because the cleanup broke the start\n");
     judged(&held, NULL, "the same once somebody allowed it");
+    promote(&held);
+    put(&held, "new.c", "// acmebot\n");
+    judged(&held, "1 more 'acmebot' than on main", "an allowance that is used up");
+    git(&held, "reset -q --hard HEAD~1");
+    remove(formatted("%s/new.c", held.repository));
+    git(&held, "update-ref refs/remotes/origin/main HEAD~1");
     write_lists(&held, "", "");
     git(&held, "checkout -q late");
     judged(&held, NULL, "a branch cut before the cleanup brings nothing new");
@@ -333,6 +342,22 @@ static void asks_who_uses_what_is_offered_anew(void) {
     world_end(&held);
 }
 
+static void reads_paths_that_look_like_an_answer_of_git(void) {
+    world held = world_begun();
+    char *folder = text_joined(held.repository, "/", "turned");
+    make_folder(folder);
+    put(&held, "turned/deep.c", "// acmebot\n// acmebot\n");
+    promote(&held);
+    put(&held, "a blob 4000000000.txt", "\n");
+    put(&held, "old.c", "// AcmeBot\n// acmebot\n\n");
+    judged(&held, NULL, "a new file named like the heading of an object");
+    git(&held, "rm -q -r turned");
+    put(&held, "turned", "\n");
+    judged(&held, NULL, "a folder that became a file");
+    free(folder);
+    world_end(&held);
+}
+
 static void refuses_what_it_cannot_read(void) {
     static const char hidden[] = {'i', 'n', 't', 0, ';'};
     world held = world_begun();
@@ -368,6 +393,8 @@ static void sees_a_rewritten_history_in_the_totals(void) {
     judged_with(&held, "totals", totals, NULL, "the count of the day before");
     write_to(held.folder, "totals.txt", "total acme/core 1 acmebot\n");
     judged_with(&held, "totals", totals, "holds 'acmebot' 2 times and held it 1 times", "more than the day before");
+    write_lists(&held, "", "allow acme/core 2 acmebot because the cleanup broke the start\n");
+    judged_with(&held, "totals", totals, NULL, "a rise somebody allowed");
     free(totals);
     world_end(&held);
 }
@@ -402,6 +429,7 @@ int main(int argument_count, char **arguments) {
     judges_main_by_the_commit_before();
     asks_no_commit_for_a_newer_name();
     asks_who_uses_what_is_offered_anew();
+    reads_paths_that_look_like_an_answer_of_git();
     refuses_what_it_cannot_read();
     refuses_a_dependency_above();
     sees_a_rewritten_history_in_the_totals();

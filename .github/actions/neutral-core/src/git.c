@@ -114,22 +114,60 @@ static FILE *asked_objects(const char *commit, const text_list *paths, char *nam
     return file;
 }
 
-/** Takes the next object of `cat-file --batch`, `<id> blob <size>`, its bytes and a line end; else a line of refusal. */
+/** Reads `<id> <type> <size>`, the heading of an object; any other line, which repeats what was asked, names none. */
+static int read_heading(const char *heading, char *type, size_t *length) {
+    size_t id = strspn(heading, "0123456789abcdef");
+    size_t type_length = heading[id] == ' ' ? strcspn(heading + id + 1, " ") : 0;
+    const char *size = heading + id + 1 + type_length;
+    if (id < 40 || type_length == 0 || type_length > 8 || *size != ' ' || size[1] == '\0' ||
+        strspn(size + 1, "0123456789") != strlen(size + 1)) {
+        return 0;
+    }
+    memcpy(type, heading + id + 1, type_length);
+    type[type_length] = '\0';
+    *length = strtoul(size + 1, NULL, 10);
+    return 1;
+}
+
+/**
+ * Takes the next object of `cat-file --batch`, a heading, its bytes and a line end, and answers where the one after it
+ * begins, or 0 for an answer cut short. Only a file is kept; a folder of that name has bytes too, which are passed.
+ */
 static size_t take_object(const text *answer, size_t at, git_file *into) {
+    char type[16] = "";
+    size_t length = 0;
     size_t line = strcspn(answer->bytes + at, "\n");
-    char *heading = text_copy(answer->bytes + at, line);
-    const char *size = strstr(heading, " blob ");
-    size_t length = size == NULL ? 0 : strtoul(size + 6, NULL, 10);
     size_t start = at + line + 1;
-    into->is_there = size != NULL;
-    text_append(&into->held, size == NULL ? "" : answer->bytes + start, length);
+    char *heading = text_copy(answer->bytes + at, line);
+    int is_object = read_heading(heading, type, &length);
     free(heading);
-    return size == NULL ? start : start + length + 1;
+    text_append(&into->held, "", 0);
+    if (start > answer->length || (is_object && length >= answer->length - start)) {
+        return 0;
+    }
+    into->is_there = is_object && strcmp(type, "blob") == 0;
+    if (into->is_there) {
+        text_append(&into->held, answer->bytes + start, length);
+    }
+    return is_object ? start + length + 1 : start;
+}
+
+static int hold_a_line_end(const text_list *paths) {
+    for (size_t at = 0; at < paths->count; at++) {
+        if (strchr(paths->items[at], '\n') != NULL) {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 int git_files_at(const char *repository, const char *commit, const text_list *paths, git_file *into) {
     char name[1024];
     text answer = {0};
+    if (hold_a_line_end(paths)) {
+        fprintf(stderr, "neutral-core: a path holds a line end, which nothing here can ask git for\n");
+        return 0;
+    }
     FILE *asked = asked_objects(commit, paths, name, sizeof name);
     if (asked == NULL || fclose(asked) != 0) {
         return 0;
@@ -138,8 +176,8 @@ int git_files_at(const char *repository, const char *commit, const text_list *pa
     int answered = git_answer(repository, input, &answer);
     size_t at = 0;
     for (size_t path = 0; answered && path < paths->count; path++) {
-        answered = at < answer.length;
-        at = answered ? take_object(&answer, at, &into[path]) : at;
+        at = at < answer.length ? take_object(&answer, at, &into[path]) : 0;
+        answered = at > 0;
     }
     free(input);
     remove(name);

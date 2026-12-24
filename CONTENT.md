@@ -144,7 +144,16 @@ jobs:
 
   promote:
     needs: [test, neutral]
+    uses: intisy/workflows/.github/workflows/promote.yml@main
+    with:
+      neutral: true
+    permissions:
+      contents: write
+      statuses: write
 ```
+
+A README job takes the same `neutral: true` and permissions. Both then check the commit they make themselves, mark it
+as the job `neutral` would, and only then push it to `main`, which takes no commit without that mark.
 
 The pin holds the program. What decides is read from `main` at each run, out of `.github/actions/neutral-core`:
 
@@ -169,9 +178,12 @@ so a rewritten history shows.
 
 `.github/rulesets` holds the two rulesets each core repo carries. `core-development` lets a push through only when its
 last commit already has a green `neutral / neutral`, so a change is pushed to its feature branch first and lands by
-fast-forward once that is green. No other check is asked, no pull request, and nobody is exempt, the owner included.
-`core-main` refuses a force push and the deletion of `main`; it cannot ask for the check, since a promotion's merge
-commit is new and nothing has run on it.
+fast-forward once that is green. `core-main` asks the same of `main`, where the promotion marks its own commits. No
+other check is asked, no pull request, both refuse a force push and a deletion, and nobody is exempt, the owner
+included. A run started by hand does not count for GitHub, only one from a push.
+
+They are set after the repo's `test.yml` calls the check and promotes with `neutral: true`: before that every push is
+refused.
 
 ```sh
 gh api -X POST repos/<owner>/<repo>/rulesets --input .github/rulesets/core-development.json

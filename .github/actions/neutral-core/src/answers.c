@@ -64,7 +64,7 @@ static int read_allowed(const text_list *line, answer_list *into) {
     }
     into->allowed = memory_grown(into->allowed, into->allowed_count + 1, sizeof *into->allowed);
     into->allowed[into->allowed_count++] =
-        (allowed_raise){text_copy(line->items[1], strlen(line->items[1])), words_joined(line, 3, because, " "), times,
+        (allowed_bound){text_copy(line->items[1], strlen(line->items[1])), words_joined(line, 3, because, " "), times,
                         words_joined(line, because + 1, line->count, " ")};
     return 1;
 }
@@ -105,7 +105,7 @@ int answers_name_users(const answer_list *answers, const char *place, const char
     return 0;
 }
 
-const allowed_raise *answers_allow(const answer_list *answers, const char *place, const char *name) {
+const allowed_bound *answers_allow(const answer_list *answers, const char *place, const char *name) {
     for (size_t at = 0; at < answers->allowed_count; at++) {
         if (strcmp(answers->allowed[at].place, place) == 0 && strcmp(answers->allowed[at].name, name) == 0) {
             return &answers->allowed[at];

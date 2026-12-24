@@ -109,6 +109,18 @@ describe("promote into the default branch", () => {
       .toBe(`chore: merge ${git(remote, "rev-parse", "--short", tested)} into ${DEFAULT}`);
   });
 
+  it("makes the merge commit and leaves the default branch alone when told to hold it", () => {
+    const { remote, runner } = fixture();
+    const tested = remoteBranch(remote, DEVELOPMENT);
+    const before = remoteBranch(remote, DEFAULT);
+
+    const held = promote(runner, { ...options(tested), hold: true });
+
+    expect(remoteBranch(remote, DEFAULT)).toBe(before);
+    expect(git(runner, "rev-parse", `${held}^1`)).toBe(before);
+    expect(git(runner, "rev-parse", `${held}^2`)).toBe(tested);
+  });
+
   it("holds the default branch's README over one the development branch carries", () => {
     const { remote, runner, author } = fixture();
     const tested = commit(author, "README.md", "written on development\n", "docs: a readme by hand");

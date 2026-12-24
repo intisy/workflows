@@ -54,13 +54,14 @@ static long earlier_times(const text_list *earlier, const char *place, const cha
 
 static int is_rise(const name_count *count, size_t name, const text_list *earlier) {
     const char *shown = count->lists->names.items[name].shown;
-    const allowed_raise *allowed = answers_allow(&count->lists->answers, count->self->place, shown);
+    const allowed_bound *allowed = answers_allow(&count->lists->answers, count->self->place, shown);
+    long now = (long)count->times[name];
     long before = earlier_times(earlier, count->self->place, shown);
-    if (before < 0 || (long)count->times[name] <= before + (allowed == NULL ? 0 : allowed->times)) {
+    if (before < 0 || now <= before || (allowed != NULL && now <= allowed->times)) {
         return 0;
     }
-    fprintf(stderr, "neutral-core: %s holds '%s' %zu times and held it %ld times\n", count->self->place, shown,
-            count->times[name], before);
+    fprintf(stderr, "neutral-core: %s holds '%s' %ld times and held it %ld times\n", count->self->place, shown, now,
+            before);
     return 1;
 }
 
@@ -73,14 +74,20 @@ static int print_totals(const name_count *count, const text_list *earlier) {
     return code;
 }
 
-static int count_whole(const name_count *count) {
+size_t *totals_count(const char *repository, const decision_lists *lists, const layered_repo *self) {
+    name_count count = {repository, lists, self, memory_grown(NULL, lists->names.count, sizeof(size_t))};
     text_list files = {0};
-    int is_whole = git_items(count->repository, "ls-files -z", &files) && files.count > 0;
+    memset(count.times, 0, lists->names.count * sizeof *count.times);
+    int is_whole = git_items(repository, "ls-files -z --cached --others --exclude-standard", &files) && files.count > 0;
     for (size_t at = 0; at < files.count; at++) {
-        is_whole = count_file(count, files.items[at]) && is_whole;
+        is_whole = count_file(&count, files.items[at]) && is_whole;
     }
     list_release(&files);
-    return is_whole;
+    if (!is_whole) {
+        free(count.times);
+        return NULL;
+    }
+    return count.times;
 }
 
 int totals_run(const char *repository, const decision_lists *lists, const char *earlier) {
@@ -90,9 +97,8 @@ int totals_run(const char *repository, const decision_lists *lists, const char *
     if (count.self == NULL) {
         return code;
     }
-    count.times = memory_grown(NULL, lists->names.count, sizeof *count.times);
-    memset(count.times, 0, lists->names.count * sizeof *count.times);
-    if (file_read(earlier, &held) == FILE_READ && count_whole(&count)) {
+    count.times = totals_count(repository, lists, count.self);
+    if (count.times != NULL && file_read(earlier, &held) == FILE_READ) {
         text_list lines = text_lines(held.bytes);
         code = print_totals(&count, &lines);
         list_release(&lines);

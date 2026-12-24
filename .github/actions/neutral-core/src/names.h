@@ -5,7 +5,7 @@
 
 /**
  * One name of the list. As `letters` it is found inside any longer word, in any case and with `_` or `-` between its
- * letters. As `words` its parts are whole words, whether they stand in prose or in an identifier (`GPT-4`,
+ * letters, a `-` of its own standing for any joint or none. As `words` its parts are whole words, whether they stand in prose or in an identifier (`GPT-4`,
  * `toGptModel`, `gpt_model`), the last one with any ending where the list ends it with `*`.
  */
 typedef struct {

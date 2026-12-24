@@ -14,6 +14,8 @@ export interface Branches {
 export interface Options extends Branches {
   commit: string;
   into: Target;
+  /** Leaves the merge commit unpushed, for a branch that takes only a checked one. */
+  hold?: boolean;
 }
 
 /** The event that started the caller's run, as `github.event_name`, `github.ref` and `github.sha` give it. */
@@ -300,8 +302,8 @@ function promoteIntoDefault(cwd: string, options: Options, commit: string): stri
   const short = git(cwd, ["rev-parse", "--short", commit]);
   const merge = git(cwd, ["commit-tree", tree, "-p", defaultTip, "-p", commit,
     "-m", `chore: merge ${short} into ${defaultBranch}`]);
-  pushTo(cwd, merge, defaultBranch);
-  console.log(`promoted ${commit} into ${defaultBranch} as ${merge}`);
+  if (!options.hold) pushTo(cwd, merge, defaultBranch);
+  console.log(`${options.hold ? "held the promotion of" : "promoted"} ${commit} into ${defaultBranch} as ${merge}`);
   return merge;
 }
 
@@ -343,6 +345,7 @@ export function optionsFromEnv(cwd: string, env: NodeJS.ProcessEnv): Options {
       defaultBranch),
     commit: env.COMMIT ?? "",
     into,
+    ...(env.HOLD === "true" ? { hold: true } : {}),
   };
 }
 
@@ -357,7 +360,10 @@ function runStep(env: NodeJS.ProcessEnv): void {
     appendFileSync(env.GITHUB_OUTPUT ?? "", `acts=${decision.acts}\ncommit=${decision.commit ?? ""}\n`);
     return;
   }
-  promote(cwd, options);
+  const tip = promote(cwd, options);
+  if (options.hold && !isAncestor(cwd, tip, remoteTip(cwd, options.defaultBranch))) {
+    appendFileSync(env.GITHUB_OUTPUT ?? "", `held=${tip}\n`);
+  }
 }
 
 if (process.argv[1] && import.meta.filename === process.argv[1]) {

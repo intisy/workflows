@@ -17,18 +17,18 @@ typedef struct {
     user_place users[2];
 } used_answer;
 
-/** A raise somebody decided on, such as taking back a cleanup that broke something. */
+/** How often a name may stand after all, such as to take back a cleanup. A bound is used up once it is reached. */
 typedef struct {
     char *place;
     char *name;
     long times;
     char *reason;
-} allowed_raise;
+} allowed_bound;
 
 typedef struct {
     used_answer *used;
     size_t used_count;
-    allowed_raise *allowed;
+    allowed_bound *allowed;
     size_t allowed_count;
 } answer_list;
 
@@ -37,6 +37,6 @@ int answers_read(const char *path, const name_list *names, answer_list *into);
 void answers_release(answer_list *released);
 
 int answers_name_users(const answer_list *answers, const char *place, const char *offered);
-const allowed_raise *answers_allow(const answer_list *answers, const char *place, const char *name);
+const allowed_bound *answers_allow(const answer_list *answers, const char *place, const char *name);
 
 #endif

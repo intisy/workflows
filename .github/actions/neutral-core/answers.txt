@@ -4,4 +4,5 @@
 #       Who uses a function or member the core repo offers anew: two files that name it, in two repos that serve
 #       different things. A ref is for a user that has not landed.
 #   allow <core repo> <times> <name> because <reason>
-#       How far a name may rise over main, such as for taking back a cleanup. The line goes once it is on main.
+#       How often a name may stand in the whole repo after all, such as to take back a cleanup. It counts once: when main
+#       holds that many, no more may come.

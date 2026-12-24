@@ -1,6 +1,7 @@
 # The names no core repo may gain, in code, comments, texts, tests or paths. This is their one place.
 #
-#   <layer> letters <name> [unless <word>...]    inside any longer word, in any case, with _ or - between its letters
+#   <layer> letters <name> [unless <word>...]    inside any longer word, in any case, with _ or - between its letters,
+#                                                a - of its own standing for any of them or none
 #   <layer> words <word>... [unless <word>...]   whole words, in prose or in an identifier: gpt-4, toGptModel, gpt_model;
 #                                                a * ends the last one where any ending will do
 #
@@ -9,7 +10,8 @@
 # with what makes it a name, and a rare one stays a hit.
 #
 # Every core repo reads this file at its newest and compares with its own main, so a new name is one line here and asks
-# no repo for a commit: what main holds already is no finding, one more of it is.
+# no repo for a commit: what main holds already is no finding, one more of it is. The form of its lines is another matter:
+# it is read by the program each core repo has pinned, so it changes only together with those pins.
 
 # Companies, their applications and their models
 forebay letters claude unless shannon monet debussy
@@ -47,7 +49,7 @@ forebay words cursor ai
 forebay words cursor ide
 forebay words cursor cli
 forebay words cursor agent
-forebay letters codex unless manuscript leicester
+forebay words codex* unless manuscript leicester
 forebay words gpt* unless partition disk
 forebay letters gemini unless zodiac constellation taurus cancer castor
 forebay words opus unless codec encoder decoder encode decode ogg webm magnum
@@ -72,7 +74,6 @@ forebay letters moonshot
 forebay words gemma
 forebay words bedrock unless minecraft edition
 forebay letters t3code
-forebay words t3 code
 forebay words lm studio
 forebay words hugging face
 forebay words vertex ai
