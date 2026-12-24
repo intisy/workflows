@@ -47,6 +47,20 @@ jobs:
           done
           exit "$refused"
 
+      - name: Refuse a core repo whose rulesets are gone or off
+        if: ${{ !cancelled() && env.NEUTRAL_CORE != '' }}
+        run: |
+          refused=0
+          for repo in $("$NEUTRAL_CORE" core-repos "$LISTS"); do
+            active=$(gh api "repos/$repo/rulesets" -q '.[] | select(.enforcement == "active") | .name')
+            for ruleset in core-development core-main; do
+              grep -qxF "$ruleset" <<< "$active" && continue
+              echo "::error::$repo has no active ruleset $ruleset. Fix: CONTENT.md says how to set it."
+              refused=1
+            done
+          done
+          exit "$refused"
+
       - name: Judge both long-lived branches of every core repo
         if: ${{ !cancelled() && env.NEUTRAL_CORE != '' }}
         working-directory: ${{ runner.temp }}

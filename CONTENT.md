@@ -165,6 +165,28 @@ cmake -DREPOSITORY=<checkout> -P .github/actions/neutral-core/check.cmake
 refuses a public repo of the core orgs that `layers.txt` does not list, and compares with the totals of the day before,
 so a rewritten history shows.
 
+### The rulesets of a core repo
+
+`.github/rulesets` holds the two rulesets each core repo carries. `core-development` lets a push through only when its
+last commit already has a green `neutral / neutral`, so a change is pushed to its feature branch first and lands by
+fast-forward once that is green. No other check is asked, no pull request, and nobody is exempt, the owner included.
+`core-main` refuses a force push and the deletion of `main`; it cannot ask for the check, since a promotion's merge
+commit is new and nothing has run on it.
+
+```sh
+gh api -X POST repos/<owner>/<repo>/rulesets --input .github/rulesets/core-development.json
+gh api -X POST repos/<owner>/<repo>/rulesets --input .github/rulesets/core-main.json
+```
+
+**In an emergency** the owner turns one off, pushes, and turns it on again in the same sitting. GitHub keeps every push
+and what the rules said of it under the repo's `Settings`, `Rules`, `Insights`.
+
+```sh
+gh api repos/<owner>/<repo>/rulesets -q '.[] | "\(.id) \(.name) \(.enforcement)"'
+gh api -X PUT repos/<owner>/<repo>/rulesets/<id> -f enforcement=disabled
+gh api -X PUT repos/<owner>/<repo>/rulesets/<id> -f enforcement=active
+```
+
 ## Running a conformance kit's drift checks
 
 `drift.yml` checks a repository out, checks a conformance kit out OUTSIDE the workspace, builds the
