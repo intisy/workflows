@@ -817,6 +817,39 @@ jobs:
       - name: Refuse any action, image, runner or install that is not pinned
         run: bash .github/self-test/check-pins.sh
 
+  neutral-core:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Build the check and prove what it refuses
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: |
+          cmake -S "$GITHUB_WORKSPACE/.github/actions/neutral-core" -B neutral-core-build
+          cmake --build neutral-core-build --config Release
+          ctest --test-dir neutral-core-build -C Release --output-on-failure
+      - name: Look for each user an answer names
+        if: ${{ runner.os == 'Linux' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          users=$("$RUNNER_TEMP/neutral-core-build/bin/neutral-core" users .github/actions/neutral-core)
+          missing=0
+          while read -r repo ref path offered; do
+            [ -n "$repo" ] || continue
+            place="repos/$repo/contents/$path"
+            [ "$ref" = HEAD ] || place="$place?ref=$ref"
+            gh api -H 'Accept: application/vnd.github.raw' "$place" | grep -wF -- "$offered" > /dev/null && continue
+            echo "::error::$repo $path at $ref does not name '$offered', which answers.txt says it uses"
+            missing=1
+          done <<< "$users"
+          exit "$missing"
+
   # The default branch moves only here, after every job above is green, so a caller's @main is a tested version.
   promote:
     needs:
@@ -846,6 +879,7 @@ jobs:
       - install-refuses-an-unpinned-version
       - install-refuses-a-changed-archive
       - node-install
+      - neutral-core
       - pins
     permissions:
       contents: write

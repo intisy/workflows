@@ -1,0 +1,439 @@
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "git.h"
+#include "layers.h"
+#include "names.h"
+#include "offers.h"
+#include "text.h"
+
+#if defined(_WIN32)
+#include <direct.h>
+#define make_folder(path) _mkdir(path)
+#else
+#include <sys/stat.h>
+#define make_folder(path) mkdir(path, 0777)
+#endif
+
+static const char *checker;
+static const char *data_folder;
+static const char *work_folder;
+static int failures;
+static int worlds;
+
+static void expect(int holds, const char *what) {
+    if (!holds) {
+        fprintf(stderr, "FAILED: %s\n", what);
+        failures++;
+    }
+}
+
+/* The shipped list, on single lines. */
+
+static name_list shipped_names(layer_map *layers) {
+    name_list names = {0};
+    char *layers_path = text_joined(data_folder, "/", "layers.txt");
+    char *names_path = text_joined(data_folder, "/", "names.txt");
+    if (!layers_read(layers_path, layers) || !names_read(names_path, &layers->names, &names)) {
+        fprintf(stderr, "the shipped lists cannot be read\n");
+        exit(1);
+    }
+    free(layers_path);
+    free(names_path);
+    return names;
+}
+
+static size_t layer_of(const layer_map *layers, const char *wanted) {
+    size_t at = 0;
+    while (at < layers->names.count && strcmp(layers->names.items[at], wanted) != 0) {
+        at++;
+    }
+    return at;
+}
+
+static size_t hits_in(const name_list *names, size_t layer, const char *bytes, size_t length) {
+    hit_list hits = {0};
+    names_find(names, layer, "some.c", bytes, length, &hits);
+    size_t count = hits.count;
+    hits_release(&hits);
+    return count;
+}
+
+static void finds_names_in_every_spelling(const name_list *names, size_t layer) {
+    const char *const named[] = {
+        "/* as Claude Code wants it */", "CLAUDE_CONFIG_DIR", "myclaudehelper", "OpenAIFormat", "open_ai", "Open AI",
+        "OPEN_CODE_HOME", "deep-seek", "wind_surf", "toGptModel()", "gpt-4o", "GPT4", "gptoss", "geminiapi",
+        "groqcloud", "LLaMA", "a GEMINI key", "\"opus\", 3", "/* audio */ int opus_model;", "cursor-agent",
+        "CursorIde", "cursor.com", "x.ai", "\"cache_control\"", "\\\"usageMetadata\\\"", "/v1/messages", "llama.cpp",
+        "MiniMax-M2", "metric-dashboard", "GLM-6", "config-ledger",
+        "custom_provider", "customProvider", "CustomProvider", "proxyPool", "PLUGIN_UPDATER", "Sync Bridge", "Codex",
+        "toCodexReply", "t3code", "OpenAI's",
+    };
+    for (size_t at = 0; at < sizeof named / sizeof named[0]; at++) {
+        expect(hits_in(names, layer, named[at], strlen(named[at])) > 0, named[at]);
+    }
+}
+
+static void leaves_ordinary_words(const name_list *names, size_t layer) {
+    const char *const ordinary[] = {
+        "move the cursor to the editor's end", "cursor, identifier", "TAURUS,\nGEMINI,\nCANCER,", "opus_encode(pcm)",
+        "a GPT partition on the disk", "Claude Shannon's entropy", "Claude Monet", "an open AI model", "the open code",
+        "max AI-free text", "coherent, grouped, maximal", "a minimax search", "Cache-Control: no-store", "inlineData",
+        "content_block_size", "generateContent()",
+        "code_x", "codeX", "Code XML", "code-x86", "open_aio", "open_air", "open_codec", "OpenCodec",
+        "\"integrity\": \"sha512-abcdefghij/gpt+opus/GEMMA+xai/0123456789abcdefghijklmnop==\"",
+    };
+    for (size_t at = 0; at < sizeof ordinary / sizeof ordinary[0]; at++) {
+        expect(hits_in(names, layer, ordinary[at], strlen(ordinary[at])) == 0, ordinary[at]);
+    }
+}
+
+static void reads_wide_text_and_looks_for_no_words_in_binaries(const name_list *names, size_t layer) {
+    static const char wide[] = {'C', 0, 'l', 0, 'a', 0, 'u', 0, 'd', 0, 'e', 0};
+    static const char mixed[] = {0, 1, 'g', 'p', 't', 2};
+    hit_list hits = {0};
+    expect(hits_in(names, layer, wide, sizeof wide) == 1, "a name in a text of two bytes a letter");
+    expect(hits_in(names, layer, mixed, sizeof mixed) == 1, "a NUL byte in a source hides no name");
+    names_find(names, layer, "some.png", mixed, sizeof mixed, &hits);
+    expect(hits.count == 0, "three letters in a binary are no name");
+    hits_release(&hits);
+}
+
+static void names_a_layer_only_below_it(const name_list *names, const layer_map *layers) {
+    const char *line = "forebay and spisor";
+    expect(hits_in(names, layer_of(layers, "weivel"), line, strlen(line)) == 2, "weivel names neither");
+    expect(hits_in(names, layer_of(layers, "spisor"), line, strlen(line)) == 1, "spisor names itself, not forebay");
+    expect(hits_in(names, layer_of(layers, "forebay"), line, strlen(line)) == 0, "forebay names both");
+}
+
+static void reads_what_is_offered(void) {
+    text_list offered = {0};
+    offers_of_header("#define CALL(x) f(x);\n/* old(int); */\ntypedef struct t {\n  int (*read)(void *c, int (*each)(int));\n"
+                     "  void (* const close)(void);\n  int size;\n} t;\nAPI const void *t_of(void);\n"
+                     "static inline int body(void) { if (x) { y(); } return 1; }\n",
+                     &offered);
+    expect(offered.count == 5 && list_holds(&offered, "body") && list_holds(&offered, "read") && list_holds(&offered, "each") &&
+               list_holds(&offered, "t_of"),
+           "a header offers its prototypes, inline functions and function pointers");
+    list_release(&offered);
+    offers_of_reader("#include \"some.h\"\n// \"gone\"\nget(x, \"tierModel\"); say(\"not a member\"); get(x, \"Big\");",
+                     &offered);
+    expect(offered.count == 1 && list_holds(&offered, "tierModel"), "a reader's members are its one word literals");
+    list_release(&offered);
+}
+
+/* Whole checkouts, judged by the program itself with a list of its own. */
+
+typedef struct {
+    char *folder;
+    char *repository;
+    char *lists;
+} world;
+
+static void run_or_stop(const char *command) {
+    if (system(command) != 0) {
+        fprintf(stderr, "cannot run %s\n", command);
+        exit(1);
+    }
+}
+
+static char *formatted(const char *format, ...) {
+    char written[4096];
+    va_list arguments;
+    va_start(arguments, format);
+    vsnprintf(written, sizeof written, format, arguments);
+    va_end(arguments);
+    return text_copy(written, strlen(written));
+}
+
+static void git(const world *held, const char *arguments) {
+    char *command = formatted("git -C \"%s\" -c user.name=test -c user.email=test@example.invalid "
+                              "-c core.hooksPath=none -c core.autocrlf=false -c commit.gpgsign=false %s",
+                              held->repository, arguments);
+    run_or_stop(command);
+    free(command);
+}
+
+static void write_to(const char *folder, const char *name, const char *bytes) {
+    char *path = text_joined(folder, "/", name);
+    FILE *file = fopen(path, "wb");
+    if (file == NULL || fwrite(bytes, 1, strlen(bytes), file) != strlen(bytes) || fclose(file) != 0) {
+        fprintf(stderr, "cannot write %s\n", path);
+        exit(1);
+    }
+    free(path);
+}
+
+static void put(const world *held, const char *name, const char *bytes) {
+    write_to(held->repository, name, bytes);
+}
+
+static void commit(const world *held) {
+    git(held, "add -A");
+    git(held, "commit -q --allow-empty -m change");
+}
+
+static void write_lists(const world *held, const char *more_names, const char *answers) {
+    text_list roots = {0};
+    git_identities(held->repository, &roots);
+    char *layers = formatted("layer low\nlayer core\nlayer high\nrepo low git:1111 other/low\n"
+                             "repo high git:2222 other/high\nrepo core %s acme/core core\nfunctions acme/core include/\n",
+                             roots.items[0]);
+    char *names = text_joined("core letters acmebot\ncore letters rival\n", "", more_names);
+    write_to(held->lists, "layers.txt", layers);
+    write_to(held->lists, "names.txt", names);
+    write_to(held->lists, "answers.txt", answers);
+    free(layers);
+    free(names);
+    list_release(&roots);
+}
+
+/** Makes the checkout's commit the repo's main, as a promotion does. */
+static void promote(const world *held) {
+    commit(held);
+    git(held, "update-ref refs/remotes/origin/main HEAD");
+}
+
+/** A checkout whose main holds two names in one file and offers one function. */
+static world world_begun(void) {
+    world held;
+    held.folder = formatted("%s/%d", work_folder, ++worlds);
+    held.repository = text_joined(held.folder, "/", "repository");
+    held.lists = text_joined(held.folder, "/", "lists");
+    make_folder(held.folder);
+    make_folder(held.repository);
+    make_folder(held.lists);
+    git(&held, "init -q -b development");
+    char *headers = text_joined(held.repository, "/", "include");
+    make_folder(headers);
+    free(headers);
+    put(&held, "repo.json", "{\"dependencies\": [{\"id\": \"git:1111\"}]}");
+    put(&held, "include/core.h", "int core_read(void);\n");
+    put(&held, "old.c", "// AcmeBot\n// acmebot\n");
+    promote(&held);
+    write_lists(&held, "", "");
+    return held;
+}
+
+static void world_end(world *held) {
+    free(held->folder);
+    free(held->repository);
+    free(held->lists);
+}
+
+/** Runs the check and expects its exit code to be 0 exactly when `wanted` is NULL, and else its words among them. */
+static void judged_with(const world *held, const char *mode, const char *option, const char *wanted, const char *what) {
+    text said = {0};
+    char *output = text_joined(held->folder, "/", "said.txt");
+    char *command = formatted(
+#if defined(_WIN32)
+        "\"\"%s\" %s \"%s\" \"%s\" %s > \"%s\" 2>&1\"",
+#else
+        "\"%s\" %s \"%s\" \"%s\" %s > \"%s\" 2>&1",
+#endif
+        checker, mode, held->repository, held->lists, option, output);
+    int is_green = system(command) == 0;
+    file_read(output, &said);
+    int is_as_wanted = wanted == NULL ? is_green : !is_green && strstr(said.bytes, wanted) != NULL;
+    expect(is_as_wanted, what);
+    if (!is_as_wanted) {
+        fprintf(stderr, "it said:\n%s", said.bytes);
+    }
+    text_release(&said);
+    free(command);
+    free(output);
+}
+
+static void judged(const world *held, const char *wanted, const char *what) {
+    judged_with(held, "check", "", wanted, what);
+}
+
+static void refuses_every_new_name(void) {
+    world held = world_begun();
+    judged(&held, NULL, "what main holds is no finding");
+    put(&held, "new.c", "/* what AcmeBot wants */\n");
+    judged(&held, "new.c:1 holds 'acmebot'", "a name in a comment of a new, uncommitted file");
+    commit(&held);
+    judged(&held, "new.c:1 holds 'acmebot'", "the same once committed");
+    git(&held, "rm -q new.c");
+    put(&held, "acme_bot_test.c", "\n");
+    judged(&held, "acme_bot_test.c: its path holds 'acmebot'", "a name in a path");
+    git(&held, "add -A");
+    git(&held, "rm -q -f acme_bot_test.c");
+    put(&held, "old.c", "// AcmeBot\n// acmebot\n// acmebot\n");
+    judged(&held, "1 more 'acmebot' than on main", "a file that grew");
+    put(&held, "old.c", "// AcmeBot\n// rival\n");
+    judged(&held, "1 more 'rival' than on main", "one name swapped for another");
+    world_end(&held);
+}
+
+static void lets_honest_work_pass(void) {
+    world held = world_begun();
+    git(&held, "mv old.c moved.c");
+    judged(&held, NULL, "a file moved");
+    put(&held, "moved.c", "// AcmeBot\n");
+    put(&held, "split.c", "// acmebot\n");
+    commit(&held);
+    judged(&held, NULL, "a file split");
+    git(&held, "rm -q split.c");
+    commit(&held);
+    git(&held, "revert --no-edit HEAD");
+    judged(&held, NULL, "a cleanup taken back before it was on main");
+    world_end(&held);
+}
+
+static void holds_main_to_what_it_reached(void) {
+    world held = world_begun();
+    git(&held, "branch late");
+    put(&held, "old.c", "// acmebot\n");
+    promote(&held);
+    git(&held, "revert --no-edit HEAD");
+    judged(&held, "1 more 'acmebot' than on main", "a cleanup taken back after it was on main");
+    write_lists(&held, "", "allow acme/core 2 acmebot because the cleanup broke the start\n");
+    judged(&held, NULL, "the same once somebody allowed it");
+    promote(&held);
+    put(&held, "new.c", "// acmebot\n");
+    judged(&held, "1 more 'acmebot' than on main", "an allowance that is used up");
+    git(&held, "reset -q --hard HEAD~1");
+    remove(formatted("%s/new.c", held.repository));
+    git(&held, "update-ref refs/remotes/origin/main HEAD~1");
+    write_lists(&held, "", "");
+    git(&held, "checkout -q late");
+    judged(&held, NULL, "a branch cut before the cleanup brings nothing new");
+    judged_with(&held, "check", "--main", "1 more 'acmebot' than on main", "but may not replace what main is now");
+    world_end(&held);
+}
+
+static void judges_main_by_the_commit_before(void) {
+    world held = world_begun();
+    put(&held, "new.c", "// acmebot\n");
+    promote(&held);
+    judged_with(&held, "check", "--main", "1 more 'acmebot' than on main", "a push straight to main");
+    world_end(&held);
+}
+
+static void asks_no_commit_for_a_newer_name(void) {
+    world held = world_begun();
+    put(&held, "zed.c", "zed\n");
+    promote(&held);
+    write_lists(&held, "core words zed\n", "");
+    judged(&held, NULL, "a newer name that main holds already");
+    put(&held, "new.c", "zed\n");
+    judged(&held, "1 more 'zed' than on main", "one more of it");
+    put(&held, "new.c", "acmebot\n");
+    judged(&held, "1 more 'acmebot' than on main", "an older name brought in beside a newer list");
+    world_end(&held);
+}
+
+static void asks_who_uses_what_is_offered_anew(void) {
+    world held = world_begun();
+    git(&held, "mv include/core.h include/moved.h");
+    judged(&held, NULL, "a header moved offers nothing anew");
+    put(&held, "include/moved.h", "int core_read(void);\nint core_tiers(void);\n");
+    judged(&held, "include/moved.h offers 'core_tiers'", "behaviour under a neutral name");
+    write_lists(&held, "", "used acme/core core_tiers one/loader:a.c one/loader:b.c\n");
+    judged(&held, "answers.txt:1: neither", "two users in one repo");
+    write_lists(&held, "", "used acme/core core_tiers one/acmebot-loader:a.c two/acmebot-proxy:b.c\n");
+    judged(&held, "answers.txt:1: neither", "two users that serve one name");
+    write_lists(&held, "", "used acme/core core_tiers one/loader:a.c two/chat@feature/x:b.c\n");
+    judged(&held, NULL, "two users that serve different things");
+    world_end(&held);
+}
+
+static void reads_paths_that_look_like_an_answer_of_git(void) {
+    world held = world_begun();
+    char *folder = text_joined(held.repository, "/", "turned");
+    make_folder(folder);
+    put(&held, "turned/deep.c", "// acmebot\n// acmebot\n");
+    promote(&held);
+    put(&held, "a blob 4000000000.txt", "\n");
+    put(&held, "old.c", "// AcmeBot\n// acmebot\n\n");
+    judged(&held, NULL, "a new file named like the heading of an object");
+    git(&held, "rm -q -r turned");
+    put(&held, "turned", "\n");
+    judged(&held, NULL, "a folder that became a file");
+    free(folder);
+    world_end(&held);
+}
+
+static void refuses_what_it_cannot_read(void) {
+    static const char hidden[] = {'i', 'n', 't', 0, ';'};
+    world held = world_begun();
+    char *path = text_joined(held.repository, "/", "nul.c");
+    FILE *file = fopen(path, "wb");
+    expect(file != NULL && fwrite(hidden, 1, sizeof hidden, file) == sizeof hidden && fclose(file) == 0, "written");
+    judged(&held, "nul.c: holds a NUL byte", "a NUL byte in a source");
+    remove(path);
+    free(path);
+    git(&held, "update-index --add --cacheinfo 160000,1111111111111111111111111111111111111111,module");
+    char *module = text_joined(held.repository, "/", "module");
+    make_folder(module);
+    judged(&held, "module: cannot be read", "a repo inside the repo");
+    free(module);
+    world_end(&held);
+}
+
+static void refuses_a_dependency_above(void) {
+    world held = world_begun();
+    put(&held, "repo.json", "{\"dependencies\": [{\"id\": \"git:2222\"}]}");
+    judged(&held, "repo.json: holds git:2222, other/high", "a repo of a layer above");
+    put(&held, "repo.json", "{\"dependencies\": [{\"id\": \"git:3333\"}]}");
+    judged(&held, "places nowhere", "a repo no layer lists");
+    put(&held, "repo.json", "{\"dependencies\": [{\"url\": \"https://example.invalid/x\"}]}");
+    judged(&held, "by url tells no layer", "a dependency by url");
+    world_end(&held);
+}
+
+static void sees_a_rewritten_history_in_the_totals(void) {
+    world held = world_begun();
+    char *totals = text_joined(held.folder, "/", "totals.txt");
+    write_to(held.folder, "totals.txt", "total acme/core 2 acmebot\n");
+    judged_with(&held, "totals", totals, NULL, "the count of the day before");
+    write_to(held.folder, "totals.txt", "total acme/core 1 acmebot\n");
+    judged_with(&held, "totals", totals, "holds 'acmebot' 2 times and held it 1 times", "more than the day before");
+    write_lists(&held, "", "allow acme/core 2 acmebot because the cleanup broke the start\n");
+    judged_with(&held, "totals", totals, NULL, "a rise somebody allowed");
+    free(totals);
+    world_end(&held);
+}
+
+static void judges_nothing_without_a_main(void) {
+    world held = world_begun();
+    git(&held, "update-ref -d refs/remotes/origin/main");
+    judged(&held, "knows no origin/main", "a checkout without main");
+    world_end(&held);
+}
+
+int main(int argument_count, char **arguments) {
+    if (argument_count != 4) {
+        return 2;
+    }
+    checker = arguments[1];
+    data_folder = arguments[2];
+    work_folder = arguments[3];
+    layer_map layers = {0};
+    name_list names = shipped_names(&layers);
+    size_t forebay = layer_of(&layers, "forebay");
+    finds_names_in_every_spelling(&names, forebay);
+    leaves_ordinary_words(&names, forebay);
+    reads_wide_text_and_looks_for_no_words_in_binaries(&names, forebay);
+    names_a_layer_only_below_it(&names, &layers);
+    names_release(&names);
+    layers_release(&layers);
+    reads_what_is_offered();
+    refuses_every_new_name();
+    lets_honest_work_pass();
+    holds_main_to_what_it_reached();
+    judges_main_by_the_commit_before();
+    asks_no_commit_for_a_newer_name();
+    asks_who_uses_what_is_offered_anew();
+    reads_paths_that_look_like_an_answer_of_git();
+    refuses_what_it_cannot_read();
+    refuses_a_dependency_above();
+    sees_a_rewritten_history_in_the_totals();
+    judges_nothing_without_a_main();
+    printf("%d failures\n", failures);
+    return failures == 0 ? 0 : 1;
+}

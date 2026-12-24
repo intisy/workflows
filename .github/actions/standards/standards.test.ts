@@ -453,7 +453,7 @@ describe("the tool table", () => {
   it("reads the committed table", () => {
     const table = parseToolTable(readFileSync(join(import.meta.dirname, "tools.json"), "utf8"));
 
-    expect([...table.keys()]).toEqual(["naula", "tarn", "shared-ci"]);
+    expect([...table.keys()]).toEqual(["naula", "tarn", "shared-ci", "neutral-core"]);
     expect(table.get("shared-ci")).toEqual({ ranBy: "intisy/workflows/.github/workflows/test.yml" });
   });
 

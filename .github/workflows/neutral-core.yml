@@ -1,0 +1,70 @@
+name: Neutral core
+
+# Refuses what a change brings into a core repo of one company, application, format or plugin above it. CONTENT.md says
+# how a repo is wired to it, and the standard `neutral-core` in intisy/standards what it cannot see.
+
+on:
+  workflow_call:
+    inputs:
+      commit:
+        description: 'The commit the caller pins this workflow to; the program is read there, its lists at their newest'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  neutral:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout with the whole history
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Checkout the program
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: intisy/workflows
+          ref: ${{ inputs.commit }}
+          path: .neutral-core
+          persist-credentials: false
+
+      # Data only, nothing of it is run: so a new name reaches every core repo without a commit there.
+      - name: Checkout the newest lists
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: intisy/workflows
+          ref: main
+          path: .neutral-core-newest
+          persist-credentials: false
+
+      # Every new file in the workspace is judged, so the check itself must not lie there.
+      - name: Move the check out of the workspace
+        shell: bash
+        run: |
+          mv .neutral-core "$RUNNER_TEMP/program"
+          mv .neutral-core-newest "$RUNNER_TEMP/newest"
+          lists="$RUNNER_TEMP/newest/.github/actions/neutral-core"
+          if [ ! -f "$lists/names.txt" ]; then
+            echo "::warning::main of intisy/workflows holds no list, so the one of the pinned commit is read."
+            lists="$RUNNER_TEMP/program/.github/actions/neutral-core"
+          fi
+          echo "LISTS=$lists" >> "$GITHUB_ENV"
+
+      - name: Set up the pinned cmake
+        uses: intisy/workflows/.github/actions/setup-cmake@main
+        with:
+          version: '4.4.4'
+
+      # On the two long-lived branches the change replaces what main is now, elsewhere only what it was cut from.
+      - name: Refuse what is new
+        shell: bash
+        env:
+          AGAINST_MAIN: ${{ github.ref_name == 'development' || github.ref_name == github.event.repository.default_branch }}
+        run: >-
+          cmake -DREPOSITORY="$GITHUB_WORKSPACE" -DBUILD="$RUNNER_TEMP/build" -DLISTS="$LISTS"
+          -DAGAINST_MAIN="$AGAINST_MAIN" -P "$RUNNER_TEMP/program/.github/actions/neutral-core/check.cmake"

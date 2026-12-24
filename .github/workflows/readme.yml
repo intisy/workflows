@@ -33,6 +33,13 @@ on:
         required: false
         type: string
         default: 'docs: auto-generate README.md [skip ci]'
+      neutral:
+        description: >-
+          For a core repo whose main asks for the neutral-core check: checks and marks the commit made here before it
+          is pushed. The caller has to grant writing statuses as well.
+        required: false
+        type: boolean
+        default: false
     secrets:
       envPAT:
         required: false
@@ -40,8 +47,7 @@ on:
 jobs:
   readme:
     runs-on: ubuntu-24.04
-    permissions:
-      contents: write
+    # No permissions here: the job has what its caller grants, since only a core repo's caller grants statuses.
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -118,8 +124,10 @@ jobs:
           node "$(node -p "require.resolve('.')")" readme
 
       - name: Commit changes
+        id: commit
         shell: bash
         env:
+          HOLD: ${{ inputs.neutral }}
           MESSAGE: ${{ inputs.commit_message }}
           BRANCH: ${{ inputs.default_branch }}
           GIT_AUTHOR_NAME: ${{ github.actor }}
@@ -135,4 +143,8 @@ jobs:
             exit 0
           fi
           git commit -m "$MESSAGE"
+          if [ "$HOLD" = true ]; then
+            echo "held=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           git push --recurse-submodules=no origin "HEAD:refs/heads/$BRANCH"
