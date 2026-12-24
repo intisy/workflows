@@ -3,11 +3,11 @@
 
 #include "text.h"
 
-/** Runs git in the repository and takes what it prints; 0 when git could not run or refused. */
-int git_answer(const char *repository, const char *arguments, text *into);
+/** The whole answer of a git command that names one thing, such as a commit, without its line end; NULL for none. */
+char *git_line(const char *repository, const char *arguments);
 
-/** Every file git tracks and every new one it does not ignore, so a file is judged before it is committed. */
-int git_files(const char *repository, text_list *into);
+/** The items a git command told to end each with a NUL byte prints; 0 when git refused. */
+int git_items(const char *repository, const char *arguments, text_list *into);
 
 /** The ids of the repository's first commits, which no rename, move or fork changes, each as `git:<id>`. */
 int git_identities(const char *repository, text_list *into);
@@ -17,10 +17,16 @@ int git_ignores(const char *repository, const char *path);
 
 int git_is_shallow(const char *repository);
 
-/** The commits reachable from HEAD that changed the file, those of merged branches included. */
-int git_commits_of(const char *repository, const char *path, text_list *into);
+typedef struct {
+    int is_there;
+    text held;
+} git_file;
 
-/** The file as the commit holds it; 0 when the commit holds none. */
-int git_file_at(const char *repository, const char *commit, const char *path, text *into);
+/**
+ * The files as a commit holds them, one for each path; 0 when git refused.
+ *
+ * @implNote One git process answers for all of them, since starting one for each takes longer than the whole check.
+ */
+int git_files_at(const char *repository, const char *commit, const text_list *paths, git_file *into);
 
 #endif

@@ -131,8 +131,9 @@ there; `.examples/cmake/container-test.yml` is the caller.
 ## Keeping a core repo neutral
 
 `neutral-core.yml` refuses a change that brings something of one company, application, format or plugin into a core
-repo. Two lists in `.github/actions/neutral-core` decide it: `names.txt` holds the names, and `layers.txt` which repo
-stands on which and where a core repo offers something. The whole tree is judged, paths, comments and tests included.
+repo. It compares with the repo's own `main`: each name is counted over the files that changed, paths, comments and
+tests included, and none may stand more often than before. So a file may be moved or split, and what leaves `main` does
+not come back.
 
 ```yaml
 jobs:
@@ -145,24 +146,24 @@ jobs:
     needs: [test, neutral]
 ```
 
-What a repo held before it was wired stands in its `neutral-core.txt`, which only shrinks: every version of that file
-in the history is compared, so neither a raise nor a file begun anew passes.
+The pin holds the program. What decides is read from `main` at each run, out of `.github/actions/neutral-core`:
 
-| line | means |
+| file | holds |
 | --- | --- |
-| `names <version>` | the version of `names.txt` the counts were made with |
-| `known <times> <file>` | names still in that file, its path included |
-| `open <file> <offered>...` | functions and members offered before, without two known users |
-| `used <file> <offered> \| <one user> \| <another>` | one offered since, and the two users that share nothing |
+| `names.txt` | the names. A new one is one line; no core repo needs a commit for it, since what its `main` holds is no finding |
+| `layers.txt` | which repo stands on which, where a core repo offers something, and the repos of the core orgs that are no core repo |
+| `answers.txt` | who uses a function or member offered anew, two files that name it in repos that serve different things; and a raise somebody allowed, with its reason |
+| `totals.txt` | what each core repo's `main` held last, written by the daily run and never by hand |
 
-One command judges a checkout, uncommitted files included; `-DRECORD=ON` writes the record, lowered to the tree:
+One command judges a checkout, uncommitted files included:
 
 ```sh
 cmake -DREPOSITORY=<checkout> -P .github/actions/neutral-core/check.cmake
 ```
 
-A new name is one line in `names.txt`. When it can hit something, raise `version` there, move the pin in each core
-repo and write its record again. `self-neutral-core.yml` judges every core repo each day with the newest lists.
+`self-neutral-core.yml` judges `development` and `main` of every core repo each day, whatever their own workflows say,
+refuses a public repo of the core orgs that `layers.txt` does not list, and compares with the totals of the day before,
+so a rewritten history shows.
 
 ## Running a conformance kit's drift checks
 

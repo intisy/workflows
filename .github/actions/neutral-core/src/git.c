@@ -22,21 +22,20 @@ static int is_safe_in_quotes(const char *path) {
     return strpbrk(path, "\"$`%\n") == NULL && !ends_with(path, "\\");
 }
 
-int git_answer(const char *repository, const char *arguments, text *into) {
+static int git_answer(const char *repository, const char *arguments, text *into) {
     char block[65536];
     size_t taken;
     text command = {0};
+    text_append(into, "", 0);
     if (!is_safe_in_quotes(repository)) {
         return 0;
     }
-    text_append(&command, "git -C \"", 8);
-    text_append(&command, repository, strlen(repository));
-    text_append(&command, "\" ", 2);
-    text_append(&command, arguments, strlen(arguments));
-    text_append(&command, NO_ERRORS, strlen(NO_ERRORS));
+    const char *parts[] = {"git -C \"", repository, "\" ", arguments, NO_ERRORS};
+    for (size_t at = 0; at < sizeof parts / sizeof parts[0]; at++) {
+        text_append(&command, parts[at], strlen(parts[at]));
+    }
     FILE *output = open_program(command.bytes);
     text_release(&command);
-    text_append(into, "", 0);
     if (output == NULL) {
         return 0;
     }
@@ -46,39 +45,39 @@ int git_answer(const char *repository, const char *arguments, text *into) {
     return close_program(output) == 0;
 }
 
-int git_files(const char *repository, text_list *into) {
+char *git_line(const char *repository, const char *arguments) {
     text answer = {0};
-    int answered = git_answer(repository, "ls-files -z --cached --others --exclude-standard", &answer);
+    char *line = NULL;
+    if (git_answer(repository, arguments, &answer) && answer.length > 0) {
+        line = text_copy(answer.bytes, strcspn(answer.bytes, "\r\n"));
+    }
+    text_release(&answer);
+    return line;
+}
+
+int git_items(const char *repository, const char *arguments, text_list *into) {
+    text answer = {0};
+    int answered = git_answer(repository, arguments, &answer);
     for (size_t at = 0; answered && at < answer.length;) {
         size_t length = strlen(answer.bytes + at);
-        if (into->count == 0 || strcmp(into->items[into->count - 1], answer.bytes + at) != 0) {
-            list_append(into, answer.bytes + at, length);
-        }
+        list_append(into, answer.bytes + at, length);
         at += length + 1;
     }
     text_release(&answer);
     return answered;
 }
 
-static int answer_lines(const char *repository, const char *arguments, text_list *into) {
-    text answer = {0};
-    int answered = git_answer(repository, arguments, &answer);
-    if (answered) {
-        *into = text_lines(answer.bytes);
-    }
-    text_release(&answer);
-    return answered;
-}
-
 int git_identities(const char *repository, text_list *into) {
-    text_list roots = {0};
-    int answered = answer_lines(repository, "rev-list --max-parents=0 HEAD", &roots);
+    text answer = {0};
+    int answered = git_answer(repository, "rev-list --max-parents=0 HEAD", &answer);
+    text_list roots = text_lines(answer.bytes);
     for (size_t at = 0; at < roots.count; at++) {
         char *identity = text_joined("git", ":", roots.items[at]);
         list_append(into, identity, strlen(identity));
         free(identity);
     }
     list_release(&roots);
+    text_release(&answer);
     return answered;
 }
 
@@ -92,25 +91,58 @@ int git_ignores(const char *repository, const char *path) {
 }
 
 int git_is_shallow(const char *repository) {
-    text answer = {0};
-    int answered = git_answer(repository, "rev-parse --is-shallow-repository", &answer);
-    int shallow = !answered || !starts_with(answer.bytes, "false");
-    text_release(&answer);
+    char *answer = git_line(repository, "rev-parse --is-shallow-repository");
+    int shallow = answer == NULL || strcmp(answer, "false") != 0;
+    free(answer);
     return shallow;
 }
 
-int git_commits_of(const char *repository, const char *path, text_list *into) {
-    char *arguments = text_joined("log --full-history --format=%H HEAD --", " ", path);
-    int answered = answer_lines(repository, arguments, into);
-    free(arguments);
-    return answered;
+static FILE *asked_objects(const char *commit, const text_list *paths, char *name, size_t capacity) {
+#if defined(_WIN32)
+    char *made = _tempnam(NULL, "neutral-core");
+    snprintf(name, capacity, "%s", made == NULL ? "" : made);
+    free(made);
+    FILE *file = made == NULL ? NULL : fopen(name, "wb");
+#else
+    snprintf(name, capacity, "/tmp/neutral-core-XXXXXX");
+    int descriptor = mkstemp(name);
+    FILE *file = descriptor < 0 ? NULL : fdopen(descriptor, "wb");
+#endif
+    for (size_t at = 0; file != NULL && at < paths->count; at++) {
+        fprintf(file, "%s:%s\n", commit, paths->items[at]);
+    }
+    return file;
 }
 
-int git_file_at(const char *repository, const char *commit, const char *path, text *into) {
-    char *object = text_joined(commit, ":", path);
-    char *arguments = text_joined("cat-file blob", " ", object);
-    int answered = git_answer(repository, arguments, into);
-    free(object);
-    free(arguments);
+/** Takes the next object of `cat-file --batch`, `<id> blob <size>`, its bytes and a line end; else a line of refusal. */
+static size_t take_object(const text *answer, size_t at, git_file *into) {
+    size_t line = strcspn(answer->bytes + at, "\n");
+    char *heading = text_copy(answer->bytes + at, line);
+    const char *size = strstr(heading, " blob ");
+    size_t length = size == NULL ? 0 : strtoul(size + 6, NULL, 10);
+    size_t start = at + line + 1;
+    into->is_there = size != NULL;
+    text_append(&into->held, size == NULL ? "" : answer->bytes + start, length);
+    free(heading);
+    return size == NULL ? start : start + length + 1;
+}
+
+int git_files_at(const char *repository, const char *commit, const text_list *paths, git_file *into) {
+    char name[1024];
+    text answer = {0};
+    FILE *asked = asked_objects(commit, paths, name, sizeof name);
+    if (asked == NULL || fclose(asked) != 0) {
+        return 0;
+    }
+    char *input = text_joined("cat-file --batch < \"", name, "\"");
+    int answered = git_answer(repository, input, &answer);
+    size_t at = 0;
+    for (size_t path = 0; answered && path < paths->count; path++) {
+        answered = at < answer.length;
+        at = answered ? take_object(&answer, at, &into[path]) : at;
+    }
+    free(input);
+    remove(name);
+    text_release(&answer);
     return answered;
 }

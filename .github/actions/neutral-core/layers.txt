@@ -28,3 +28,9 @@ repo forebay git:07dbb428bc7028ee61947cef46430e0a22bd91de forebay/organization
 functions spisor/library include/
 members spisor/library runtime/src/loader_
 functions forebay/forebay-library include/
+
+# The other public repos of weivel's and spisor's orgs. The daily run refuses one that stands nowhere in this file.
+outside weivel/docs
+outside weivel/organization
+outside spisor/organization
+outside spisor/.github

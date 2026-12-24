@@ -42,6 +42,10 @@ static int read_layer_line(const text_list *line, layer_map *into) {
         list_append(&into->names, line->items[1], strlen(line->items[1]));
         return 1;
     }
+    if (strcmp(line->items[0], "outside") == 0 && line->count == 2) {
+        list_append(&into->outside, line->items[1], strlen(line->items[1]));
+        return 1;
+    }
     return strcmp(line->items[0], "repo") == 0 ? read_repo(line, into) : read_offer(line, into);
 }
 
@@ -52,7 +56,7 @@ int layers_read(const char *path, layer_map *into) {
     for (size_t at = 0; at < lines.count; at++) {
         text_list line = line_words(lines.items[at]);
         if (line.count > 0 && !read_layer_line(&line, into)) {
-            fprintf(stderr, "%s:%zu: no layer, repo, functions or members line\n", path, at + 1);
+            fprintf(stderr, "%s:%zu: no layer, repo, outside, functions or members line\n", path, at + 1);
             is_sound = 0;
         }
         list_release(&line);
@@ -83,5 +87,6 @@ void layers_release(layer_map *released) {
     free(released->repos);
     free(released->offers);
     list_release(&released->names);
+    list_release(&released->outside);
     memset(released, 0, sizeof *released);
 }

@@ -5,13 +5,13 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define EXCUSE_LINES 2
 #define BINARY_PROBE_BYTES 8192
 
 typedef struct {
     size_t start;
     size_t end;
     size_t line;
+    int is_in_hash;
 } word;
 
 typedef struct {
@@ -52,21 +52,37 @@ static size_t word_end(const char *bytes, size_t at) {
     return at;
 }
 
-static void append_word(word_list *into, size_t start, size_t end, size_t line) {
+static void append_word(word_list *into, word appended) {
     if (into->count == into->capacity) {
         into->capacity = into->capacity * 2 + 64;
         into->items = memory_grown(into->items, into->capacity, sizeof *into->items);
     }
-    into->items[into->count++] = (word){start, end, line};
+    into->items[into->count++] = appended;
+}
+
+/** The end of a hash as lock files and pins write it, `sha512-` and its letters; the start when none begins there. */
+static size_t hash_end(const char *bytes, size_t at) {
+    size_t start = at;
+    if (strncmp(bytes + at, "sha256-", 7) != 0 && strncmp(bytes + at, "sha384-", 7) != 0 &&
+        strncmp(bytes + at, "sha512-", 7) != 0) {
+        return start;
+    }
+    at += 7;
+    while (isalnum((unsigned char)bytes[at]) || bytes[at] == '+' || bytes[at] == '/') {
+        at++;
+    }
+    return at - start > 40 ? at : start;
 }
 
 static word_list words_of(const char *bytes) {
     word_list words = {0};
     size_t line = 1;
+    size_t hash = 0;
     for (size_t at = 0; bytes[at] != '\0';) {
+        hash = at >= hash ? hash_end(bytes, at) : hash;
         if (is_lower(bytes[at]) || is_upper(bytes[at]) || is_digit(bytes[at])) {
             size_t end = word_end(bytes, at);
-            append_word(&words, at, end, line);
+            append_word(&words, (word){at, end, line, at < hash});
             at = end;
         } else {
             line += bytes[at] == '\n';
@@ -87,7 +103,9 @@ static int same_letters(const char *left, const char *right, size_t length) {
 
 static int word_is(const char *bytes, const word *held, const char *wanted) {
     size_t length = held->end - held->start;
-    return length == strlen(wanted) && same_letters(bytes + held->start, wanted, length);
+    size_t compared = strcspn(wanted, "*");
+    int is_long_enough = wanted[compared] == '*' ? length >= compared : length == compared;
+    return is_long_enough && same_letters(bytes + held->start, wanted, compared);
 }
 
 /** Two words belong together when nothing or one sign other than a line end stands between them. */
@@ -109,45 +127,84 @@ static int parts_stand_at(const char *bytes, const word_list *words, size_t at, 
     return 1;
 }
 
-static int is_excused(const char *bytes, const word_list *words, const name *found, size_t line) {
-    for (size_t at = 0; found->excuses.count > 0 && at < words->count; at++) {
-        const word *near = &words->items[at];
-        if (near->line > line + EXCUSE_LINES) {
-            return 0;
-        }
-        for (size_t excuse = 0; near->line + EXCUSE_LINES >= line && excuse < found->excuses.count; excuse++) {
-            if (word_is(bytes, near, found->excuses.items[excuse])) {
-                return 1;
-            }
+static int is_an_excuse(const char *bytes, const word *beside, const name *found) {
+    for (size_t at = 0; at < found->excuses.count; at++) {
+        if (word_is(bytes, beside, found->excuses.items[at])) {
+            return 1;
         }
     }
     return 0;
 }
 
-static void append_hit(hit_list *into, size_t line, const char *shown) {
+static void append_hit(hit_list *into, size_t line, size_t found) {
     if (into->count == into->capacity) {
         into->capacity = into->capacity * 2 + 16;
         into->items = memory_grown(into->items, into->capacity, sizeof *into->items);
     }
-    into->items[into->count++] = (name_hit){line, shown};
+    into->items[into->count++] = (name_hit){line, found};
 }
 
-static void find_words(const name *wanted, const char *bytes, const word_list *words, hit_list *into) {
+static int is_excused(const char *bytes, const word_list *words, const name *found, size_t first, size_t end) {
+    return (first > 0 && is_an_excuse(bytes, &words->items[first - 1], found)) ||
+           (end < words->count && is_an_excuse(bytes, &words->items[end], found));
+}
+
+static void find_words(const name_list *names, size_t found, const char *bytes, const word_list *words,
+                       hit_list *into) {
+    const name *wanted = &names->items[found];
     for (size_t at = 0; at < words->count; at++) {
-        size_t line = words->items[at].line;
-        if (parts_stand_at(bytes, words, at, &wanted->parts) && !is_excused(bytes, words, wanted, line)) {
-            append_hit(into, line, wanted->shown);
+        if (!words->items[at].is_in_hash && parts_stand_at(bytes, words, at, &wanted->parts) &&
+            !is_excused(bytes, words, wanted, at, at + wanted->parts.count)) {
+            append_hit(into, words->items[at].line, found);
         }
     }
 }
 
-static void find_letters(const name *wanted, const char *bytes, size_t length, const word_list *words,
-                         hit_list *into) {
+/** `Open AI` is a name and `an open AI model` is none, so a blank joins only what goes on with a capital. */
+static int is_skipped(const char *text, const char *start) {
+    return *text == '_' || *text == '-' || (*text == ' ' && is_upper(*start) && is_upper(text[1]));
+}
+
+/** How long the name stands at `text`, or 0. */
+static size_t letters_at(const char *text, const char *wanted) {
+    size_t at = 0;
+    for (size_t letter = 0; wanted[letter] != '\0'; letter++) {
+        int is_there = tolower((unsigned char)text[at]) == wanted[letter];
+        if (!is_there && at > 0 && is_skipped(text + at, text)) {
+            at++;
+            is_there = tolower((unsigned char)text[at]) == wanted[letter];
+        }
+        if (!is_there) {
+            return 0;
+        }
+        at++;
+    }
+    return at;
+}
+
+static size_t word_from(const word_list *words, size_t position) {
+    size_t low = 0;
+    size_t high = words->count;
+    while (low < high) {
+        size_t middle = low + (high - low) / 2;
+        if (words->items[middle].end <= position) {
+            low = middle + 1;
+        } else {
+            high = middle;
+        }
+    }
+    return low;
+}
+
+static void find_letters(const name_list *names, size_t found, const char *bytes, size_t length,
+                         const word_list *words, hit_list *into) {
+    const name *wanted = &names->items[found];
     size_t line = 1;
-    size_t wanted_length = strlen(wanted->shown);
-    for (size_t at = 0; at + wanted_length <= length; at++) {
-        if (same_letters(bytes + at, wanted->shown, wanted_length) && !is_excused(bytes, words, wanted, line)) {
-            append_hit(into, line, wanted->shown);
+    for (size_t at = 0; at < length; at++) {
+        size_t held = tolower((unsigned char)bytes[at]) == wanted->shown[0] ? letters_at(bytes + at, wanted->shown) : 0;
+        if (held > 0 &&
+            !is_excused(bytes, words, wanted, word_from(words, at), word_from(words, at + held - 1) + 1)) {
+            append_hit(into, line, found);
         }
         line += bytes[at] == '\n';
     }
@@ -165,20 +222,26 @@ static char *without_nul_bytes(const char *bytes, size_t length, size_t *kept) {
     return text;
 }
 
-void names_find(const name_list *names, size_t layer, const char *bytes, size_t length, hit_list *into) {
+static int is_lock_file(const char *path) {
+    return ends_with(path, "package-lock.json") || ends_with(path, ".lock");
+}
+
+void names_find(const name_list *names, size_t layer, const char *path, const char *bytes, size_t length,
+                hit_list *into) {
     size_t kept;
     int is_binary = memchr(bytes, '\0', length < BINARY_PROBE_BYTES ? length : BINARY_PROBE_BYTES) != NULL;
+    int has_words = !is_lock_file(path) && (!is_binary || is_source_path(path));
     char *text = without_nul_bytes(bytes, length, &kept);
     word_list words = words_of(text);
     for (size_t at = 0; at < names->count; at++) {
-        const name *wanted = &names->items[at];
-        if (layer > wanted->highest_layer) {
+        int is_wanted = layer == VENDORS_ALONE ? !names->items[at].is_layer : layer <= names->items[at].highest_layer;
+        if (!is_wanted) {
             continue;
         }
-        if (!wanted->is_words) {
-            find_letters(wanted, text, kept, &words, into);
-        } else if (!is_binary) {
-            find_words(wanted, text, &words, into);
+        if (!names->items[at].is_words) {
+            find_letters(names, at, text, kept, &words, into);
+        } else if (has_words) {
+            find_words(names, at, text, &words, into);
         }
     }
     free(words.items);
@@ -198,6 +261,15 @@ static size_t position_of(const text_list *list, const char *item) {
     return at;
 }
 
+static int is_lowercase(const char *shown) {
+    for (; *shown != '\0'; shown++) {
+        if (is_upper(*shown)) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
 static int name_from(const text_list *line, const text_list *layers, name *into) {
     size_t end = position_of(line, "unless");
     size_t layer = line->count == 0 ? layers->count : position_of(layers, line->items[0]);
@@ -211,6 +283,10 @@ static int name_from(const text_list *line, const text_list *layers, name *into)
     into->highest_layer = layer;
     into->is_words = is_words;
     into->shown = words_joined(line, 2, end, " ");
+    into->is_layer = list_holds(layers, into->shown);
+    if (!is_lowercase(into->shown)) {
+        return 0;
+    }
     for (size_t at = 2; at < end; at++) {
         list_append(&into->parts, line->items[at], strlen(line->items[at]));
     }
@@ -221,10 +297,6 @@ static int name_from(const text_list *line, const text_list *layers, name *into)
 }
 
 static int read_name_line(const text_list *line, const text_list *layers, name_list *into) {
-    if (line->count == 2 && strcmp(line->items[0], "version") == 0) {
-        into->version = atoi(line->items[1]);
-        return into->version > 0;
-    }
     into->items = memory_grown(into->items, into->count + 1, sizeof *into->items);
     memset(&into->items[into->count], 0, sizeof *into->items);
     return name_from(line, layers, &into->items[into->count]) && ++into->count > 0;
@@ -237,13 +309,13 @@ int names_read(const char *path, const text_list *layers, name_list *into) {
     for (size_t at = 0; at < lines.count; at++) {
         text_list line = line_words(lines.items[at]);
         if (line.count > 0 && !read_name_line(&line, layers, into)) {
-            fprintf(stderr, "%s:%zu: not `<layer> letters|words <name> [unless <word>...]`\n", path, at + 1);
+            fprintf(stderr, "%s:%zu: not `<layer> letters|words <name> [unless <word>...]` in small letters\n", path, at + 1);
             is_sound = 0;
         }
         list_release(&line);
     }
-    if (is_sound && (into->version == 0 || into->count == 0)) {
-        fprintf(stderr, "%s: names nothing or states no version, so nothing would be checked\n", path);
+    if (is_sound && into->count == 0) {
+        fprintf(stderr, "%s: names nothing, so nothing would be checked\n", path);
         is_sound = 0;
     }
     list_release(&lines);

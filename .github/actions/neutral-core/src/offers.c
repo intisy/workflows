@@ -107,6 +107,26 @@ static void take_pointer(const char *code, size_t at, text_list *into) {
     }
 }
 
+static int is_control_word(const char *found, size_t length) {
+    static const char *const WORDS[] = {"if", "for", "while", "switch"};
+    for (size_t at = 0; at < sizeof WORDS / sizeof WORDS[0]; at++) {
+        if (length == strlen(WORDS[at]) && strncmp(found, WORDS[at], length) == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/** Whether `name(...)` followed by a semicolon or a body stands there, the name reaching from `start` to `end`. */
+static int is_function(const char *code, size_t start, size_t end) {
+    size_t opened = after_blanks(code, end);
+    if (code[opened] != '(' || is_control_word(code + start, end - start)) {
+        return 0;
+    }
+    char following = code[after_blanks(code, after_parentheses(code, opened))];
+    return following == ';' || following == '{';
+}
+
 void offers_of_header(const char *source, text_list *into) {
     char *code = code_of(source, 0);
     for (size_t at = 0; code[at] != '\0';) {
@@ -118,10 +138,9 @@ void offers_of_header(const char *source, text_list *into) {
             take_pointer(code, at++, into);
             continue;
         }
-        size_t opened = after_blanks(code, at);
-        if (code[opened] == '(' && code[after_blanks(code, after_parentheses(code, opened))] == ';') {
+        if (is_function(code, start, at)) {
             append_once(into, code + start, at - start);
-            at = after_parentheses(code, opened);
+            at = after_parentheses(code, after_blanks(code, at));
         }
     }
     free(code);

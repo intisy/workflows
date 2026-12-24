@@ -1,5 +1,5 @@
-# This repository's own run, not a reusable workflow. A core repo can drop its caller of neutral-core.yml, or keep it
-# pinned to an older list, so every core repo is judged here each day with the newest one.
+# This repository's own run, not a reusable workflow. A core repo can lose its caller of neutral-core.yml, skip it or
+# promote around it, so the outcome is judged here each day: what stands on its two long-lived branches.
 name: "Self: neutral core repos"
 
 on:
@@ -8,26 +8,76 @@ on:
     - cron: '23 4 * * *'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   core-repos:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      LISTS: ${{ github.workspace }}/.github/actions/neutral-core
+      TOTALS: ${{ github.workspace }}/.github/actions/neutral-core/totals.txt
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - name: Judge the development branch of every core repo
-        shell: bash
+        with:
+          ref: ${{ vars.DEVELOPMENT_BRANCH || 'development' }}
+
+      - name: Build the check
         working-directory: ${{ runner.temp }}
-        env:
-          CHECK: ${{ github.workspace }}/.github/actions/neutral-core
         run: |
-          cmake -S "$CHECK" -B check > /dev/null
+          cmake -S "$LISTS" -B check > /dev/null
           cmake --build check --target neutral-core > /dev/null
-          repos=$(check/bin/neutral-core --core-repos "$CHECK")
+          echo "NEUTRAL_CORE=$RUNNER_TEMP/check/bin/neutral-core" >> "$GITHUB_ENV"
+
+      - name: Refuse a repo of the core orgs that stands in no list
+        run: |
+          "$NEUTRAL_CORE" known-repos "$LISTS" > "$RUNNER_TEMP/known.txt"
           refused=0
-          for repo in $repos; do
-            git clone --quiet --branch development "https://github.com/$repo.git" "core/$repo"
-            check/bin/neutral-core "core/$repo" "$CHECK" || { echo "::error::$repo is refused"; refused=1; }
+          for org in weivel spisor; do
+            public=$(gh api --paginate "orgs/$org/repos?type=public&per_page=100" -q '.[] | select(.archived | not) | .full_name')
+            for repo in $public; do
+              grep -qxF "$repo" "$RUNNER_TEMP/known.txt" && continue
+              echo "::error::$repo stands nowhere in layers.txt. Fix: list it as a core repo, or as outside."
+              refused=1
+            done
           done
           exit "$refused"
+
+      - name: Judge both long-lived branches of every core repo
+        if: ${{ !cancelled() && env.NEUTRAL_CORE != '' }}
+        working-directory: ${{ runner.temp }}
+        run: |
+          refused=0
+          for repo in $("$NEUTRAL_CORE" core-repos "$LISTS"); do
+            git clone --quiet "https://github.com/$repo.git" "core/$repo"
+            for branch in development main; do
+              git -C "core/$repo" checkout --quiet "$branch"
+              "$NEUTRAL_CORE" check "core/$repo" "$LISTS" --main || { echo "::error::$repo $branch is refused"; refused=1; }
+            done
+            if "$NEUTRAL_CORE" totals "core/$repo" "$LISTS" "$TOTALS" > count.txt; then
+              cat count.txt >> totals.txt
+            else
+              echo "::error::main of $repo holds more than on an earlier day, or could not be counted"
+              grep "^total $repo " "$TOTALS" >> totals.txt || true
+              refused=1
+            fi
+          done
+          cp totals.txt "$TOTALS"
+          exit "$refused"
+
+      - name: Keep the totals for the next day
+        if: ${{ !cancelled() && env.NEUTRAL_CORE != '' }}
+        env:
+          BRANCH: ${{ vars.DEVELOPMENT_BRANCH || 'development' }}
+          GIT_AUTHOR_NAME: ${{ github.actor }}
+          GIT_AUTHOR_EMAIL: ${{ github.actor_id }}+${{ github.actor }}@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: |
+          git diff --quiet -- "$TOTALS" && exit 0
+          git commit --quiet --message "chore(neutral-core): keep the names each core repo still holds" -- "$TOTALS"
+          git push --quiet origin "HEAD:$BRANCH"

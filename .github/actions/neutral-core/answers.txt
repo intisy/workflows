@@ -1,0 +1,7 @@
+# What somebody decided about a core repo, kept outside of it, since an answer names the ones that use it.
+#
+#   used <core repo> <offered> <repo>[@<ref>]:<file> <repo>[@<ref>]:<file>
+#       Who uses a function or member the core repo offers anew: two files that name it, in two repos that serve
+#       different things. A ref is for a user that has not landed.
+#   allow <core repo> <times> <name> because <reason>
+#       How far a name may rise over main, such as for taking back a cleanup. The line goes once it is on main.

@@ -24,6 +24,8 @@ typedef struct {
     size_t repo_count;
     offered_place *offers;
     size_t offer_count;
+    /** Repos of the core orgs that are no core repo, so that a new one is noticed. */
+    text_list outside;
 } layer_map;
 
 int layers_read(const char *path, layer_map *into);

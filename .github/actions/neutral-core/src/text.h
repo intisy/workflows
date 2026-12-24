@@ -39,9 +39,13 @@ char *words_joined(const text_list *words, size_t first, size_t end, const char 
 /** The lines of a text without their line ends. */
 text_list text_lines(const char *bytes);
 
+/** Reads the file of a UTF-8 path, one longer than Windows usually takes included. */
 file_outcome file_read(const char *path, text *into);
 
 int starts_with(const char *whole, const char *start);
 int ends_with(const char *whole, const char *end);
+
+/** Whether a path ends as a text does that people write, in which no NUL byte belongs. */
+int is_source_path(const char *path);
 
 #endif

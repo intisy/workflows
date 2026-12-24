@@ -1,15 +1,18 @@
-# The names no core repo holds, in code, comments, texts, tests or paths. This is their one place.
+# The names no core repo may gain, in code, comments, texts, tests or paths. This is their one place.
 #
-#   <layer> letters <name> [unless <word>...]    found inside any longer word, in any case
-#   <layer> words <word>... [unless <word>...]   whole words, in prose or in an identifier: gpt-4, toGptModel, gpt_model
+#   <layer> letters <name> [unless <word>...]    inside any longer word, in any case, with _ or - between its letters
+#   <layer> words <word>... [unless <word>...]   whole words, in prose or in an identifier: gpt-4, toGptModel, gpt_model;
+#                                                a * ends the last one where any ending will do
 #
-# The layer is the highest one that may not hold the name. `unless` names words that, within two lines, show that the
-# ordinary meaning is meant. A name that is an ordinary word stands only with what makes it a name.
-# Raise the version with every change that could find something new; each core repo then writes its record again.
-version 1
+# The layer is the highest one that may not hold the name. `unless` names the words that, right beside it, show that the
+# ordinary meaning is meant. It is there for haste, not for a forger: a name that is mostly an ordinary word stands only
+# with what makes it a name, and a rare one stays a hit.
+#
+# Every core repo reads this file at its newest and compares with its own main, so a new name is one line here and asks
+# no repo for a commit: what main holds already is no finding, one more of it is.
 
 # Companies, their applications and their models
-forebay letters claude unless shannon
+forebay letters claude unless shannon monet debussy
 forebay letters anthropic
 forebay letters openai
 forebay letters chatgpt
@@ -40,19 +43,20 @@ forebay letters cohere.ai
 forebay letters cohere.com
 forebay letters continue.dev
 forebay letters generativelanguage
+forebay words cursor ai
 forebay words cursor ide
 forebay words cursor cli
 forebay words cursor agent
-forebay words codex unless manuscript leicester
-forebay words gpt unless partition disk
-forebay words gemini unless zodiac constellation horoscope taurus cancer castor pollux
-forebay words opus unless codec encoder decoder bitrate audio ogg webm magnum
-forebay words sonnet unless poem verse shakespeare
-forebay words haiku unless poem verse syllables
-forebay words llama
-forebay words qwen
+forebay letters codex unless manuscript leicester
+forebay words gpt* unless partition disk
+forebay letters gemini unless zodiac constellation taurus cancer castor
+forebay words opus unless codec encoder decoder encode decode ogg webm magnum
+forebay words sonnet
+forebay words haiku
+forebay letters llama
+forebay letters qwen
 forebay words kimi
-forebay words groq
+forebay letters groq
 forebay words grok
 forebay words xai
 forebay words x ai
@@ -62,36 +66,44 @@ forebay words roo code
 forebay words kiro
 forebay words junie
 forebay words devin ai
-forebay words glm 4
-forebay words glm 5
+forebay words glm unless opengl math vec
+forebay letters minimax unless search tree algorithm
+forebay letters moonshot
+forebay words gemma
+forebay words bedrock unless minecraft edition
+forebay letters t3code
+forebay words t3 code
 forebay words lm studio
 forebay words hugging face
 forebay words vertex ai
-forebay words amazon bedrock
-forebay words aws bedrock
 
-# What only one of their formats says, so a format is seen without its name
-forebay letters cache_control
+# What only one of their formats says, so a format is seen without its name. Each stands as its messages write it, in
+# quotes or after its sign, since as a plain identifier (inlineData, a Cache-Control header) it belongs to nobody.
+forebay letters "cache_control
 forebay letters cache_creation_input
 forebay letters cache_read_input
-forebay letters content_block_
+forebay letters content_block_start
+forebay letters content_block_delta
+forebay letters content_block_stop
 forebay letters input_json_delta
 forebay letters chat/completions
 forebay letters chat.completion
-forebay letters generatecontent
-forebay letters usagemetadata
-forebay letters inlinedata
+forebay letters :generatecontent
+forebay letters :streamgeneratecontent
+forebay letters "usagemetadata
+forebay letters "inlinedata
 forebay letters v1/messages
 
 # Plugins, loaders and proxies that stand on the libraries
 forebay letters custom-provider
-forebay letters custom_provider
 forebay letters provider-stub
-forebay letters provider_stub
+forebay letters proxy-stub
+forebay letters translator-stub
 forebay letters proxy-pool
 forebay letters plugin-updater
 forebay letters config-ledger
 forebay letters sync-bridge
+forebay letters metric-dashboard
 forebay letters wakatime
 
 # The layers themselves

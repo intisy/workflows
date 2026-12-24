@@ -5,6 +5,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+#if defined(_WIN32)
+#include <windows.h>
+#endif
+
 void *memory_grown(void *memory, size_t count, size_t size) {
     void *grown = realloc(memory, count * size);
     if (grown == NULL) {
@@ -110,10 +114,29 @@ text_list text_lines(const char *bytes) {
     return lines;
 }
 
+#if defined(_WIN32)
+static FILE *opened(const char *path) {
+    static const wchar_t ANY_LENGTH[] = L"\\\\?\\";
+    wchar_t wide[4096];
+    wchar_t whole[4096 + 4];
+    wcscpy(whole, ANY_LENGTH);
+    if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, wide, 4096) == 0 ||
+        _wfullpath(whole + wcslen(ANY_LENGTH), wide, 4096) == NULL) {
+        errno = EINVAL;
+        return NULL;
+    }
+    return _wfopen(whole, L"rb");
+}
+#else
+static FILE *opened(const char *path) {
+    return fopen(path, "rb");
+}
+#endif
+
 file_outcome file_read(const char *path, text *into) {
     char block[65536];
     size_t taken;
-    FILE *file = fopen(path, "rb");
+    FILE *file = opened(path);
     text_append(into, "", 0);
     if (file == NULL) {
         return errno == ENOENT ? FILE_MISSING : FILE_UNREADABLE;
@@ -134,4 +157,15 @@ int ends_with(const char *whole, const char *end) {
     size_t length = strlen(whole);
     size_t wanted = strlen(end);
     return length >= wanted && strcmp(whole + length - wanted, end) == 0;
+}
+
+int is_source_path(const char *path) {
+    static const char *const ENDINGS[] = {".c",  ".h",    ".cpp",  ".rs",   ".java",  ".ts",   ".js",  ".mjs", ".lua",
+                                          ".sh", ".json", ".toml", ".yml",  ".yaml",  ".cmake", ".md", ".txt", ".gradle"};
+    for (size_t at = 0; at < sizeof ENDINGS / sizeof ENDINGS[0]; at++) {
+        if (ends_with(path, ENDINGS[at])) {
+            return 1;
+        }
+    }
+    return 0;
 }
