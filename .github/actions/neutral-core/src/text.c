@@ -139,7 +139,7 @@ file_outcome file_read(const char *path, text *into) {
     FILE *file = opened(path);
     text_append(into, "", 0);
     if (file == NULL) {
-        return errno == ENOENT ? FILE_MISSING : FILE_UNREADABLE;
+        return errno == ENOENT || errno == ENOTDIR ? FILE_MISSING : FILE_UNREADABLE;
     }
     while ((taken = fread(block, 1, sizeof block, file)) > 0) {
         text_append(into, block, taken);
