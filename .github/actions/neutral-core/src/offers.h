@@ -3,17 +3,31 @@
 
 #include "text.h"
 
-/**
- * Something a core repo offers to others. Its `key` is a contract's id, `table.operation`, `struct.member`,
- * `enum.entry`, or the name of a function, a table or a member read from a declaration.
- */
+typedef enum {
+    /** A contract, by its id. */
+    OFFER_CONTRACT,
+    /** A table of operations, a struct or an enum, by its name. */
+    OFFER_SHAPE,
+    /** `table.operation`, `struct.member`, `enum.entry`, or `contract/function` where a contract has no table. */
+    OFFER_PART,
+    /** A function of a header, or a member a loader's declaration may hold. */
+    OFFER_FUNCTION
+} offer_kind;
+
+/** Something a core repo offers to others. A text is empty where it does not apply. */
 typedef struct {
+    offer_kind kind;
     char *key;
-    /** The key of what it stands in, empty for none: where that is new itself, one answer is enough for both. */
+    /** What a part stands in. */
     char *parent;
-    /** A contract's own table, empty for everything else. */
+    /** The table of a contract whose lines it stands among; for a contract its own table. */
     char *table;
+    /** The contract it is described in. */
+    char *contract;
+    /** The contract its table is said to be copied from. */
+    char *origin;
     char *place;
+    int is_table;
     /** Whether somebody has to say who uses it when it is new. The others only tell what is known already. */
     int is_asked;
 } offer;
@@ -21,14 +35,13 @@ typedef struct {
 typedef struct {
     offer *items;
     size_t count;
-    /** The ids library.json states in any of its lists. They count where nothing else says something was added. */
+    /** The ids library.json states in any of its lists. */
     text_list declared;
+    /** For each of them the symbol its description comes from, empty where library.json states none. */
+    text_list declared_symbols;
 } offer_set;
 
 void offers_release(offer_set *released);
-
-/** The first offer of that key, one that is asked before one that is not; NULL for none. */
-const offer *offers_find(const offer_set *offers, const char *key);
 
 /** A C header's prototypes, inline functions, and the operations and members of its structs. */
 void offers_of_header(const char *source, const char *place, offer_set *into);
@@ -40,7 +53,7 @@ void offers_of_reader(const char *source, const char *place, offer_set *into);
 int is_contracts_text(const char *path, const char *bytes);
 
 /**
- * What a text of contracts offers. A definition copied from another contract (`of`) is offered there, not here.
+ * What a text of contracts offers.
  *
  * @implNote Lenient on purpose: weivel's own tools refuse a text that breaks its form, so an unknown line is passed.
  */

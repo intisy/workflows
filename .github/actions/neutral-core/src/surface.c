@@ -5,7 +5,7 @@
 #include <string.h>
 
 #include "git.h"
-#include "offers.h"
+#include "novelty.h"
 
 #define TEXT_SEARCH "grep -z -l --full-name -e \"^weivel-contracts [0-9]\""
 
@@ -67,31 +67,25 @@ static void take_offers(const decision_lists *lists, const layered_repo *self, c
     }
 }
 
-/**
- * The files that may be texts of contracts, at the commit or, for NULL, in the checkout.
- *
- * @implNote `git grep` ends with a refusal where it finds nothing, so its answer is not asked for one.
- */
-static text_list texts_at(const char *repository, const char *commit) {
+/** Appends the files a search finds the first line of a text of contracts in, each path after `skipped` bytes. */
+static int append_texts(const char *repository, const char *where, size_t skipped, text_list *into) {
     text_list found = {0};
-    text_list paths = {0};
-    char *search = text_joined(TEXT_SEARCH, " ", commit == NULL ? "--untracked" : commit);
-    git_items(repository, search, &found);
+    char *search = text_joined(TEXT_SEARCH, " ", where);
+    int answered = git_found(repository, search, &found);
     for (size_t at = 0; at < found.count; at++) {
-        const char *path = found.items[at] + (commit == NULL ? 0 : strlen(commit) + 1);
-        list_append(&paths, path, strlen(path));
+        list_append(into, found.items[at] + skipped, strlen(found.items[at] + skipped));
     }
     list_release(&found);
     free(search);
-    return paths;
+    return answered;
 }
 
 static int offers_at(const char *repository, const char *commit, const decision_lists *lists,
                      const layered_repo *self, offer_set *into) {
     text_list all = {0};
-    text_list texts = texts_at(repository, commit);
+    text_list texts = {0};
     char *listing = text_joined("ls-tree -r -z --name-only --full-tree", " ", commit);
-    int answered = git_items(repository, listing, &all);
+    int answered = append_texts(repository, commit, strlen(commit) + 1, &texts) && git_items(repository, listing, &all);
     text_list files = offering_files(lists, self, &all, &texts);
     git_file *held = memory_grown(NULL, files.count + 1, sizeof *held);
     memset(held, 0, (files.count + 1) * sizeof *held);
@@ -110,12 +104,16 @@ static int offers_at(const char *repository, const char *commit, const decision_
     return answered;
 }
 
-/** @implNote A file that cannot be read is a finding of the check over the changed files, so here it offers nothing. */
+/**
+ * @implNote Tracked files are searched by themselves, since a search among untracked ones passes over what is ignored.
+ * A file that cannot be read is a finding of the check over the changed files, so here it offers nothing.
+ */
 static int offers_now(const char *repository, const decision_lists *lists, const layered_repo *self,
                       offer_set *into) {
     text_list all = {0};
-    text_list texts = texts_at(repository, NULL);
-    int answered = git_items(repository, "ls-files -z --cached --others --exclude-standard", &all);
+    text_list texts = {0};
+    int answered = append_texts(repository, "", 0, &texts) && append_texts(repository, "--untracked", 0, &texts) &&
+                   git_items(repository, "ls-files -z --cached --others --exclude-standard", &all);
     text_list files = offering_files(lists, self, &all, &texts);
     for (size_t at = 0; at < files.count; at++) {
         text held = {0};
@@ -132,98 +130,6 @@ static int offers_now(const char *repository, const decision_lists *lists, const
     return answered;
 }
 
-static int is_known(const offer_set *before, const char *key) {
-    return offers_find(before, key) != NULL || list_holds(&before->declared, key);
-}
-
-/** How much of what stood in `former` stands in `renamed` under the same name, in both cases without counting twice. */
-static size_t shared_parts(const offer_set *before, const char *former, const offer_set *now, const char *renamed,
-                           size_t *parts) {
-    size_t shared = 0;
-    *parts = 0;
-    for (size_t at = 0; at < before->count; at++) {
-        const offer *part = &before->items[at];
-        if (strcmp(part->parent, former) != 0 || offers_find(before, part->key) != part) {
-            continue;
-        }
-        char *key = text_joined(renamed, "", part->key + strlen(former));
-        shared += offers_find(now, key) != NULL;
-        (*parts)++;
-        free(key);
-    }
-    return shared;
-}
-
-/** The name a table or struct had before, where one is gone whose parts, for the most part, stand in this one. */
-static const char *former_name(const offer_set *before, const offer_set *now, const char *key) {
-    for (size_t at = 0; at < before->count; at++) {
-        const char *former = before->items[at].key;
-        size_t parts;
-        if (strchr(former, '.') == NULL && offers_find(now, former) == NULL &&
-            shared_parts(before, former, now, key, &parts) * 2 > parts) {
-            return former;
-        }
-    }
-    return NULL;
-}
-
-/** Whether a contract now has this table, so that the answer for the contract stands for the table too. */
-static int is_table_of_a_contract(const offer_set *now, const char *key) {
-    for (size_t at = 0; at < now->count; at++) {
-        if (strcmp(now->items[at].table, key) == 0) {
-            return 1;
-        }
-    }
-    return 0;
-}
-
-static int is_new_part(const offer_set *before, const offer_set *now, const offer *held) {
-    if (is_known(before, held->parent)) {
-        return 1;
-    }
-    const char *former = former_name(before, now, held->parent);
-    if (former == NULL) {
-        return 0;
-    }
-    char *key = text_joined(former, "", held->key + strlen(held->parent));
-    int is_new = offers_find(before, key) == NULL;
-    free(key);
-    return is_new;
-}
-
-/** Whether a text of contracts told of it before, a contract with its table or a table within its contract. */
-static int was_described(const offer_set *before, const char *key) {
-    for (size_t at = 0; at < before->count; at++) {
-        const offer *held = &before->items[at];
-        if (strcmp(held->key, key) == 0 && (held->table[0] != '\0' || held->parent[0] != '\0')) {
-            return 1;
-        }
-    }
-    return 0;
-}
-
-/**
- * A table, struct or enum of a contract is new only where a text told of the contract before: headers never told of
- * them all, so the first text of a contract offers nothing anew.
- */
-static int is_new_shape(const offer_set *before, const offer_set *now, const offer *held) {
-    return was_described(before, held->parent) && former_name(before, now, held->key) == NULL;
-}
-
-static int is_new(const offer_set *before, const offer_set *now, const offer *held) {
-    if (!held->is_asked || is_known(before, held->key)) {
-        return 0;
-    }
-    if (held->parent[0] != '\0') {
-        return (strchr(held->key, '.') == NULL ? is_new_shape : is_new_part)(before, now, held);
-    }
-    const char *shape = held->table[0] != '\0' ? held->table : held->key;
-    if (held->table[0] == '\0' && is_table_of_a_contract(now, held->key)) {
-        return 0;
-    }
-    return offers_find(before, shape) == NULL && former_name(before, now, shape) == NULL;
-}
-
 static void report(const char *place, const char *key, const layered_repo *self) {
     fprintf(stderr,
             "%s offers '%s'\nneutral-core: '%s' is offered anew, and nothing says who uses it. Fix: name two users "
@@ -235,26 +141,14 @@ static void report(const char *place, const char *key, const layered_repo *self)
 static long judge_offers(const offer_set *before, const offer_set *now, const decision_lists *lists,
                          const layered_repo *self) {
     long findings = 0;
-    int is_anything_new = 0;
-    for (size_t at = 0; at < now->count; at++) {
-        const offer *held = &now->items[at];
-        if (offers_find(now, held->key) != held || !is_new(before, now, held)) {
-            continue;
-        }
-        is_anything_new = 1;
-        if (!answers_name_users(&lists->answers, self->place, held->key)) {
-            report(held->place, held->key, self);
+    new_offer_list found = novelty_between(before, now);
+    for (size_t at = 0; at < found.count; at++) {
+        if (!answers_name_users(&lists->answers, self->place, found.items[at].key)) {
+            report(found.items[at].place, found.items[at].key, self);
             findings++;
         }
     }
-    for (size_t at = 0; !is_anything_new && at < now->declared.count; at++) {
-        const char *id = now->declared.items[at];
-        if (!is_known(before, id) && offers_find(now, id) == NULL &&
-            !answers_name_users(&lists->answers, self->place, id)) {
-            report("library.json", id, self);
-            findings++;
-        }
-    }
+    free(found.items);
     return findings;
 }
 

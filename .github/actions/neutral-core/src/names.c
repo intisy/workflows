@@ -169,12 +169,19 @@ static int is_hump(const char *text) {
     return is_upper(*text) && is_lower(text[-1]);
 }
 
-/** Whether the word before `text` goes on there. A version (`v4`) does not, nor a new word after capitals (`AIFormat`). */
-static int goes_on(const char *text) {
+static int is_letter_or_digit(char character) {
+    return is_lower(character) || is_upper(character) || is_digit(character);
+}
+
+/**
+ * Whether the word before `text` goes on there. A version (`v4`) is no part of it. Of capitals only a last single one
+ * is, as in `OPEN_AIR`, since more of them after a name in capitals are mostly a word of their own (`OPEN_AIKEY`).
+ */
+static int goes_on(const char *text, int is_capitals) {
     if (is_lower(*text)) {
         return !(*text == 'v' && is_digit(text[1]));
     }
-    return is_upper(*text) && is_upper(text[-1]) && !is_lower(text[1]);
+    return is_capitals && is_upper(*text) && !is_letter_or_digit(text[1]);
 }
 
 /**
@@ -184,6 +191,7 @@ static int goes_on(const char *text) {
 static size_t letters_at(const char *text, const char *wanted) {
     size_t at = 0;
     int is_apart = 0;
+    int is_capitals = 1;
     for (size_t letter = 0; wanted[letter] != '\0'; letter++) {
         int is_joined = at > 0 && is_joint(text + at, text);
         if (wanted[letter] == '-') {
@@ -198,9 +206,10 @@ static size_t letters_at(const char *text, const char *wanted) {
             return 0;
         }
         is_apart = is_apart || (at > 0 && is_hump(text + at));
+        is_capitals = is_capitals && !is_lower(text[at]);
         at++;
     }
-    return is_apart && goes_on(text + at) ? 0 : at;
+    return is_apart && goes_on(text + at, is_capitals) ? 0 : at;
 }
 
 static size_t word_from(const word_list *words, size_t position) {

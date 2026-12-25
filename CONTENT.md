@@ -166,9 +166,17 @@ The pin holds the program. What decides is read from `main` at each run, out of 
 
 What a core repo offers are the functions and tables of its C headers, the contracts of a text (a file ending
 `.contracts`, or one whose first line is `weivel-contracts <number>`) with their operations, members and entries, and
-the contracts `library.json` lists, those made at run time included. All of it is compared with what `main` offers, so a
-header described in a text, a file moved or a table renamed offers nothing anew. A new contract is answered once for
-everything in it. Texts in folders named `test`, `tests`, `testing`, `vectors` or `proof` offer nothing.
+the contracts `library.json` lists, those made at run time included. The whole of it is compared with what `main`
+offers:
+
+- A header described in a text, a file moved, or something renamed offers nothing anew. Renamed is what has the very
+  same parts as one that is gone, or for a contract the same table or description. Rename first and widen after.
+- A new contract is answered once for all its tables, a new table once for all its operations. What a known table,
+  struct, enum or contract gets more is asked for one by one.
+- An answer for an operation, member or entry names files that hold its own name and that of what it stands in, in any
+  spelling of capitals and underscores.
+
+Texts in folders named `test`, `tests`, `testing`, `vectors` or `proof` offer nothing.
 
 One command judges a checkout, uncommitted files included:
 

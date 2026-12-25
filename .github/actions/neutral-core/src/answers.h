@@ -47,4 +47,7 @@ const allowed_bound *answers_allow(const answer_list *answers, const char *place
 /** Whether a bound of the name covers the file. */
 int answers_cover(const answer_list *answers, const char *place, const char *name, const char *path);
 
+/** The same for the bounds that are for some files alone. */
+int answers_cover_part(const answer_list *answers, const char *place, const char *name, const char *path);
+
 #endif

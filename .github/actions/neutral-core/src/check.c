@@ -142,7 +142,7 @@ static void print_places(const counted *found) {
 
 /** @implNote Only an allowed name is counted in the whole checkout, since that takes longer than all the rest. */
 static int is_allowed(const core_check *check, const counted *found) {
-    if (found->covered_raise <= 0 || found->raise > found->covered_raise ||
+    if (found->raise > found->covered_raise ||
         !totals_are_allowed(check->repository, check->lists, check->self, found->item)) {
         return 0;
     }
@@ -150,15 +150,24 @@ static int is_allowed(const core_check *check, const counted *found) {
     return 1;
 }
 
+/** How many more there are. What an allowance covers makes no room for more in the files it does not cover. */
+static long raise_of(const core_check *check, const counted *found) {
+    size_t from = 0;
+    long outside = found->raise - found->covered_raise;
+    int is_bounded = answers_allow(&check->lists->answers, check->self->place, found->item, &from) != NULL;
+    return is_bounded && outside > found->raise ? outside : found->raise;
+}
+
 static void judge_names(core_check *check) {
     for (size_t at = 0; at < check->names.count; at++) {
         const counted *found = &check->names.items[at];
-        if (found->raise > 0 && !is_allowed(check, found)) {
+        long raise = raise_of(check, found);
+        if (raise > 0 && !is_allowed(check, found)) {
             print_places(found);
             fprintf(stderr,
                     "neutral-core: %ld more '%s' than on main, among these places. Fix: use an invented name, or leave "
                     "it with the one it serves; an ordinary word gets `unless <the word beside it>` in names.txt\n",
-                    found->raise, found->item);
+                    raise, found->item);
             check->findings++;
         }
     }

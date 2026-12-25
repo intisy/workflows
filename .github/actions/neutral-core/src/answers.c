@@ -95,7 +95,8 @@ int answers_read(const char *path, const name_list *names, answer_list *into) {
         if (line.count > 0 && !read_answer(&line, names, into)) {
             fprintf(stderr,
                     "%s:%zu: neither `used <core repo> <offered> <repo>[@<ref>]:<file> <repo>[@<ref>]:<file>`, the two "
-                    "serving different things, nor `allow <core repo> <times> <name> [in <path start>] because <reason>`\n",
+                    "serving different things, nor `allow <core repo> <times> <name> [in <path start>] because "
+                    "<reason>`\n",
                     path, at + 1);
             is_sound = 0;
         }
@@ -125,15 +126,24 @@ const allowed_bound *answers_allow(const answer_list *answers, const char *place
     return NULL;
 }
 
-int answers_cover(const answer_list *answers, const char *place, const char *name, const char *path) {
+static int is_covered(const answer_list *answers, const char *place, const char *name, const char *path,
+                      size_t shortest) {
     size_t from = 0;
     for (const allowed_bound *bound = answers_allow(answers, place, name, &from); bound != NULL;
          bound = answers_allow(answers, place, name, &from)) {
-        if (starts_with(path, bound->path)) {
+        if (strlen(bound->path) >= shortest && starts_with(path, bound->path)) {
             return 1;
         }
     }
     return 0;
+}
+
+int answers_cover(const answer_list *answers, const char *place, const char *name, const char *path) {
+    return is_covered(answers, place, name, path, 0);
+}
+
+int answers_cover_part(const answer_list *answers, const char *place, const char *name, const char *path) {
+    return is_covered(answers, place, name, path, 1);
 }
 
 void answers_release(answer_list *released) {

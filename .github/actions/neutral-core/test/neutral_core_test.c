@@ -6,7 +6,7 @@
 #include "git.h"
 #include "layers.h"
 #include "names.h"
-#include "offers.h"
+#include "novelty.h"
 #include "text.h"
 
 #if defined(_WIN32)
@@ -69,7 +69,8 @@ static void finds_names_in_every_spelling(const name_list *names, size_t layer) 
         "CursorIde", "cursor.com", "x.ai", "\"cache_control\"", "\\\"usageMetadata\\\"", "/v1/messages", "llama.cpp",
         "MiniMax-M2", "metric-dashboard", "GLM-6", "config-ledger",
         "custom_provider", "customProvider", "CustomProvider", "proxyPool", "PLUGIN_UPDATER", "Sync Bridge", "Codex",
-        "toCodexReply", "t3code", "OpenAI's", "DeepSeekv4",
+        "toCodexReply", "t3code", "OpenAI's", "DeepSeekv4", "DEEP_SEEKV3",
+        "OpenAISDK", "OpenAIAPI", "OpenAIURL", "OpenAIAPIKey", "OPEN_AIKEY",
     };
     for (size_t at = 0; at < sizeof named / sizeof named[0]; at++) {
         expect(hits_in(names, layer, named[at], strlen(named[at])) > 0, named[at]);
@@ -108,26 +109,50 @@ static void names_a_layer_only_below_it(const name_list *names, const layer_map 
     expect(hits_in(names, layer_of(layers, "forebay"), line, strlen(line)) == 0, "forebay names both");
 }
 
-static int is_offered(const offer_set *offered, const char *key, int is_asked) {
-    const offer *found = offers_find(offered, key);
-    return found != NULL && found->is_asked == is_asked;
+static int is_offered(const offer_set *offered, offer_kind kind, const char *key, int is_asked) {
+    for (size_t at = 0; at < offered->count; at++) {
+        const offer *held = &offered->items[at];
+        if (held->kind == kind && strcmp(held->key, key) == 0) {
+            return held->is_asked == is_asked;
+        }
+    }
+    return 0;
 }
 
 static void reads_a_header(void) {
     offer_set offered = {0};
     offers_of_header("#define CALL(x) f(x);\n/* old(int); */\ntypedef struct t {\n  int (*read)(void *c, int (*each)(int));\n"
-                     "  void (* const close)(void);\n  int size;\n} t;\nAPI const void *t_of(void);\n"
+                     "  void (* const close)(void);\n  int (CALL *open)(void);\n  int size;\n} t;\nAPI const void *t_of(void);\n"
                      "static inline int body(void) { if (x) { y(); } return 1; }\n",
                      "t.h", &offered);
-    expect(is_offered(&offered, "body", 1) && is_offered(&offered, "t_of", 1), "prototypes and inline functions");
-    expect(is_offered(&offered, "t", 1) && is_offered(&offered, "t.read", 1) && is_offered(&offered, "t.close", 1),
+    expect(is_offered(&offered, OFFER_FUNCTION, "body", 1) && is_offered(&offered, OFFER_FUNCTION, "t_of", 1),
+           "prototypes and inline functions");
+    expect(is_offered(&offered, OFFER_SHAPE, "t", 1) && is_offered(&offered, OFFER_PART, "t.read", 1) &&
+               is_offered(&offered, OFFER_PART, "t.close", 1) && is_offered(&offered, OFFER_PART, "t.open", 1),
            "a table and its operations");
-    expect(is_offered(&offered, "t.size", 0), "a member of a struct is known, not asked");
-    expect(offered.count == 6, "and nothing else of a header");
+    expect(is_offered(&offered, OFFER_PART, "t.size", 0), "a member of a struct is known, not asked");
+    expect(offered.count == 7, "and nothing else of a header");
     offers_release(&offered);
-    offers_of_header("static inline int a(void) {\n#ifdef X\n  if (x) {\n#else\n  if (y) {\n#endif\n  }\n}\nint after(void);\n",
-                     "t.h", &offered);
-    expect(is_offered(&offered, "after", 1), "braces that never close hide nothing");
+}
+
+static void reads_a_header_with_conditions(void) {
+    const char *const halves[] = {
+        "static inline int a(void) {\n#ifdef X\n  if (x) {\n#else\n  if (y) {\n#endif\n  }\n}\nint after(void);\n",
+        "#ifdef X\ntypedef struct t { int (*a)(void);\n#else\ntypedef struct t { int (*b)(void);\n#endif\n} t;\nint after(void);\n",
+        "extern \"C\" {\n# if X\ntypedef struct t { int (*a)(void);\n# elif Y\ntypedef struct t { int (*b)(void);\n# endif\n"
+        "} t;\nint after(void);\n}\n",
+        "typedef struct t {\n#ifdef X\n  struct { int a;\n#else\n  struct { int b;\n#endif\n  } in; } t;\nint after(void);\n",
+        "#ifdef X\nstruct t {\n#endif\nint after(void);\n",
+    };
+    for (size_t at = 0; at < sizeof halves / sizeof halves[0]; at++) {
+        offer_set offered = {0};
+        offers_of_header(halves[at], "t.h", &offered);
+        expect(is_offered(&offered, OFFER_FUNCTION, "after", 1), halves[at]);
+        offers_release(&offered);
+    }
+    offer_set offered = {0};
+    offers_of_header(halves[2], "t.h", &offered);
+    expect(is_offered(&offered, OFFER_PART, "t.a", 1) && is_offered(&offered, OFFER_PART, "t.b", 1), "both halves of a table");
     offers_release(&offered);
 }
 
@@ -135,7 +160,8 @@ static void reads_a_reader(void) {
     offer_set offered = {0};
     offers_of_reader("#include \"some.h\"\n// \"gone\"\nget(x, \"tierModel\"); say(\"not a member\"); get(x, \"Big\");",
                      "r.c", &offered);
-    expect(offered.count == 1 && is_offered(&offered, "tierModel", 1), "a reader's members are its one word literals");
+    expect(offered.count == 1 && is_offered(&offered, OFFER_FUNCTION, "tierModel", 1),
+           "a reader's members are its one word literals");
     offers_release(&offered);
 }
 
@@ -144,15 +170,18 @@ static void reads_a_text_of_contracts(void) {
     offers_of_contracts("weivel-contracts 1\r\ncontract a.words 1\r\n  answered-by words_table\r\ndefinition words 3\r\n"
                         "operation words count status\r\n  parameter size size input none - - -\r\n"
                         "struct words word sized 1\r\n  member text text none - - -\r\nenum words kind\r\n  entry KIND_A 0\r\n"
-                        "definition other 1\r\n  of b.other 1\r\noperation other run status\r\n? unknown thing\r\nend 14\r\n",
+                        "definition other 1\r\n  of b.other 1\r\noperation other run status\r\n? unknown thing\r\n"
+                        "contract a.facts 1\r\nfunction facts bytes 0\r\nend 16\r\n",
                         "words.contracts", &offered);
-    expect(is_offered(&offered, "a.words", 1) && is_offered(&offered, "words", 1), "a contract and its table");
-    expect(strcmp(offers_find(&offered, "a.words")->table, "words") == 0, "a contract knows its own table");
-    expect(is_offered(&offered, "words.count", 1) && is_offered(&offered, "word.text", 1) &&
-               is_offered(&offered, "kind.KIND_A", 1),
-           "operations, members and entries");
-    expect(is_offered(&offered, "other", 0) && is_offered(&offered, "other.run", 0), "a copied table is another's");
-    expect(offers_find(&offered, "words.size") == NULL, "a parameter is no offer of its own");
+    expect(is_offered(&offered, OFFER_CONTRACT, "a.words", 1) && is_offered(&offered, OFFER_SHAPE, "words", 1),
+           "a contract and its table");
+    expect(strcmp(offered.items[0].table, "words") == 0, "a contract knows its own table");
+    expect(is_offered(&offered, OFFER_PART, "words.count", 1) && is_offered(&offered, OFFER_PART, "word.text", 1) &&
+               is_offered(&offered, OFFER_PART, "kind.KIND_A", 1) && is_offered(&offered, OFFER_PART, "a.facts/facts", 1),
+           "operations, members, entries and functions");
+    expect(offered.count == 11, "a parameter is no offer of its own");
+    offers_release(&offered);
+    offers_of_contracts("weivel-contracts 1\nmember lost\noperation\nof\nentry lost\nfunction lost\n", "cut.contracts", &offered);
     offers_release(&offered);
 }
 
@@ -163,6 +192,121 @@ static void reads_a_declaration(void) {
                           &offered);
     expect(offered.declared.count == 3 && list_holds(&offered.declared, "a.three"), "each list of library.json");
     offers_release(&offered);
+}
+
+/* What is new between two states of a repo, each a header, the lines of a text of contracts, and one id declared. */
+
+typedef struct {
+    const char *header;
+    const char *lines;
+    const char *declared;
+} state;
+
+static offer_set offers_in(const state *held) {
+    offer_set offered = {0};
+    offers_of_header(held->header, "a.h", &offered);
+    offers_of_contracts(held->lines, "a.contracts", &offered);
+    offers_of_declaration(held->declared, &offered);
+    return offered;
+}
+
+#define TABLE(name, operations) "typedef struct { " operations " } " name ";\n"
+#define COUNT "int (*count)(void);"
+#define WORDS "contract a.words 1\ndefinition words 1\noperation words count status\n"
+#define WORD "struct words word sized 1\nmember text text none - - -\n"
+#define BRAIN "contract v.brain 1\ndefinition brain 1\n"
+
+typedef struct {
+    const char *what;
+    state before;
+    state now;
+    /** The keys that are new, each with a blank after it. */
+    const char *wanted;
+} change;
+
+#define ID(id, symbol) "{\"id\": \"" id "\", \"description\": \"" symbol "\"},"
+
+static const change CHANGES[] = {
+    {"a header described in a text", {TABLE("words", COUNT), "", ID("a.words", "")}, {TABLE("words", COUNT), WORDS WORD, ID("a.words", "")}, ""},
+    {"a header replaced by a text", {TABLE("words", COUNT), "", ""}, {"", WORDS WORD, ID("a.words", "")}, ""},
+    {"a new contract", {"", "", ""}, {"", WORDS WORD, ID("a.words", "")}, "a.words "},
+    {"an id beside another new thing", {"", "", ""}, {"int one(void);", "", ID("v.brain", "")}, "one v.brain "},
+    {"the text of an id that nobody described", {"", "", ID("v.brain", "")}, {"", BRAIN "operation brain think status\n", ID("v.brain", "")},
+     "brain "},
+    {"a second table in the first text", {TABLE("words", COUNT), "", ID("a.words", "")},
+     {TABLE("words", COUNT), WORDS "definition brain 1\noperation brain think status\n", ID("a.words", "")}, "brain "},
+    {"the same in the header too", {TABLE("words", COUNT), "", ID("a.words", "")},
+     {TABLE("words", COUNT) TABLE("brain", "int (*think)(void);"), WORDS "definition brain 1\noperation brain think status\n",
+      ID("a.words", "")}, "brain "},
+    {"the only table of a known id replaced", {"", WORDS, ID("a.words", "")},
+     {"", "contract a.words 1\ndefinition brain 1\noperation brain think status\n", ID("a.words", "")}, "brain "},
+    {"an id more for a known table", {"", WORDS, ""}, {"", WORDS "contract v.brain 1\ndefinition words 1\noperation words count status\n", ""},
+     "v.brain "},
+    {"the same where a header told of the table", {TABLE("words", COUNT), "", ID("a.words", "")},
+     {TABLE("words", COUNT), WORDS "contract v.brain 1\ndefinition words 1\noperation words count status\n", ""}, "v.brain "},
+    {"a copy that becomes an own table", {"", WORDS "definition log 1\nof b.log 1\noperation log put status\n", ""},
+     {"", WORDS "contract v.brain 1\ndefinition log 1\noperation log put status\n", ""}, "v.brain "},
+    {"a small table gone and a contract like it", {"", WORDS "definition old 1\noperation old free nothing\n", ""},
+     {"", WORDS BRAIN "operation brain free nothing\n", ""}, "v.brain "},
+    {"one contract gone and two like it", {"", WORDS, ""},
+     {"", "contract a.terms 1\ndefinition terms 1\noperation terms count status\n" BRAIN "operation brain count status\n", ""},
+     "v.brain "},
+    {"a contract that is much like one gone", {"", WORDS "struct words words sized 1\nmember size u32\nmember context context\n", ""},
+     {"", BRAIN "operation brain think status\nstruct brain brain sized 1\nmember size u32\nmember context context\n", ""}, "v.brain "},
+    {"a contract renamed", {"", WORDS, ""}, {"", "contract a.terms 1\ndefinition words 1\noperation words count status\n", ""}, ""},
+    {"a contract and its table renamed", {"", WORDS WORD, ""},
+     {"", "contract a.terms 1\ndefinition terms 1\noperation terms count status\nstruct terms word sized 1\nmember text text\n", ""}, ""},
+    {"a table renamed that has many structs", {"", WORDS WORD "struct words b sized 0\nmember b u32\nstruct words c sized 0\nmember c u32\n"
+                                                         "struct words d sized 0\nmember d u32\n", ""},
+     {"", "contract a.words 1\ndefinition terms 1\noperation terms count status\nstruct terms word sized 1\nmember text text\n"
+          "struct terms b sized 0\nmember b u32\nstruct terms c sized 0\nmember c u32\nstruct terms d sized 0\nmember d u32\n", ""}, ""},
+    {"a table renamed and widened", {"", WORDS, ""},
+     {"", "contract a.words 1\ndefinition terms 1\noperation terms count status\noperation terms tier status\n", ""}, "terms "},
+    {"a struct renamed", {"", WORDS WORD, ""}, {"", WORDS "struct words term sized 1\nmember text text\n", ""}, ""},
+    {"an operation, a member and an entry more", {"", WORDS WORD "enum words kind\nentry A 0\n", ""},
+     {"", WORDS "operation words tier status\n" WORD "member tier text\nenum words kind\nentry A 0\nentry B 1\n", ""},
+     "words.tier word.tier kind.B "},
+    {"a struct and an enum more", {"", WORDS, ""}, {"", WORDS WORD "enum words kind\nentry A 0\n", ""}, "word kind "},
+    {"a member more in a new contract, of a known struct", {"", WORDS WORD, ""},
+     {"", WORDS WORD BRAIN "struct brain word sized 1\nmember tier text\n", ""}, "v.brain word.tier "},
+    {"a table copied from elsewhere", {"", WORDS, ""}, {"", WORDS "definition log 1\nof b.log 1\noperation log put status\n", ""}, ""},
+    {"a table copied from its own contract", {"", WORDS, ""},
+     {"", WORDS "definition brain 1\nof a.words 1\noperation brain think status\n", ""}, "brain "},
+    {"a table copied from a contract beside it that lacks it", {"", WORDS "contract a.log 1\ndefinition log 1\noperation log put status\n", ""},
+     {"", WORDS "definition brain 1\nof a.log 1\noperation brain think status\ncontract a.log 1\ndefinition log 1\noperation log put status\n",
+      ""}, "brain "},
+    {"the first record of a known id", {"", "", ID("a.facts", "")}, {"", "contract a.facts 1\nfunction facts bytes 0\n", ID("a.facts", "")}, ""},
+    {"a function more in a record", {"", "contract a.facts 1\nfunction facts bytes 0\n", ""},
+     {"", "contract a.facts 1\nfunction facts bytes 0\nfunction tiers bytes 0\n", ""}, "a.facts/tiers "},
+    {"an operation more in a header", {TABLE("words", COUNT), "", ""}, {TABLE("words", COUNT "int (*tier)(void);"), "", ""}, "words.tier "},
+    {"a function named as a contract is", {"", "", ID("paths", "")}, {"int paths(void);", "", ID("paths", "")}, "paths "},
+    {"an id renamed", {"", "", ID("words", "words_of")}, {"", "", ID("a.words", "words_of")}, ""},
+    {"an id renamed and one more for the same", {"", "", ID("words", "words_of")},
+     {"", "", ID("a.words", "words_of") ID("v.brain", "words_of")}, "v.brain "},
+    {"an id gone and another one new", {"", "", ID("words", "words_of")}, {"", "", ID("v.brain", "brain_of")}, "v.brain "},
+    {"a function renamed", {"int one(void);", "", ""}, {"int two(void);", "", ""}, "two "},
+};
+
+static void tells_what_is_new(void) {
+    for (size_t at = 0; at < sizeof CHANGES / sizeof CHANGES[0]; at++) {
+        offer_set before = offers_in(&CHANGES[at].before);
+        offer_set now = offers_in(&CHANGES[at].now);
+        new_offer_list found = novelty_between(&before, &now);
+        text said = {0};
+        text_append(&said, "", 0);
+        for (size_t item = 0; item < found.count; item++) {
+            text_append(&said, found.items[item].key, strlen(found.items[item].key));
+            text_append(&said, " ", 1);
+        }
+        expect(strcmp(said.bytes, CHANGES[at].wanted) == 0, CHANGES[at].what);
+        if (strcmp(said.bytes, CHANGES[at].wanted) != 0) {
+            fprintf(stderr, "  wanted '%s', found '%s'\n", CHANGES[at].wanted, said.bytes);
+        }
+        text_release(&said);
+        free(found.items);
+        offers_release(&before);
+        offers_release(&now);
+    }
 }
 
 /* Whole checkouts, judged by the program itself with a list of its own. */
@@ -383,59 +527,38 @@ static void asks_who_uses_what_is_offered_anew(void) {
     world_end(&held);
 }
 
-#define WORDS_BEGIN "weivel-contracts 1\ncontract acme.words 1\ndefinition words 1\noperation words count status\n"
-#define WORDS_STRUCT "struct words word sized 1\n  member text text none - - -\n"
-
-static void describes_a_header_in_text(void) {
-    world held = world_begun();
-    put(&held, "include/words.h", "typedef struct { char *text; } word;\ntypedef struct { int (*count)(void); } words;\n");
-    promote(&held);
-    put(&held, "words.contracts", WORDS_BEGIN WORDS_STRUCT "enum words kind\n  entry KIND_A 0\nend 8\n");
-    judged(&held, NULL, "a table of a header described in a text");
-    git(&held, "rm -q include/words.h");
-    judged(&held, NULL, "the header gone after it");
-    put(&held, "words.contracts", WORDS_BEGIN "operation words tiers status\n" WORDS_STRUCT "end 7\n");
-    judged(&held, "words.contracts offers 'words.tiers'", "an operation the header did not have");
-    world_end(&held);
-}
+#define WORDS_TEXT "weivel-contracts 1\n" WORDS
 
 static void asks_who_uses_what_a_text_offers(void) {
-    world held = world_begun();
-    put(&held, "words.contracts", WORDS_BEGIN WORDS_STRUCT "end 6\n");
-    judged(&held, "1 findings", "a new contract asks once for all in it");
-    judged(&held, "words.contracts offers 'acme.words'", "and by its id");
-    write_lists(&held, "", "used acme/core acme.words one/loader:a.c two/chat:b.c\n");
-    judged(&held, NULL, "a new contract two different ones use");
-    promote(&held);
-    git(&held, "mv words.contracts moved.txt");
-    judged(&held, NULL, "a text moved, known by its first line");
-    put(&held, "moved.txt", WORDS_BEGIN "struct words word sized 2\n  member text text none - - -\n"
-                                        "  member tier text none - - -\nend 7\n");
-    judged(&held, "moved.txt offers 'word.tier'", "a member of a known struct");
-    put(&held, "moved.txt", WORDS_BEGIN WORDS_STRUCT "struct words tiers sized 1\n  member best text none - - -\nend 8\n");
-    judged(&held, "moved.txt offers 'tiers'", "a struct of a known contract");
-    put(&held, "moved.txt", WORDS_BEGIN WORDS_STRUCT "definition tiers 1\noperation tiers best status\nend 8\n");
-    judged(&held, "moved.txt offers 'tiers'", "a table within a known contract");
-    put(&held, "moved.txt", WORDS_BEGIN WORDS_STRUCT "definition tiers 1\n  of low.tiers 1\noperation tiers best status\nend 9\n");
-    judged(&held, NULL, "a table copied from another contract");
-    put(&held, "moved.txt", "weivel-contracts 1\ncontract acme.words 1\ndefinition terms 1\noperation terms count status\n"
-                            "struct terms word sized 1\n  member text text none - - -\nend 6\n");
-    judged(&held, NULL, "a table that only got another name");
-    world_end(&held);
-}
-
-static void finds_offers_nobody_described(void) {
     world held = world_begun();
     char *tests = text_joined(held.repository, "/", "test");
     make_folder(tests);
     free(tests);
-    put(&held, "test/words.contracts", WORDS_BEGIN WORDS_STRUCT "end 6\n");
+    put(&held, "words.contracts", WORDS_TEXT WORD "end 6\n");
+    judged(&held, "words.contracts offers 'a.words'", "a new contract, not yet committed");
+    judged(&held, "1 findings", "asked once for all in it");
+    write_lists(&held, "", "used acme/core a.words one/loader:a.c two/chat:b.c\n");
+    judged(&held, NULL, "a new contract two different ones use");
+    promote(&held);
+    git(&held, "mv words.contracts moved.txt");
+    judged(&held, NULL, "a text moved, known by its first line");
+    put(&held, "moved.txt", WORDS_TEXT WORD "member tier text none - - -\nend 7\n");
+    judged(&held, "moved.txt offers 'word.tier'", "a member more");
+    put(&held, ".gitignore", "*.txt\n");
+    git(&held, "add -f moved.txt");
+    judged(&held, "moved.txt offers 'word.tier'", "in a tracked file the ignore rules leave out");
+    git(&held, "reset -q --hard");
+    git(&held, "clean -q -f -d");
+    make_folder(formatted("%s/test", held.repository));
+    put(&held, "test/words.contracts", "weivel-contracts 1\n" BRAIN "end 3\n");
     judged(&held, NULL, "a text made up for a test");
-    put(&held, "test/words.contracts", WORDS_BEGIN "? acmebot\nend 5\n");
+    put(&held, "test/words.contracts", "weivel-contracts 1\n? acmebot\nend 2\n");
     judged(&held, "1 more 'acmebot' than on main", "whose names count all the same");
     git(&held, "clean -q -f -d");
-    put(&held, "library.json", "{\"madeAtRunTime\": [{\"id\": \"acme.live\", \"revision\": 1}]}");
-    judged(&held, "library.json offers 'acme.live'", "a contract made at run time");
+    write_lists(&held, "", "used acme/core core_two one/loader:a.c two/chat:b.c\n");
+    put(&held, "include/two.h", "int core_two(void);\n");
+    put(&held, "library.json", "{\"madeAtRunTime\": [{\"id\": \"v.live\", \"revision\": 1}]}");
+    judged(&held, "library.json offers 'v.live'", "a contract made at run time, beside a function that is answered");
     world_end(&held);
 }
 
@@ -454,6 +577,12 @@ static void allows_a_name_in_some_files_only(void) {
     judged(&held, "2 more 'acmebot' than on main", "and in another file beside it");
     remove(formatted("%s/test/form.c", held.repository));
     judged(&held, "1 more 'acmebot' than on main", "or only in another file");
+    remove(formatted("%s/new.c", held.repository));
+    git(&held, "mv old.c test/form.c");
+    write_lists(&held, "", "allow acme/core 2 acmebot in test/form because its format leaves later\n");
+    promote(&held);
+    git(&held, "mv test/form.c old.c");
+    judged(&held, "2 more 'acmebot' than on main", "or moved out of the files it is allowed in");
     world_end(&held);
 }
 
@@ -510,6 +639,12 @@ static void sees_a_rewritten_history_in_the_totals(void) {
     judged_with(&held, "totals", totals, "holds 'acmebot' 2 times and held it 1 times", "more than the day before");
     write_lists(&held, "", "allow acme/core 2 acmebot because the cleanup broke the start\n");
     judged_with(&held, "totals", totals, NULL, "a rise somebody allowed");
+    write_lists(&held, "", "allow acme/core 1 acmebot in docs/ because its format leaves later\n");
+    judged_with(&held, "totals", totals, "holds 'acmebot' 2 times and held it 1 times", "a rise outside the files allowed");
+    write_lists(&held, "", "allow acme/core 1 acmebot in old because its format leaves later\n");
+    judged_with(&held, "totals", totals, "more than the 1 times allowed in old", "more than allowed in some files");
+    write_lists(&held, "", "allow acme/core 2 acmebot in old because its format leaves later\n");
+    judged_with(&held, "totals", totals, NULL, "as often as allowed there");
     free(totals);
     world_end(&held);
 }
@@ -538,18 +673,18 @@ int main(int argument_count, char **arguments) {
     names_release(&names);
     layers_release(&layers);
     reads_a_header();
+    reads_a_header_with_conditions();
     reads_a_reader();
     reads_a_text_of_contracts();
     reads_a_declaration();
+    tells_what_is_new();
     refuses_every_new_name();
     lets_honest_work_pass();
     holds_main_to_what_it_reached();
     judges_main_by_the_commit_before();
     asks_no_commit_for_a_newer_name();
     asks_who_uses_what_is_offered_anew();
-    describes_a_header_in_text();
     asks_who_uses_what_a_text_offers();
-    finds_offers_nobody_described();
     allows_a_name_in_some_files_only();
     reads_paths_that_look_like_an_answer_of_git();
     refuses_what_it_cannot_read();

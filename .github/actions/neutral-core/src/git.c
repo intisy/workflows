@@ -12,23 +12,27 @@
 #define open_program(command) _popen(command, "rb")
 #define close_program _pclose
 #define NO_ERRORS " 2>nul"
+#define exit_code(status) (status)
 #else
+#include <sys/wait.h>
 #define open_program(command) popen(command, "r")
 #define close_program pclose
 #define NO_ERRORS " 2>/dev/null"
+#define exit_code(status) (WIFEXITED(status) ? WEXITSTATUS(status) : -1)
 #endif
 
 static int is_safe_in_quotes(const char *path) {
     return strpbrk(path, "\"$`%\n") == NULL && !ends_with(path, "\\");
 }
 
-static int git_answer(const char *repository, const char *arguments, text *into) {
+/** Appends what git prints and returns its exit code, or -1 when it did not run to its end. */
+static int git_ran(const char *repository, const char *arguments, text *into) {
     char block[65536];
     size_t taken;
     text command = {0};
     text_append(into, "", 0);
     if (!is_safe_in_quotes(repository)) {
-        return 0;
+        return -1;
     }
     const char *parts[] = {"git -C \"", repository, "\" ", arguments, NO_ERRORS};
     for (size_t at = 0; at < sizeof parts / sizeof parts[0]; at++) {
@@ -37,12 +41,17 @@ static int git_answer(const char *repository, const char *arguments, text *into)
     FILE *output = open_program(command.bytes);
     text_release(&command);
     if (output == NULL) {
-        return 0;
+        return -1;
     }
     while ((taken = fread(block, 1, sizeof block, output)) > 0) {
         text_append(into, block, taken);
     }
-    return close_program(output) == 0;
+    int status = close_program(output);
+    return status == -1 ? -1 : exit_code(status);
+}
+
+static int git_answer(const char *repository, const char *arguments, text *into) {
+    return git_ran(repository, arguments, into) == 0;
 }
 
 char *git_line(const char *repository, const char *arguments) {
@@ -55,16 +64,32 @@ char *git_line(const char *repository, const char *arguments) {
     return line;
 }
 
+static void append_items(const text *answer, text_list *into) {
+    for (size_t at = 0; at < answer->length;) {
+        size_t length = strlen(answer->bytes + at);
+        list_append(into, answer->bytes + at, length);
+        at += length + 1;
+    }
+}
+
 int git_items(const char *repository, const char *arguments, text_list *into) {
     text answer = {0};
     int answered = git_answer(repository, arguments, &answer);
-    for (size_t at = 0; answered && at < answer.length;) {
-        size_t length = strlen(answer.bytes + at);
-        list_append(into, answer.bytes + at, length);
-        at += length + 1;
+    if (answered) {
+        append_items(&answer, into);
     }
     text_release(&answer);
     return answered;
+}
+
+int git_found(const char *repository, const char *arguments, text_list *into) {
+    text answer = {0};
+    int code = git_ran(repository, arguments, &answer);
+    if (code == 0) {
+        append_items(&answer, into);
+    }
+    text_release(&answer);
+    return code == 0 || code == 1;
 }
 
 int git_identities(const char *repository, text_list *into) {

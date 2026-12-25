@@ -16,8 +16,16 @@ else()
     add_compile_options(-Wall -Wextra -Wpedantic -Werror)
 endif()
 
-add_library(neutral_core_parts STATIC src/text.c src/git.c src/names.c src/layers.c src/offers.c src/answers.c src/lists.c src/surface.c src/check.c
-    src/totals.c)
+option(SANITIZED "Build with the address sanitizer" OFF)
+if(SANITIZED AND MSVC)
+    add_compile_options(/fsanitize=address /wd5072)
+elseif(SANITIZED)
+    add_compile_options(-fsanitize=address,undefined -fno-sanitize-recover=all -g)
+    add_link_options(-fsanitize=address,undefined)
+endif()
+
+add_library(neutral_core_parts STATIC src/text.c src/git.c src/names.c src/layers.c src/offers.c src/novelty.c src/answers.c
+    src/lists.c src/surface.c src/check.c src/totals.c)
 target_include_directories(neutral_core_parts PUBLIC src)
 
 add_executable(neutral-core src/main.c)

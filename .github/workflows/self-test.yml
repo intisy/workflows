@@ -832,6 +832,16 @@ jobs:
           cmake -S "$GITHUB_WORKSPACE/.github/actions/neutral-core" -B neutral-core-build
           cmake --build neutral-core-build --config Release
           ctest --test-dir neutral-core-build -C Release --output-on-failure
+      - name: Prove the same with the address sanitizer
+        if: ${{ runner.os == 'Linux' }}
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        env:
+          ASAN_OPTIONS: detect_leaks=0
+        run: |
+          cmake -S "$GITHUB_WORKSPACE/.github/actions/neutral-core" -B neutral-core-sanitized -DSANITIZED=ON
+          cmake --build neutral-core-sanitized
+          ctest --test-dir neutral-core-sanitized --output-on-failure
       - name: Look for each user an answer names
         if: ${{ runner.os == 'Linux' }}
         shell: bash
@@ -840,12 +850,15 @@ jobs:
         run: |
           users=$("$RUNNER_TEMP/neutral-core-build/bin/neutral-core" users .github/actions/neutral-core)
           missing=0
-          while read -r repo ref path offered camel; do
+          while read -r repo ref path offered whole; do
             [ -n "$repo" ] || continue
             place="repos/$repo/contents/$path"
             [ "$ref" = HEAD ] || place="$place?ref=$ref"
-            gh api -H 'Accept: application/vnd.github.raw' "$place" | grep -wF -e "$offered" -e "$camel" > /dev/null && continue
-            echo "::error::$repo $path at $ref does not name '$offered', which answers.txt says it uses"
+            held=$(gh api -H 'Accept: application/vnd.github.raw' "$place" | tr -d '_')
+            if grep -qiwF -e "$offered" <<< "$held" && grep -qiwF -e "${whole:-$offered}" <<< "$held"; then
+              continue
+            fi
+            echo "::error::$repo $path at $ref does not name '$offered' ${whole:+of '$whole'}, which answers.txt says it uses"
             missing=1
           done <<< "$users"
           exit "$missing"
