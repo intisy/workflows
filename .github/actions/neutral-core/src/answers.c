@@ -41,7 +41,8 @@ static int serve_the_same(const name_list *names, const used_answer *answer) {
 }
 
 static int read_used(const text_list *line, const name_list *names, answer_list *into) {
-    if (line->count != 5) {
+    int has_contract = line->count == 7 && strcmp(line->items[5], "of") == 0;
+    if (line->count != 5 && !has_contract) {
         return 0;
     }
     into->used = memory_grown(into->used, into->used_count + 1, sizeof *into->used);
@@ -49,6 +50,7 @@ static int read_used(const text_list *line, const name_list *names, answer_list 
     memset(answer, 0, sizeof *answer);
     answer->place = text_copy(line->items[1], strlen(line->items[1]));
     answer->offered = text_copy(line->items[2], strlen(line->items[2]));
+    answer->contract = has_contract ? text_copy(line->items[6], strlen(line->items[6])) : text_copy("", 0);
     return read_user(line->items[3], &answer->users[0]) && read_user(line->items[4], &answer->users[1]) &&
            !serve_the_same(names, answer);
 }
@@ -94,9 +96,9 @@ int answers_read(const char *path, const name_list *names, answer_list *into) {
         text_list line = line_words(lines.items[at]);
         if (line.count > 0 && !read_answer(&line, names, into)) {
             fprintf(stderr,
-                    "%s:%zu: neither `used <core repo> <offered> <repo>[@<ref>]:<file> <repo>[@<ref>]:<file>`, the two "
-                    "serving different things, nor `allow <core repo> <times> <name> [in <path start>] because "
-                    "<reason>`\n",
+                    "%s:%zu: neither `used <core repo> <offered> <repo>[@<ref>]:<file> <repo>[@<ref>]:<file> "
+                    "[of <contract id>]`, the two serving different things, nor `allow <core repo> <times> <name> "
+                    "[in <path start>] because <reason>`\n",
                     path, at + 1);
             is_sound = 0;
         }
@@ -149,6 +151,7 @@ int answers_cover_part(const answer_list *answers, const char *place, const char
 void answers_release(answer_list *released) {
     for (size_t at = 0; at < released->used_count; at++) {
         free(released->used[at].place);
+        free(released->used[at].contract);
         free(released->used[at].offered);
         for (size_t user = 0; user < 2; user++) {
             free(released->used[at].users[user].repo);

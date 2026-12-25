@@ -850,15 +850,16 @@ jobs:
         run: |
           users=$("$RUNNER_TEMP/neutral-core-build/bin/neutral-core" users .github/actions/neutral-core)
           missing=0
-          while read -r repo ref path offered whole; do
+          names() { grep -qiwF -e "$1" <<< "$held"; }
+          while read -r repo ref path part whole contract; do
             [ -n "$repo" ] || continue
             place="repos/$repo/contents/$path"
             [ "$ref" = HEAD ] || place="$place?ref=$ref"
-            held=$(gh api -H 'Accept: application/vnd.github.raw' "$place" | tr -d '_')
-            if grep -qiwF -e "$offered" <<< "$held" && grep -qiwF -e "${whole:-$offered}" <<< "$held"; then
+            held=$(gh api -H 'Accept: application/vnd.github.raw' "$place" | tr -d '_') || held=
+            if { [ "$part" = - ] || names "$part"; } && { names "$whole" || { [ "$contract" != - ] && names "$contract"; }; }; then
               continue
             fi
-            echo "::error::$repo $path at $ref does not name '$offered' ${whole:+of '$whole'}, which answers.txt says it uses"
+            echo "::error::$repo $path at $ref does not name '$whole' ($part, $contract), which answers.txt says it uses"
             missing=1
           done <<< "$users"
           exit "$missing"

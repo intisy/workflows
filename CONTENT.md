@@ -171,10 +171,11 @@ offers:
 
 - A header described in a text, a file moved, or something renamed offers nothing anew. Renamed is what has the very
   same parts as one that is gone, or for a contract the same table or description. Rename first and widen after.
-- A new contract is answered once for all its tables, a new table once for all its operations. What a known table,
-  struct, enum or contract gets more is asked for one by one.
-- An answer for an operation, member or entry names files that hold its own name and that of what it stands in, in any
-  spelling of capitals and underscores.
+- A new contract is answered once for all its tables, a new table once for all its operations. An id in `library.json`
+  answers for the table its `description` is named after. What a known table, struct, enum or contract gets more is
+  asked for one by one.
+- An answer for an operation, member or entry names files that hold its own name and that of what it stands in, or of
+  the contract the answer tells with `of`, in any spelling of capitals and underscores.
 
 Texts in folders named `test`, `tests`, `testing`, `vectors` or `proof` offer nothing.
 

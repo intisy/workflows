@@ -42,21 +42,22 @@ static const char *part_of(const char *offered) {
 }
 
 /**
- * One line for each user named, `<repo> <ref> <file> <name>`, for the job that looks whether the name is there. For a
- * part of a table, struct, enum or contract the name of that one follows, which has to be there too.
+ * One line for each user named, `<repo> <ref> <file> <part> <whole> <contract>`, for the job that looks whether the
+ * file names the part, which is `-` for an offer that is none, and with it the whole or its contract.
  */
 static void print_users(const answer_list *answers) {
     for (size_t at = 0; at < answers->used_count; at++) {
-        const char *offered = answers->used[at].offered;
-        const char *part = part_of(offered);
+        const used_answer *answer = &answers->used[at];
+        const char *joint = strrchr(answer->offered, '.');
+        const char *told = answer->contract[0] != '\0' && joint != NULL ? joint + 1 : NULL;
+        const char *part = told == NULL ? part_of(answer->offered) : told;
+        size_t whole = part == NULL ? strlen(answer->offered) : (size_t)(part - answer->offered) - 1;
         for (size_t user = 0; user < 2; user++) {
-            const user_place *place = &answers->used[at].users[user];
+            const user_place *place = &answer->users[user];
             printf("%s %s %s", place->repo, place->ref, place->path);
-            print_plain(part == NULL ? offered : part, strlen(part == NULL ? offered : part));
-            if (part != NULL) {
-                print_plain(offered, (size_t)(part - offered) - 1);
-            }
-            putchar('\n');
+            print_plain(part == NULL ? "-" : part, part == NULL ? 1 : strlen(part));
+            print_plain(answer->offered, whole);
+            printf(" %s\n", answer->contract[0] == '\0' ? "-" : answer->contract);
         }
     }
 }

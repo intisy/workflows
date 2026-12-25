@@ -122,16 +122,17 @@ static int is_offered(const offer_set *offered, offer_kind kind, const char *key
 static void reads_a_header(void) {
     offer_set offered = {0};
     offers_of_header("#define CALL(x) f(x);\n/* old(int); */\ntypedef struct t {\n  int (*read)(void *c, int (*each)(int));\n"
-                     "  void (* const close)(void);\n  int (CALL *open)(void);\n  int size;\n} t;\nAPI const void *t_of(void);\n"
+                     "  void (* const close)(void);\n  int (CALL *open)(void);\n  int (__attribute__((x)) *near)(void);\n  int size;\n} t;\nAPI const void *t_of(void);\n"
                      "static inline int body(void) { if (x) { y(); } return 1; }\n",
                      "t.h", &offered);
     expect(is_offered(&offered, OFFER_FUNCTION, "body", 1) && is_offered(&offered, OFFER_FUNCTION, "t_of", 1),
            "prototypes and inline functions");
     expect(is_offered(&offered, OFFER_SHAPE, "t", 1) && is_offered(&offered, OFFER_PART, "t.read", 1) &&
-               is_offered(&offered, OFFER_PART, "t.close", 1) && is_offered(&offered, OFFER_PART, "t.open", 1),
+               is_offered(&offered, OFFER_PART, "t.close", 1) && is_offered(&offered, OFFER_PART, "t.open", 1) &&
+               is_offered(&offered, OFFER_PART, "t.near", 1),
            "a table and its operations");
     expect(is_offered(&offered, OFFER_PART, "t.size", 0), "a member of a struct is known, not asked");
-    expect(offered.count == 7, "and nothing else of a header");
+    expect(offered.count == 8, "and nothing else of a header");
     offers_release(&offered);
 }
 
@@ -143,6 +144,8 @@ static void reads_a_header_with_conditions(void) {
         "} t;\nint after(void);\n}\n",
         "typedef struct t {\n#ifdef X\n  struct { int a;\n#else\n  struct { int b;\n#endif\n  } in; } t;\nint after(void);\n",
         "#ifdef X\nstruct t {\n#endif\nint after(void);\n",
+        "static inline int a(int x) {\n#if A\n  if (x) {\n#else\n  x = 1;\n#endif\n  g(x);\n#if A\n  }\n#endif\n  stray(x);\n}\n"
+        "int after(void);\n",
     };
     for (size_t at = 0; at < sizeof halves / sizeof halves[0]; at++) {
         offer_set offered = {0};
@@ -151,6 +154,9 @@ static void reads_a_header_with_conditions(void) {
         offers_release(&offered);
     }
     offer_set offered = {0};
+    offers_of_header(halves[5], "t.h", &offered);
+    expect(offered.count == 2, "a call after a condition in a body is no offer");
+    offers_release(&offered);
     offers_of_header(halves[2], "t.h", &offered);
     expect(is_offered(&offered, OFFER_PART, "t.a", 1) && is_offered(&offered, OFFER_PART, "t.b", 1), "both halves of a table");
     offers_release(&offered);
@@ -284,6 +290,16 @@ static const change CHANGES[] = {
     {"an id renamed and one more for the same", {"", "", ID("words", "words_of")},
      {"", "", ID("a.words", "words_of") ID("v.brain", "words_of")}, "v.brain "},
     {"an id gone and another one new", {"", "", ID("words", "words_of")}, {"", "", ID("v.brain", "brain_of")}, "v.brain "},
+    {"an id more for a table library.json gave to another", {TABLE("words", COUNT), "", ID("a.words", "words_description")},
+     {TABLE("words", COUNT), "contract v.brain 1\ndefinition words 1\noperation words count status\n",
+      ID("a.words", "words_description")}, "v.brain "},
+    {"a table library.json did not know described first", {TABLE("log", COUNT), "", ID("a.words", "words_description")},
+     {TABLE("log", COUNT), "contract a.log 1\ndefinition log 1\noperation log count status\n",
+      ID("a.words", "words_description")}, ""},
+    {"a new id and its table in a header", {"", "", ""}, {TABLE("words", COUNT), "", ID("a.words", "words_description")}, "a.words "},
+    {"a new id and another table", {"", "", ""}, {TABLE("words", COUNT), "", ID("a.words", "word_description")}, "words a.words "},
+    {"an id gone where only the library is described", {"", "", ID("a.words", "") "\"description\": \"Words\""},
+     {"", "", ID("v.brain", "") "\"description\": \"Words\""}, "v.brain "},
     {"a function renamed", {"int one(void);", "", ""}, {"int two(void);", "", ""}, "two "},
 };
 
@@ -307,6 +323,23 @@ static void tells_what_is_new(void) {
         offers_release(&before);
         offers_release(&now);
     }
+}
+
+#if defined(_WIN32)
+#define QUOTED(command) "\"" command "\""
+#else
+#define QUOTED(command) command
+#endif
+
+static char *without_returns(const char *bytes) {
+    char *kept = text_copy(bytes, strlen(bytes));
+    size_t end = 0;
+    for (const char *at = bytes; *at != '\0'; at++) {
+        kept[end] = *at;
+        end += *at != '\r';
+    }
+    kept[end] = '\0';
+    return kept;
 }
 
 /* Whole checkouts, judged by the program itself with a list of its own. */
@@ -583,6 +616,10 @@ static void allows_a_name_in_some_files_only(void) {
     promote(&held);
     git(&held, "mv test/form.c old.c");
     judged(&held, "2 more 'acmebot' than on main", "or moved out of the files it is allowed in");
+    promote(&held);
+    write_lists(&held, "", "allow acme/core 1 acmebot in test/form because its format leaves later\n");
+    git(&held, "mv old.c test/form.c");
+    judged(&held, "'acmebot' stands more often in the files", "or moved into them past the bound");
     world_end(&held);
 }
 
@@ -628,6 +665,32 @@ static void refuses_a_dependency_above(void) {
     put(&held, "repo.json", "{\"dependencies\": [{\"url\": \"https://example.invalid/x\"}]}");
     judged(&held, "by url tells no layer", "a dependency by url");
     world_end(&held);
+}
+
+static void prints_the_users_to_look_for(void) {
+    static const struct {
+        const char *answer;
+        const char *wanted;
+    } cases[] = {
+        {"used acme/core a_table.get_all one/x:a.c two/y@next:b.c", "one/x HEAD a.c getall atable -\ntwo/y next b.c getall atable -\n"},
+        {"used acme/core words.count one/x:a.c two/y:b.c of a.words", "one/x HEAD a.c count words a.words\n"},
+        {"used acme/core a.words one/x:a.c two/y:b.c", "one/x HEAD a.c - a.words -\n"},
+        {"used acme/core a.facts/facts one/x:a.c two/y:b.c", "one/x HEAD a.c facts a.facts -\n"},
+    };
+    for (size_t at = 0; at < sizeof cases / sizeof cases[0]; at++) {
+        world held = world_begun();
+        text said = {0};
+        char *output = text_joined(held.folder, "/", "users.txt");
+        write_lists(&held, "", cases[at].answer);
+        run_or_stop(formatted(QUOTED("\"%s\" users \"%s\" > \"%s\""), checker, held.lists, output));
+        file_read(output, &said);
+        char *lines = without_returns(said.bytes);
+        expect(strstr(lines, cases[at].wanted) == lines, cases[at].answer);
+        free(lines);
+        free(output);
+        text_release(&said);
+        world_end(&held);
+    }
 }
 
 static void sees_a_rewritten_history_in_the_totals(void) {
@@ -689,6 +752,7 @@ int main(int argument_count, char **arguments) {
     reads_paths_that_look_like_an_answer_of_git();
     refuses_what_it_cannot_read();
     refuses_a_dependency_above();
+    prints_the_users_to_look_for();
     sees_a_rewritten_history_in_the_totals();
     judges_nothing_without_a_main();
     printf("%d failures\n", failures);

@@ -11,6 +11,8 @@ typedef struct {
     /** For each offer of `now`, the shape it was called before, or whether it is a contract nobody knew. */
     const offer **former;
     char *is_new_contract;
+    /** The symbols of the descriptions of the ids that are new in library.json. */
+    text_list new_symbols;
 } comparison;
 
 static int is_same(const char *first, const char *second) {
@@ -152,6 +154,23 @@ static int is_free_table(const offer_set *before, const char *table) {
     return found_offer(before, OFFER_SHAPE, table) != NULL;
 }
 
+/** Whether the symbol is that of the table's description, which every library names after the table. */
+static int describes(const char *symbol, const char *table) {
+    return starts_with(symbol, table) && is_same(symbol + strlen(table), "_description");
+}
+
+/** Whether library.json gave the table to an id before that still stands. */
+static int is_table_declared(const comparison *compared, const char *table) {
+    const offer_set *before = compared->before;
+    for (size_t at = 0; at < before->declared.count; at++) {
+        if (describes(before->declared_symbols.items[at], table) &&
+            offers_contract(compared->now, before->declared.items[at])) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 /** Whether a contract of now that was known, or an earlier new one, describes the table. */
 static int is_table_taken(const comparison *compared, size_t end, const char *table) {
     for (size_t at = 0; at < compared->now->count; at++) {
@@ -179,7 +198,8 @@ static int is_contract_new(comparison *compared, size_t at) {
         compared->is_spent[place_in(compared->before, former)] = 1;
         return 0;
     }
-    return !is_free_table(compared->before, table) || is_table_taken(compared, at, held->table);
+    return !is_free_table(compared->before, table) || is_table_declared(compared, table) ||
+           is_table_taken(compared, at, held->table);
 }
 
 static void find_new_contracts(comparison *compared) {
@@ -189,8 +209,52 @@ static void find_new_contracts(comparison *compared) {
     }
 }
 
+static void append_new(new_offer_list *into, const char *place, const char *key) {
+    for (size_t at = 0; at < into->count; at++) {
+        if (is_same(into->items[at].key, key)) {
+            return;
+        }
+    }
+    into->items = memory_grown(into->items, into->count + 1, sizeof *into->items);
+    into->items[into->count++] = (new_offer){place, key};
+}
+
+/** Whether an id that is gone stood for the same description, and no other new one was taken for it. */
+static int is_declared_anew(const comparison *compared, const char *symbol, text_list *spent) {
+    const offer_set *before = compared->before;
+    for (size_t at = 0; at < before->declared.count && symbol[0] != '\0'; at++) {
+        const char *former = before->declared.items[at];
+        if (is_same(before->declared_symbols.items[at], symbol) && !offers_contract(compared->now, former) &&
+            !list_holds(spent, former)) {
+            list_append(spent, former, strlen(former));
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void find_new_declared(comparison *compared, new_offer_list *into) {
+    const offer_set *now = compared->now;
+    text_list spent = {0};
+    for (size_t at = 0; at < now->declared.count; at++) {
+        const char *id = now->declared.items[at];
+        if (!offers_contract(compared->before, id) && found_offer(now, OFFER_CONTRACT, id) == NULL &&
+            !is_declared_anew(compared, now->declared_symbols.items[at], &spent)) {
+            const char *symbol = now->declared_symbols.items[at];
+            append_new(into, "library.json", id);
+            list_append(&compared->new_symbols, symbol, strlen(symbol));
+        }
+    }
+    list_release(&spent);
+}
+
 /** Whether a contract nobody knew describes the shape, so that the answer for the contract is one for the shape. */
 static int is_in_new_contract(const comparison *compared, const char *shape) {
+    for (size_t at = 0; at < compared->new_symbols.count; at++) {
+        if (describes(compared->new_symbols.items[at], shape)) {
+            return 1;
+        }
+    }
     for (size_t at = 0; at < compared->now->count; at++) {
         const offer *held = &compared->now->items[at];
         if (held->kind != OFFER_SHAPE || !is_same(held->key, shape) || is_copied(compared->now, held)) {
@@ -257,58 +321,27 @@ static int is_new(const comparison *compared, size_t at) {
     }
 }
 
-static void append_new(new_offer_list *into, const char *place, const char *key) {
-    for (size_t at = 0; at < into->count; at++) {
-        if (is_same(into->items[at].key, key)) {
-            return;
-        }
-    }
-    into->items = memory_grown(into->items, into->count + 1, sizeof *into->items);
-    into->items[into->count++] = (new_offer){place, key};
-}
-
-/** Whether an id that is gone stood for the same description, and no other new one was taken for it. */
-static int is_declared_anew(const comparison *compared, const char *symbol, text_list *spent) {
-    const offer_set *before = compared->before;
-    for (size_t at = 0; at < before->declared.count && symbol[0] != '\0'; at++) {
-        const char *former = before->declared.items[at];
-        if (is_same(before->declared_symbols.items[at], symbol) && !offers_contract(compared->now, former) &&
-            !list_holds(spent, former)) {
-            list_append(spent, former, strlen(former));
-            return 1;
-        }
-    }
-    return 0;
-}
-
-static void append_new_declared(const comparison *compared, new_offer_list *into) {
-    const offer_set *now = compared->now;
-    text_list spent = {0};
-    for (size_t at = 0; at < now->declared.count; at++) {
-        const char *id = now->declared.items[at];
-        if (!offers_contract(compared->before, id) && found_offer(now, OFFER_CONTRACT, id) == NULL &&
-            !is_declared_anew(compared, now->declared_symbols.items[at], &spent)) {
-            append_new(into, "library.json", id);
-        }
-    }
-    list_release(&spent);
-}
-
 new_offer_list novelty_between(const offer_set *before, const offer_set *now) {
-    comparison compared = {before, now, calloc(before->count + 1, 1), NULL, calloc(now->count + 1, 1)};
+    comparison compared = {before, now, calloc(before->count + 1, 1), NULL, calloc(now->count + 1, 1), {0}};
     compared.former = calloc(now->count + 1, sizeof *compared.former);
     new_offer_list found = {0};
+    new_offer_list declared = {0};
     if (compared.is_spent == NULL || compared.former == NULL || compared.is_new_contract == NULL) {
         abort();
     }
     match_renamed_shapes(&compared);
     find_new_contracts(&compared);
+    find_new_declared(&compared, &declared);
     for (size_t at = 0; at < now->count; at++) {
         if (is_new(&compared, at)) {
             append_new(&found, now->items[at].place, now->items[at].key);
         }
     }
-    append_new_declared(&compared, &found);
+    for (size_t at = 0; at < declared.count; at++) {
+        append_new(&found, declared.items[at].place, declared.items[at].key);
+    }
+    free(declared.items);
+    list_release(&compared.new_symbols);
     free(compared.is_spent);
     free(compared.is_new_contract);
     free(compared.former);

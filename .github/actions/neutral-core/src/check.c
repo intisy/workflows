@@ -158,6 +158,12 @@ static long raise_of(const core_check *check, const counted *found) {
     return is_bounded && outside > found->raise ? outside : found->raise;
 }
 
+/** Whether names moved into the files an allowance covers, more of them than it says. */
+static int is_overfull(const core_check *check, const counted *found) {
+    return found->covered_raise > 0 &&
+           !totals_are_allowed(check->repository, check->lists, check->self, found->item);
+}
+
 static void judge_names(core_check *check) {
     for (size_t at = 0; at < check->names.count; at++) {
         const counted *found = &check->names.items[at];
@@ -168,6 +174,13 @@ static void judge_names(core_check *check) {
                     "neutral-core: %ld more '%s' than on main, among these places. Fix: use an invented name, or leave "
                     "it with the one it serves; an ordinary word gets `unless <the word beside it>` in names.txt\n",
                     raise, found->item);
+            check->findings++;
+        } else if (raise <= 0 && is_overfull(check, found)) {
+            print_places(found);
+            fprintf(stderr,
+                    "neutral-core: '%s' stands more often in the files answers.txt allows it in than it says there. "
+                    "Fix: leave it where it was\n",
+                    found->item);
             check->findings++;
         }
     }

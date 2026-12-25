@@ -154,9 +154,15 @@ static size_t after_const(const char *code, size_t at) {
     return strncmp(code + at, "const ", 6) == 0 ? after_blanks(code, at + 6) : at;
 }
 
+/** Behind what may stand before the `*` of a function pointer: `CONVENTION` or `__attribute__((what))`. */
+static size_t after_convention(const char *code, size_t at) {
+    size_t end = after_blanks(code, name_end(code, at));
+    return end > at && code[end] == '(' ? after_blanks(code, after_parentheses(code, end)) : end;
+}
+
 /** The name of `(*name)(` or `(CONVENTION *name)(`, its end in `end`; NULL where none stands at `at`. */
 static char *pointer_name(const char *code, size_t at, size_t *end) {
-    size_t star = code[at] == '(' ? after_blanks(code, name_end(code, after_blanks(code, at + 1))) : at;
+    size_t star = code[at] == '(' ? after_convention(code, after_blanks(code, at + 1)) : at;
     if (code[at] != '(' || code[star] != '*') {
         return NULL;
     }
@@ -202,26 +208,34 @@ static size_t condition_end(const char *code, size_t at) {
     return at;
 }
 
+static size_t larger(size_t first, size_t second) {
+    return first > second ? first : second;
+}
+
 /**
  * Where the body ends that opens at `opened`, or 0 where it never does.
  *
  * @implNote Each half of a condition starts with the braces open before it, so a body two halves open closes once.
+ * After the condition the most that a half left open counts, since a later condition may close what one half opened.
  */
 static size_t body_end(const char *code, size_t opened) {
     size_t before_condition[32];
+    size_t deepest_half[32];
     size_t conditions = 0;
     size_t depth = 0;
     size_t at = opened;
     do {
         char held = code[at++];
         if (held == MARK_IF && conditions < sizeof before_condition / sizeof before_condition[0]) {
+            deepest_half[conditions] = 0;
             before_condition[conditions++] = depth;
         } else if (held == MARK_ELSE && conditions > 0) {
+            deepest_half[conditions - 1] = larger(deepest_half[conditions - 1], depth);
             depth = before_condition[conditions - 1];
         } else if (held == MARK_ELSE) {
             at = condition_end(code, at);
         } else if (held == MARK_ENDIF && conditions > 0) {
-            conditions--;
+            depth = larger(deepest_half[--conditions], depth);
         }
         depth += held == '{';
         depth -= held == '}';
@@ -453,13 +467,16 @@ static const char *id_at(const char *member) {
     return id == NULL ? json_text(member, "\"capability\"") : id;
 }
 
-/** The symbol stated after an id and before the next one, or an empty text. */
+/** The symbol stated after an id in the object the id stands in, or an empty text. */
 static const char *symbol_after(const char *id) {
-    for (const char *at = strchr(id, '"') + 1; *at != '\0' && id_at(at) == NULL; at++) {
-        const char *symbol = json_text(at, "\"description\"");
+    size_t depth = 0;
+    for (const char *at = strchr(id, '"') + 1; *at != '\0' && (depth > 0 || *at != '}'); at++) {
+        const char *symbol = depth == 0 ? json_text(at, "\"description\"") : NULL;
         if (symbol != NULL) {
             return symbol;
         }
+        depth += *at == '{';
+        depth -= *at == '}';
     }
     return "";
 }

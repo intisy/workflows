@@ -15,6 +15,8 @@ typedef struct {
     char *place;
     char *offered;
     user_place users[2];
+    /** The contract the offer stands in, by whose id a user may name it; empty where the answer tells none. */
+    char *contract;
 } used_answer;
 
 /**
