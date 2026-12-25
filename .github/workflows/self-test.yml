@@ -529,7 +529,8 @@ jobs:
         env:
           TOKEN: ${{ github.token }}
         run: |
-          if grep -rqF -e "$TOKEN" -e x-access-token siblings/workflows/.git; then
+          # The history of that repo holds the word x-access-token in its code, so its objects are searched for the token alone.
+          if grep -rqF -e "$TOKEN" siblings/workflows/.git || grep -rqF --exclude-dir=objects -e x-access-token siblings/workflows/.git; then
             echo "::error::the token was persisted under siblings/workflows/.git"
             exit 1
           fi
@@ -550,7 +551,8 @@ jobs:
           TOKEN: ${{ github.token }}
         run: |
           test "$(git -C siblings/workflows rev-parse HEAD)" = 99bb944752de04241ffae646e53ec17720c396d3
-          if grep -rqF -e "$TOKEN" -e x-access-token siblings/workflows/.git; then
+          # The history of that repo holds the word x-access-token in its code, so its objects are searched for the token alone.
+          if grep -rqF -e "$TOKEN" siblings/workflows/.git || grep -rqF --exclude-dir=objects -e x-access-token siblings/workflows/.git; then
             echo "::error::the token was persisted under siblings/workflows/.git"
             exit 1
           fi
