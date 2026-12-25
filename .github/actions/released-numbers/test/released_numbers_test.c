@@ -332,6 +332,17 @@ static void counts_what_a_program_is_built_from(void) {
     world_end(&held);
 }
 
+static void looks_for_what_is_left_out_where_the_number_stands(void) {
+    world held = world_begun("");
+    git(&held, "rm -q -r tests");
+    commit(&held);
+    accepted(&held, "host 0.9.0 kept", "a folder left out is gone, the number is the released one");
+    put_numbers(&held, "0.9.1", "0.2.0");
+    commit(&held);
+    refused(&held, "host is built without tests, which is neither a path nor a pin", "and one that is raised");
+    world_end(&held);
+}
+
 static void sees_moves_modes_and_removals(void) {
     world held = world_begun("");
     git(&held, "mv code.c tests/code.c");
@@ -566,6 +577,7 @@ int main(int argument_count, char **arguments) {
     reads_pins();
     refuses_a_change_under_a_released_number();
     counts_what_a_program_is_built_from();
+    looks_for_what_is_left_out_where_the_number_stands();
     sees_moves_modes_and_removals();
     compares_pins_and_not_what_else_stands_beside_them();
     refuses_a_record_that_is_not_true();

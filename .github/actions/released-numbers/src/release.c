@@ -266,8 +266,9 @@ static int is_clean(const char *repository) {
     text_list left = {0};
     int is_told = git_items(repository, OTHER_FILES, &left);
     if (!is_told || left.count > 0) {
-        fprintf(stderr, "released-numbers: %s holds other files than its last commit: %s\n", repository,
-                is_told ? left.items[0] : "git cannot tell which");
+        fprintf(stderr, "released-numbers: %s holds other files than its last commit: %s\n"
+                        "  Fix: commit or restore them, a released.txt that `after` wrote before it failed too\n",
+                repository, is_told ? left.items[0] : "git cannot tell which");
     }
     int is_clean = is_told && left.count == 0;
     list_release(&left);

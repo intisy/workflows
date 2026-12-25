@@ -157,10 +157,10 @@ static int mark_exceptions_at(const char *repository, const released_program *pr
     return is_told;
 }
 
-int are_exceptions_real(const char *repository, const released_program *program, const char *head) {
+int are_exceptions_real(const char *repository, const released_program *program, const char *head, const char *before) {
     text_list real = {0};
     int are_real = mark_exceptions_at(repository, program, head, &real) &&
-                   (!is_released(program) || mark_exceptions_at(repository, program, program->commit, &real));
+                   (before == NULL || mark_exceptions_at(repository, program, before, &real));
     for (size_t at = 0; are_real && at < program->without.count; at++) {
         if (!list_holds(&real, program->without.items[at])) {
             fprintf(stderr, "released-numbers: %s is built without %s, which is neither a path nor a pin\n",

@@ -91,7 +91,9 @@ program_verdict program_judged(const char *repository, const released_record *re
     if (is_released(program) && !is_commit_there(repository, program->commit)) {
         return released_commit_missing(repository, program);
     }
-    if (!are_exceptions_real(repository, program, head)) {
+    int is_raised = !is_released(program) ||
+                    (version_read(program->number, &released) && version_compared(&now, &released) > 0);
+    if (!are_exceptions_real(repository, program, head, is_raised ? NULL : program->commit)) {
         return PROGRAM_REFUSED;
     }
     if (!is_released(program)) {
@@ -100,10 +102,11 @@ program_verdict program_judged(const char *repository, const released_record *re
     if (!is_record_true(repository, program)) {
         return refused(program, "the commit it was released from says another number than " RECORD_FILE);
     }
-    version_read(program->number, &released);
-    int order = version_compared(&now, &released);
-    if (order < 0) {
+    if (is_raised) {
+        return PROGRAM_RAISED;
+    }
+    if (version_compared(&now, &released) < 0) {
         return refused(program, "its number is below the released one");
     }
-    return order > 0 ? PROGRAM_RAISED : compared(repository, record, program, head);
+    return compared(repository, record, program, head);
 }

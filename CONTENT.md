@@ -160,10 +160,9 @@ without host siblings/unused
 A number above the released one passes, one below it does not, and the same one passes only while nothing changed: no
 file, no file mode and no checkout that `repo.json` pins. A program is taken to be built from everything that no
 `without` takes out, so a new folder counts before anybody thinks of it, and a number may rise without need. Each line
-of the output repeats what a program is built without. The number of
-another program in the same file does not count, so a program that has that number built in is not asked for its own.
-What the check cannot see is a wrong `without`, a tool of the
-runner that changed, and a build flag given by hand: whoever changes such a flag raises the numbers.
+of the output repeats what a program is built without. The number of another program in the same file does not count, so
+a program that has that number built in is not asked for its own. What the check cannot see is a wrong `without`, a tool
+of the runner that changed, and a build flag given by hand: whoever changes such a flag raises the numbers.
 
 One command does the same for the last commit of a checkout:
 
@@ -185,8 +184,9 @@ program it holds. Both refuse a checkout with files its last commit does not hav
   recorded that release then, and a program that no record names. What it calls `kept` is taken from the last release
   and not built again. `VERDICTS` gets what it prints, with the commit of each checkout.
 - `AFTER` stands behind the finished release. It refuses one that holds another number than its checkout or not every
-  program, and a checkout that is no longer at the commit `BEFORE` named, and else writes the number and commit of each `raised` program into its `released.txt`, which is then
-  committed. Installing the release somewhere changes nothing here.
+  program, and a checkout that is no longer at the commit `BEFORE` named, and else writes the number and commit of each
+  `raised` program into its `released.txt`, which is then committed. Installing the release somewhere changes nothing
+  here. When it could write only some of the records, restore those before it runs again.
 
 ## Keeping a core repo neutral
 
