@@ -1,0 +1,45 @@
+name: Released numbers
+
+# Refuses a program that changed since its last release and still has that release's number. CONTENT.md says how a repo
+# is wired to it and what its released.txt holds.
+
+on:
+  workflow_call:
+    inputs:
+      commit:
+        description: 'The commit the caller pins this workflow to; the program is read there'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  numbers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout with the whole history
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Checkout the program
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: intisy/workflows
+          ref: ${{ inputs.commit }}
+          path: .released-numbers
+          persist-credentials: false
+
+      - name: Set up the pinned cmake
+        uses: intisy/workflows/.github/actions/setup-cmake@main
+        with:
+          version: '4.4.4'
+
+      - name: Refuse a change under a released number
+        shell: bash
+        run: >-
+          cmake -DREPOSITORY="$GITHUB_WORKSPACE" -DBUILD="$RUNNER_TEMP/build"
+          -P .released-numbers/.github/actions/released-numbers/check.cmake
