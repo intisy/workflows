@@ -9,5 +9,11 @@
 #   allow <core repo> <times> <name> [in <path start>] because <reason>
 #       How often a name may stand after all, such as to take back a cleanup: in the files whose path begins so, or in the
 #       whole repo. It counts once: when main holds that many, no more may come.
+used weivel/standard weivel_standard_read_contracts weivel/c@feature/contracts-inside:src/standard/contracts.c weivel/rust@feature/contracts-inside:src/standard/contracts.rs
+used weivel/standard weivel_standard_contract_named weivel/c@feature/contracts-inside:src/standard/contracts.c weivel/rust@feature/contracts-inside:src/standard/contracts.rs
+used weivel/standard weivel_standard_contracts_all weivel/rust@feature/contracts-inside:src/standard/contracts.rs weivel/typescript@feature/contracts-inside:src/standard/contracts.ts
+used weivel/standard weivel_standard_contracts_release weivel/c@feature/contracts-inside:src/standard/contracts.c weivel/rust@feature/contracts-inside:src/standard/contracts.rs
+used weivel/standard weivel_standard_library_check weivel/c@feature/contracts-inside:src/standard/contracts.c weivel/rust@feature/contracts-inside:src/standard/contracts.rs
+used weivel/standard weivel_standard_library_check_tables weivel/c@feature/contracts-inside:src/standard/contracts.c weivel/rust@feature/contracts-inside:src/standard/contracts.rs
 used forebay/forebay-library forebay.connector forebay/claude-code-proxy@development:src/plugin.ts forebay/opencode-proxy@development:src/plugin.ts
 allow forebay/forebay-library 928 anthropic in test/anthropic_ because test of a format that leaves with S-192
