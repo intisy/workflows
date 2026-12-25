@@ -1,11 +1,11 @@
 # The one command that builds released-numbers and runs it:
 #   cmake -DREPOSITORY=<checkout> [-DBUILD=<folder>] -P check.cmake
-#   cmake -DBEFORE=<last release> "-DREPOSITORIES=<checkout>;<checkout>" [-DVERDICTS=<file>] [-DBUILD=<folder>] -P check.cmake
-#   cmake -DAFTER=<release> "-DREPOSITORIES=<checkout>;<checkout>" [-DBUILD=<folder>] -P check.cmake
+#   cmake -DBEFORE=<last release> "-DREPOSITORIES=<checkout>;<checkout>" -DVERDICTS=<file> -P check.cmake
+#   cmake -DAFTER=<release> -DVERDICTS=<the file of BEFORE> [-DBUILD=<folder>] -P check.cmake
 if(BEFORE AND REPOSITORIES)
     set(arguments before ${BEFORE} ${REPOSITORIES})
-elseif(AFTER AND REPOSITORIES)
-    set(arguments after ${AFTER} ${REPOSITORIES})
+elseif(AFTER AND VERDICTS)
+    set(arguments after ${AFTER} ${VERDICTS})
 elseif(REPOSITORY)
     set(arguments check ${REPOSITORY})
 else()
@@ -20,7 +20,7 @@ execute_process(COMMAND ${CMAKE_COMMAND} -S ${CMAKE_CURRENT_LIST_DIR} -B ${BUILD
 execute_process(COMMAND ${CMAKE_COMMAND} --build ${BUILD} --config Release --target released-numbers
     OUTPUT_QUIET COMMAND_ERROR_IS_FATAL ANY)
 
-if(VERDICTS)
+if(BEFORE AND VERDICTS)
     set(output OUTPUT_FILE ${VERDICTS})
 endif()
 execute_process(COMMAND ${BUILD}/bin/released-numbers ${arguments} RESULT_VARIABLE answer ${output})

@@ -12,7 +12,8 @@ typedef enum {
 } program_verdict;
 
 /**
- * Judges a program at a commit and says each refusal. `number` gets what its file says, which the caller frees, or NULL.
+ * Judges a program at a commit and says each refusal. `number` gets what its file says, or NULL;
+ * the caller frees it.
  */
 program_verdict program_judged(const char *repository, const released_record *record, const released_program *program,
                                const char *head, char **number);

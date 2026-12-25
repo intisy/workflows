@@ -52,6 +52,7 @@ static int compared(const char *first, const char *second) {
 
 static void reads_versions(void) {
     static const char *const others[] = {"", "1", "1.2", "1.2.3.4", "1.2.x", "v1.2.3", "1.2.3-rc", "1..3",
+                                         "0.4.00", "01.0.0",
                                          "99999999999999999999999.0.0"};
     version read;
     for (size_t at = 0; at < sizeof others / sizeof others[0]; at++) {
@@ -99,6 +100,9 @@ static void reads_a_record(void) {
     expect(!is_read("program host 0.4.0 " FIRST " a x\nprogram host 0.4.0 " FIRST " a x\n"), "one id twice");
     expect(!is_read("program host 0.4.0 " FIRST " a x\nwithout guest tests\n"), "without for no program");
     expect(!is_read("programs host\n"), "an unknown line");
+    expect(is_read("retired host 0.4.0\n"), "a repo that has only retired programs");
+    expect(!is_read("retired host\n") && !is_read("retired host 0.4.0\nretired host 0.5.0\n"),
+           "retired without a number, or twice");
 }
 
 static void rewrites_one_program_only(void) {
@@ -224,6 +228,14 @@ static void world_end(world *held) {
     free(held->repository);
 }
 
+static char *read_from(const char *folder, const char *name) {
+    text held = {0};
+    char *path = text_joined(folder, "/", name);
+    file_read(path, &held);
+    free(path);
+    return held.bytes;
+}
+
 static void drop_carriage_returns(char *bytes) {
     char *kept = bytes;
     for (; *bytes != '\0'; bytes++) {
@@ -257,15 +269,25 @@ static void checked(const world *held, int wanted_green, const char *wanted, con
     free(arguments);
 }
 
-/** Runs `before` or `after` for the checkout, and a second one when given, with a release of these lines. */
-static void released(const world *held, const world *second, const char *command, const char *lines, int wanted_green,
-                     const char *wanted, const char *what) {
+/** Runs `before` for the checkout, and a second one when given; what it prints is kept for `after`. */
+static void begun(const world *held, const world *second, const char *lines, int wanted_green, const char *wanted,
+                  const char *what) {
     write_to(held->folder, "release.txt", lines);
     char *more = second == NULL ? formatted("") : formatted("\"%s\"", second->repository);
-    char *arguments = formatted("%s \"%s/release.txt\" \"%s\" %s", command, held->folder, held->repository, more);
+    char *arguments = formatted("before \"%s/release.txt\" \"%s\" %s", held->folder, held->repository, more);
     expect_said(held, arguments, wanted_green, wanted, what);
+    char *said = read_from(held->folder, "said.txt");
+    write_to(held->folder, "begun.txt", said);
+    free(said);
     free(arguments);
     free(more);
+}
+
+static void made(const world *held, const char *lines, int wanted_green, const char *wanted, const char *what) {
+    write_to(held->folder, "release.txt", lines);
+    char *arguments = formatted("after \"%s/release.txt\" \"%s/begun.txt\"", held->folder, held->folder);
+    expect_said(held, arguments, wanted_green, wanted, what);
+    free(arguments);
 }
 
 static void accepted(const world *held, const char *wanted, const char *what) {
@@ -338,7 +360,7 @@ static void compares_pins_and_not_what_else_stands_beside_them(void) {
     put(&held, "repo.json", "{\"format\": 3, \"dependencies\": \"none\"}");
     put_numbers(&held, "0.9.0", "0.2.0");
     commit(&held);
-    refused(&held, "what changed since its release cannot be told", "pins that cannot be read");
+    refused(&held, "the dependencies of repo.json cannot be read", "pins that cannot be read");
     world_end(&held);
 }
 
@@ -375,43 +397,55 @@ static void tells_a_cut_history_from_a_wrong_record(void) {
     world_end(&held);
 }
 
-static char *record_of(const world *held) {
-    text record = {0};
-    char *path = text_joined(held->repository, "/", "released.txt");
-    file_read(path, &record);
-    free(path);
-    return record.bytes;
-}
+static const char RELEASED[] = "host 0.9.0\nguest 0.2.0\n";
 
 static void records_a_release(void) {
     world held = world_begun("");
-    put(&held, "code.c", "int other;\n");
-    commit(&held);
-    released(&held, NULL, "after", "host 0.9.0\nguest 0.2.0\n", 0, "host changed since", "a refused state");
-    put(&held, "code.c", "int code;\n");
     put_numbers(&held, "1.0.0", "0.2.0");
     commit(&held);
-    released(&held, NULL, "after", "host 0.9.0\nguest 0.2.0\n", 0,
-             "host: the release holds 0.9.0, and its checkout says 1.0.0",
-             "a release with another number");
-    released(&held, NULL, "after", "host 1.0.0\n", 0, "guest: the release holds none", "a release without one of them");
-    released(&held, NULL, "after", "host 1.0.0\nguest 0.2.0\nstranger 0.1.0\n", 0,
-             "stranger stands in the released.txt of none",
-             "a release with a stranger");
+    begun(&held, NULL, RELEASED, 1, "guest 0.2.0 kept", "a release begins");
+    made(&held, RELEASED, 0, "host: the release holds 0.9.0, and its checkout says 1.0.0", "another number");
+    made(&held, "host 1.0.0\n", 0, "guest: the release holds none", "a release without one of them");
+    made(&held, "host 1.0.0\nguest 0.2.0\nstranger 0.1.0\n", 0, "stranger stands in the released.txt of none",
+         "a release with a stranger");
     git(&held, "diff --quiet HEAD");
     char *head = git_line(held.repository, "rev-parse HEAD");
-    released(&held, NULL, "after", "host 1.0.0\nguest 0.2.0\n", 1, "host 1.0.0 raised", "a release");
-    char *record = record_of(&held);
+    made(&held, "host 1.0.0\nguest 0.2.0\n", 1, "host 1.0.0 raised", "a release");
+    char *record = read_from(held.repository, "released.txt");
     char *host = formatted("program host 1.0.0 %s ", head);
     char *guest = strstr(record, "program guest 0.2.0 ");
     expect(strstr(record, host) != NULL && guest != NULL && strstr(guest, head) == NULL,
            "the raised one gets the commit, the kept one keeps its own");
     commit(&held);
     accepted(&held, "host 1.0.0 kept", "the record is no change of a program");
-    released(&held, NULL, "before", "host 1.0.0\nguest 0.2.0\n", 1, "host 1.0.0 kept", "the next release begins");
+    begun(&held, NULL, "host 1.0.0\nguest 0.2.0\n", 1, "host 1.0.0 kept", "the next release begins");
     free(host);
     free(record);
     free(head);
+    world_end(&held);
+}
+
+static void records_only_what_was_built(void) {
+    world held = world_begun("");
+    put_numbers(&held, "1.0.0", "0.2.1");
+    commit(&held);
+    begun(&held, NULL, RELEASED, 1, "host 1.0.0 raised", "a release begins");
+    put(&held, "code.c", "int other;\n");
+    made(&held, "host 1.0.0\nguest 0.2.1\n", 0, "holds other files than its last commit:  M code.c",
+         "a file changed while it was built");
+    begun(&held, NULL, RELEASED, 0, "holds other files than its last commit", "one changed before it is built");
+    git(&held, "checkout -q code.c");
+    put(&held, "more.c", "int more;\n");
+    begun(&held, NULL, RELEASED, 0, "holds other files than its last commit: ?? more.c", "one added");
+    git(&held, "clean -q -f");
+    begun(&held, NULL, RELEASED, 1, "host 1.0.0 raised", "a clean checkout");
+    put(&held, "code.c", "int other;\n");
+    commit(&held);
+    made(&held, "host 1.0.0\nguest 0.2.1\n", 0, "when the release began and is at", "a later commit");
+    put(&held, "code.c", "int another;\n");
+    commit(&held);
+    begun(&held, NULL, "host 0.9.1\nguest 0.2.0\n", 0, "the last release holds 0.9.1", "a refused beginning");
+    made(&held, "host 1.0.0\nguest 0.2.1\n", 0, "is not what `before` printed when it passed", "leads to no record");
     world_end(&held);
 }
 
@@ -420,49 +454,103 @@ static void begins_only_after_a_recorded_release(void) {
     put(&held, "code.c", "int code 0.1.0;\n");
     put_numbers(&held, "0.9.1", "0.2.1");
     commit(&held);
-    released(&held, NULL, "before", "host 0.9.0\nguest 0.2.0\n", 1, "new 0.1.0 raised",
-             "the release the record tells of");
-    released(&held, NULL, "before", "host 0.9.1\nguest 0.2.0\n", 0,
-             "host: the last release holds 0.9.1, and its checkout says 0.9.0",
-             "a release nobody recorded");
-    released(&held, NULL, "before", "host 0.9.0\nguest 0.2.0\nnew 0.1.0\n", 0,
-             "new: the last release holds 0.1.0, and its checkout says it was never released",
-             "a first release nobody recorded");
-    released(&held, NULL, "before", "host 0.9.0\n", 0, "guest: the last release holds none", "a record of no release");
-    released(&held, NULL, "before", "host 0.9.0\nguest 0.2.0\nstranger 0.1.0\n", 0,
-             "stranger stands in the released.txt of none",
-             "a program in no record");
-    released(&held, NULL, "before", "host 0.9.0\nhost 0.9.0\n", 0, "one line `<id> <number>` for each", "one id twice");
-    released(&held, NULL, "before", "\n", 0, "names no program", "an empty release");
+    begun(&held, NULL, RELEASED, 1, "new 0.1.0 raised", "the release the record tells of");
+    begun(&held, NULL, "host 0.9.1\nguest 0.2.0\n", 0,
+          "host: the last release holds 0.9.1, and its checkout says 0.9.0",
+          "a release nobody recorded");
+    begun(&held, NULL, "host 0.9.0\nguest 0.2.0\nnew 0.1.0\n", 0,
+          "new: the last release holds 0.1.0, and its checkout says it was never released",
+          "a first release nobody recorded");
+    begun(&held, NULL, "host 0.9.0\n", 0, "guest: the last release holds none", "a record of no release");
+    begun(&held, NULL, "host 0.9.0\nguest 0.2.0\nstranger 0.1.0\n", 0, "stranger stands in the released.txt of none",
+          "a program in no record");
+    begun(&held, NULL, "host 0.9.0\nhost 0.9.0\n", 0, "one line `<id> <number>` for each", "one id twice");
+    begun(&held, NULL, "\n", 0, "names no program", "an empty release");
     expect_said(&held, "before nowhere.txt .", 0, "cannot be read", "no such file");
+    world_end(&held);
+}
+
+static void put_host_and(const world *held, const char *more) {
+    char *first = git_line(held->repository, "rev-list --max-parents=0 HEAD");
+    char *record = formatted("program host 0.9.0 %s numbers.cmake set(HOST_VERSION\nwithout * tests\n%s", first, more);
+    put(held, "released.txt", record);
+    commit(held);
+    free(record);
+    free(first);
+}
+
+static void lets_a_program_leave_a_release(void) {
+    world held = world_begun("");
+    put_host_and(&held, "");
+    begun(&held, NULL, RELEASED, 0, "guest stands in the released.txt of none", "a program gone without a word");
+    put_host_and(&held, "retired guest 0.1.0\n");
+    begun(&held, NULL, RELEASED, 0, "guest: the last release holds 0.2.0, and its checkout says 0.1.0",
+          "retired with another number");
+    put_host_and(&held, "retired guest 0.2.0\n");
+    begun(&held, NULL, RELEASED, 1, "host 0.9.0 kept", "retired");
+    made(&held, RELEASED, 0, "guest stands in the released.txt of none", "a release that still holds it");
+    made(&held, "host 0.9.0\n", 1, "host 0.9.0 kept", "a release without it");
+    begun(&held, NULL, "host 0.9.0\n", 1, "host 0.9.0 kept", "and the one after");
+    put_host_and(&held, "retired guest 0.2.0\nprogram guest - - numbers.cmake set(GUEST_VERSION\n");
+    refused(&held, "guest was retired with 0.2.0 and comes back with 0.2.0", "a number used again");
+    put_numbers(&held, "0.9.0", "0.3.0");
+    commit(&held);
+    begun(&held, NULL, "host 0.9.0\n", 1, "guest 0.3.0 raised", "one that comes back");
+    begun(&held, NULL, RELEASED, 1, "guest 0.3.0 raised", "one that moves to another record");
     world_end(&held);
 }
 
 static void judges_all_checkouts_of_a_release(void) {
     world first = world_begun("");
     world second = world_begun("");
-    released(&first, &second, "before", "host 0.9.0\nguest 0.2.0\n", 0,
-             "host stands in the released.txt of more than one",
-             "one id in two records");
+    begun(&first, &second, RELEASED, 0, "host stands in the released.txt of more than one", "one id in two records");
     put(&second, "numbers.cmake", "third 0.3.0\n");
     commit(&second);
     char *head = git_line(second.repository, "rev-parse HEAD");
     char *record = formatted("program third 0.3.0 %s numbers.cmake third\n", head);
     put(&second, "released.txt", record);
     commit(&second);
-    released(&first, &second, "before", "host 0.9.0\nguest 0.2.0\nthird 0.3.0\n", 1, "third 0.3.0 kept",
-             "two checkouts");
-    put(&second, "code.c", "int other;\n");
-    commit(&second);
     put_numbers(&first, "1.0.0", "0.2.0");
     commit(&first);
-    released(&first, &second, "after", "host 1.0.0\nguest 0.2.0\nthird 0.3.0\n", 0, "third changed since",
-             "one of them refused");
+    begun(&first, &second, "host 0.9.0\nguest 0.2.0\nthird 0.3.0\n", 1, "third 0.3.0 kept", "two checkouts");
+    put(&second, "code.c", "int other;\n");
+    commit(&second);
+    made(&first, "host 1.0.0\nguest 0.2.0\nthird 0.3.0\n", 0, "third changed since", "one of them refused");
     git(&first, "diff --quiet HEAD");
     free(record);
     free(head);
     world_end(&first);
     world_end(&second);
+}
+
+static void misses_no_silent_change(void) {
+    world held = world_begun("");
+    git(&held, "update-index --add --cacheinfo 160000," FIRST ",vendored");
+    put(&held, ".gitmodules", "[submodule \"vendored\"]\n\tpath = vendored\n\turl = nowhere\n\tignore = all\n");
+    git(&held, "add .gitmodules released.txt");
+    git(&held, "commit -q -m change");
+    put_record(&held, "0.9.0", "");
+    git(&held, "add released.txt");
+    git(&held, "commit -q -m change");
+    accepted(&held, "host 0.9.0 kept", "a submodule");
+    git(&held, "update-index --cacheinfo 160000," SECOND ",vendored");
+    git(&held, "commit -q -m change");
+    refused(&held, "    vendored", "another commit of a submodule that git is told to ignore");
+    world_end(&held);
+    held = world_begun("");
+    char *path = text_joined(held.repository, "/", "repo.json");
+    FILE *file = fopen(path, "ab");
+    expect(file != NULL && fputc(0, file) == 0 && fclose(file) == 0, "a NUL byte behind the pins");
+    commit(&held);
+    refused(&held, "repo.json at ", "pins that are no text are not taken for none");
+    free(path);
+    world_end(&held);
+    held = world_begun("program new - - code.c int code\nwithout new nowhere\n");
+    put(&held, "code.c", "int code 0.1.0;\n");
+    put_numbers(&held, "1.0.0", "1.0.0");
+    commit(&held);
+    refused(&held, "new is built without nowhere", "a path that is not there, for a program never released");
+    world_end(&held);
 }
 
 int main(int argument_count, char **arguments) {
@@ -483,7 +571,10 @@ int main(int argument_count, char **arguments) {
     refuses_a_record_that_is_not_true();
     tells_a_cut_history_from_a_wrong_record();
     records_a_release();
+    records_only_what_was_built();
     begins_only_after_a_recorded_release();
+    lets_a_program_leave_a_release();
+    misses_no_silent_change();
     judges_all_checkouts_of_a_release();
     printf("%d failures\n", failures);
     return failures == 0 ? 0 : 1;

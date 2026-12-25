@@ -21,9 +21,22 @@ typedef struct {
     text_list without;
 } released_program;
 
+/** Programs by id and the number each has, side by side. */
+typedef struct {
+    text_list ids;
+    text_list numbers;
+} number_list;
+
+void numbers_append(number_list *into, const char *id, const char *number);
+/** The number of a program, NULL for one that is not there. */
+const char *numbers_find(const number_list *numbers, const char *id);
+void numbers_release(number_list *released);
+
 typedef struct {
     released_program *programs;
     size_t count;
+    /** The programs no release holds any more, each with the last number it had. */
+    number_list retired;
 } released_record;
 
 /** Reads the text of a released.txt; 0, saying the line, for one that cannot be. */

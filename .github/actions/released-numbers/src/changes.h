@@ -3,8 +3,11 @@
 
 #include "record.h"
 
-/** The text of one file at a commit; NULL when it is not there, is no text or git refused. The caller frees it. */
-char *file_at(const char *repository, const char *commit, const char *path);
+/** Reads one file at a commit; unreadable is what git refuses to tell and what is no text. The caller releases it. */
+file_outcome file_at(const char *repository, const char *commit, const char *path, text *into);
+
+/** Whether each path a program is built without is one, at `head` or in its release; says each that is not. */
+int are_exceptions_real(const char *repository, const released_program *program, const char *head);
 
 /**
  * Lists what differs between the commit a program was released from and `head` and belongs to it: files with their

@@ -12,12 +12,13 @@
 static number_outcome number_at(const char *repository, const char *commit, const released_program *program,
                                 char **into) {
     number_place place = {0};
-    char *bytes = file_at(repository, commit, program->file);
-    number_outcome outcome = bytes == NULL ? NUMBER_MISSING : number_find(bytes, program->before, &place);
+    text held = {0};
+    int is_read = file_at(repository, commit, program->file, &held) == FILE_READ;
+    number_outcome outcome = is_read ? number_find(held.bytes, program->before, &place) : NUMBER_MISSING;
     if (outcome == NUMBER_FOUND) {
-        *into = text_copy(bytes + place.at, place.length);
+        *into = text_copy(held.bytes + place.at, place.length);
     }
-    free(bytes);
+    text_release(&held);
     return outcome;
 }
 
@@ -87,11 +88,14 @@ program_verdict program_judged(const char *repository, const released_record *re
                 outcome == NUMBER_TWICE ? "more than one number" : "no number MAJOR.MINOR.PATCH", program->before);
         return PROGRAM_REFUSED;
     }
+    if (is_released(program) && !is_commit_there(repository, program->commit)) {
+        return released_commit_missing(repository, program);
+    }
+    if (!are_exceptions_real(repository, program, head)) {
+        return PROGRAM_REFUSED;
+    }
     if (!is_released(program)) {
         return PROGRAM_RAISED;
-    }
-    if (!is_commit_there(repository, program->commit)) {
-        return released_commit_missing(repository, program);
     }
     if (!is_record_true(repository, program)) {
         return refused(program, "the commit it was released from says another number than " RECORD_FILE);

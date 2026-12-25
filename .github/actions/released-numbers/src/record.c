@@ -19,6 +19,25 @@ static int is_commit(const char *word) {
     return strlen(word) == COMMIT_LENGTH && strspn(word, "0123456789abcdef") == COMMIT_LENGTH;
 }
 
+void numbers_append(number_list *into, const char *id, const char *number) {
+    list_append(&into->ids, id, strlen(id));
+    list_append(&into->numbers, number, strlen(number));
+}
+
+const char *numbers_find(const number_list *numbers, const char *id) {
+    for (size_t at = 0; at < numbers->ids.count; at++) {
+        if (strcmp(numbers->ids.items[at], id) == 0) {
+            return numbers->numbers.items[at];
+        }
+    }
+    return NULL;
+}
+
+void numbers_release(number_list *released) {
+    list_release(&released->ids);
+    list_release(&released->numbers);
+}
+
 /** Both words are there, or neither for a program that no release holds yet. */
 static int is_release(const char *number, const char *commit) {
     version read;
@@ -72,6 +91,18 @@ static int read_exception(const char *line, const text_list *words, released_rec
     return taken > 0 || said(line, "no program above it has that id");
 }
 
+static int read_retired(const char *line, const text_list *words, released_record *into) {
+    version number;
+    if (words->count != 3 || !version_read(words->items[WORD_NUMBER], &number)) {
+        return said(line, "retired needs an id and the last number, MAJOR.MINOR.PATCH");
+    }
+    if (numbers_find(&into->retired, words->items[WORD_ID]) != NULL) {
+        return said(line, "the program is retired already");
+    }
+    numbers_append(&into->retired, words->items[WORD_ID], words->items[WORD_NUMBER]);
+    return 1;
+}
+
 static int read_line(const char *line, released_record *into) {
     text_list words = line_words(line);
     int is_read = 1;
@@ -79,8 +110,10 @@ static int read_line(const char *line, released_record *into) {
         is_read = read_program(line, &words, into);
     } else if (words.count > 0 && strcmp(words.items[WORD_KIND], "without") == 0) {
         is_read = read_exception(line, &words, into);
+    } else if (words.count > 0 && strcmp(words.items[WORD_KIND], "retired") == 0) {
+        is_read = read_retired(line, &words, into);
     } else if (words.count > 0) {
-        is_read = said(line, "a line begins with program, without or #");
+        is_read = said(line, "a line begins with program, without, retired or #");
     }
     list_release(&words);
     return is_read;
@@ -97,7 +130,7 @@ int record_read(const char *bytes, released_record *into) {
         is_read = read_line(lines.items[at], into);
     }
     list_release(&lines);
-    if (is_read && into->count == 0) {
+    if (is_read && into->count == 0 && into->retired.ids.count == 0) {
         fprintf(stderr, "released-numbers: %s names no program\n", RECORD_FILE);
         return 0;
     }
@@ -115,6 +148,7 @@ void record_release(released_record *released) {
         list_release(&program->without);
     }
     free(released->programs);
+    numbers_release(&released->retired);
     memset(released, 0, sizeof *released);
 }
 

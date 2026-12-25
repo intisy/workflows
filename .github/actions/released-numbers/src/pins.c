@@ -126,8 +126,8 @@ int pins_read(const char *bytes, pin_list *into) {
         at = at != NULL && *at == ',' ? past_blanks(at + 1) : at;
     }
     if (at == NULL || *at != ']') {
-        fprintf(stderr, "released-numbers: the dependencies of %s cannot be read, each needs an id, a commit and a path\n",
-                PINS_FILE);
+        fprintf(stderr, "released-numbers: the dependencies of %s cannot be read, each needs an id, a commit and, for "
+                        "this check, a path\n", PINS_FILE);
         return 0;
     }
     return 1;

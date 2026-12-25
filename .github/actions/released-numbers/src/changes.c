@@ -7,18 +7,19 @@
 #include "git.h"
 #include "pins.h"
 
-char *file_at(const char *repository, const char *commit, const char *path) {
+#define RAW_CHANGES "diff --raw -z --no-renames --no-abbrev --no-ext-diff --ignore-submodules=none"
+
+file_outcome file_at(const char *repository, const char *commit, const char *path, text *into) {
     text_list paths = {0};
     git_file file = {0};
-    char *held = NULL;
     list_append(&paths, path, strlen(path));
-    if (git_files_at(repository, commit, &paths, &file) && file.is_there &&
-        strlen(file.held.bytes) == file.held.length) {
-        held = text_copy(file.held.bytes, file.held.length);
-    }
-    text_release(&file.held);
+    int is_told = git_files_at(repository, commit, &paths, &file);
     list_release(&paths);
-    return held;
+    *into = file.held;
+    if (!is_told || (file.is_there && strlen(into->bytes) != into->length)) {
+        return FILE_UNREADABLE;
+    }
+    return file.is_there ? FILE_READ : FILE_MISSING;
 }
 
 static int is_within(const char *path, const char *folder) {
@@ -57,16 +58,17 @@ static int holds_a_number(const released_record *record, const char *path) {
 
 static int is_same_but_for_numbers(const char *repository, const released_record *record, const char *first,
                                    const char *second, const char *path) {
-    char *before = file_at(repository, first, path);
-    char *after = file_at(repository, second, path);
-    int is_same = 0;
-    if (before != NULL && after != NULL) {
-        take_numbers_out(record, path, before);
-        take_numbers_out(record, path, after);
-        is_same = strcmp(before, after) == 0;
+    text before = {0};
+    text after = {0};
+    int is_same = file_at(repository, first, path, &before) == FILE_READ &&
+                  file_at(repository, second, path, &after) == FILE_READ;
+    if (is_same) {
+        take_numbers_out(record, path, before.bytes);
+        take_numbers_out(record, path, after.bytes);
+        is_same = strcmp(before.bytes, after.bytes) == 0;
     }
-    free(before);
-    free(after);
+    text_release(&before);
+    text_release(&after);
     return is_same;
 }
 
@@ -79,7 +81,7 @@ static int changed_files(const char *repository, const released_record *record, 
                          const char *head, text_list *into) {
     text_list answers = {0};
     char *range = text_joined(program->commit, " ", head);
-    char *arguments = text_joined("diff --raw -z --no-renames --no-abbrev --no-ext-diff", " ", range);
+    char *arguments = text_joined(RAW_CHANGES, " ", range);
     int answered = git_items(repository, arguments, &answers);
     for (size_t at = 0; at + 1 < answers.count; at += 2) {
         const char *path = answers.items[at + 1];
@@ -96,9 +98,13 @@ static int changed_files(const char *repository, const released_record *record, 
 }
 
 static int pins_of(const char *repository, const char *commit, pin_list *into) {
-    char *bytes = file_at(repository, commit, PINS_FILE);
-    int is_read = bytes == NULL || pins_read(bytes, into);
-    free(bytes);
+    text held = {0};
+    file_outcome outcome = file_at(repository, commit, PINS_FILE, &held);
+    int is_read = outcome == FILE_MISSING || (outcome == FILE_READ && pins_read(held.bytes, into));
+    if (outcome == FILE_UNREADABLE) {
+        fprintf(stderr, "released-numbers: %s at %s cannot be read as text\n", PINS_FILE, commit);
+    }
+    text_release(&held);
     return is_read;
 }
 
@@ -136,18 +142,33 @@ static int is_file_or_folder(const char *repository, const char *commit, const c
     return is_there;
 }
 
-static int are_exceptions_real(const char *repository, const released_program *program, const char *head,
-                               const pin_list *before, const pin_list *after) {
-    int are_real = 1;
-    for (size_t at = 0; at < program->without.count; at++) {
+/** Marks what a commit holds of the paths a program is built without, as a file, a folder or a pin. */
+static int mark_exceptions_at(const char *repository, const released_program *program, const char *commit,
+                              text_list *into) {
+    pin_list pins = {0};
+    int is_told = pins_of(repository, commit, &pins);
+    for (size_t at = 0; is_told && at < program->without.count; at++) {
         const char *path = program->without.items[at];
-        if (pins_at(before, path) == NULL && pins_at(after, path) == NULL &&
-            !is_file_or_folder(repository, head, path) && !is_file_or_folder(repository, program->commit, path)) {
+        if (pins_at(&pins, path) != NULL || is_file_or_folder(repository, commit, path)) {
+            list_append(into, path, strlen(path));
+        }
+    }
+    pins_release(&pins);
+    return is_told;
+}
+
+int are_exceptions_real(const char *repository, const released_program *program, const char *head) {
+    text_list real = {0};
+    int are_real = mark_exceptions_at(repository, program, head, &real) &&
+                   (!is_released(program) || mark_exceptions_at(repository, program, program->commit, &real));
+    for (size_t at = 0; are_real && at < program->without.count; at++) {
+        if (!list_holds(&real, program->without.items[at])) {
             fprintf(stderr, "released-numbers: %s is built without %s, which is neither a path nor a pin\n",
-                    program->id, path);
+                    program->id, program->without.items[at]);
             are_real = 0;
         }
     }
+    list_release(&real);
     return are_real;
 }
 
@@ -155,8 +176,7 @@ int changes_since(const char *repository, const released_record *record, const r
                   const char *head, text_list *into) {
     pin_list before = {0};
     pin_list after = {0};
-    int is_told = pins_of(repository, program->commit, &before) && pins_of(repository, head, &after) &&
-                  are_exceptions_real(repository, program, head, &before, &after);
+    int is_told = pins_of(repository, program->commit, &before) && pins_of(repository, head, &after);
     if (is_told) {
         compare_pins(program, &before, &after, into);
         is_told = changed_files(repository, record, program, head, into);

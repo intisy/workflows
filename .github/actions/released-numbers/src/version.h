@@ -7,7 +7,7 @@ typedef struct {
     unsigned long parts[3];
 } version;
 
-/** Reads `MAJOR.MINOR.PATCH` and nothing after it; 0 for any other text. */
+/** Reads `MAJOR.MINOR.PATCH` and nothing after it, no part with a zero before it; 0 for any other text. */
 int version_read(const char *written, version *into);
 
 /** Below, at or above 0 as the first is below, equal to or above the second. */

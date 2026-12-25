@@ -18,7 +18,8 @@ int version_read(const char *written, version *into) {
         size_t length = strspn(written, DIGITS);
         errno = 0;
         into->parts[part] = strtoul(written, NULL, 10);
-        if (length == 0 || errno != 0 || written[length] != (part < 2 ? '.' : '\0')) {
+        int is_number = length == 1 || (length > 1 && written[0] != '0');
+        if (!is_number || errno != 0 || written[length] != (part < 2 ? '.' : '\0')) {
             return 0;
         }
         written += length + 1;
