@@ -236,6 +236,12 @@ static char *read_from(const char *folder, const char *name) {
     return held.bytes;
 }
 
+static void remove_from(const char *folder, const char *name) {
+    char *path = text_joined(folder, "/", name);
+    remove(path);
+    free(path);
+}
+
 static void drop_carriage_returns(char *bytes) {
     char *kept = bytes;
     for (; *bytes != '\0'; bytes++) {
@@ -429,6 +435,14 @@ static void records_a_release(void) {
            "the raised one gets the commit, the kept one keeps its own");
     commit(&held);
     accepted(&held, "host 1.0.0 kept", "the record is no change of a program");
+    begun(&held, NULL, "host 1.0.0\nguest 0.2.0\n", 1, "host 1.0.0 kept", "a release with nothing raised");
+    remove_from(held.repository, "released.txt");
+    git(&held, "-c core.autocrlf=true checkout -q released.txt");
+    git(&held, "config core.autocrlf true");
+    made(&held, "host 1.0.0\nguest 0.2.0\n", 1, "host 1.0.0 kept", "is made");
+    char *left = read_from(held.repository, "released.txt");
+    expect(strchr(left, '\r') != NULL, "and leaves the record as it lies there");
+    free(left);
     begun(&held, NULL, "host 1.0.0\nguest 0.2.0\n", 1, "host 1.0.0 kept", "the next release begins");
     free(host);
     free(record);

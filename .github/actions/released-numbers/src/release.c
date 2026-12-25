@@ -247,7 +247,19 @@ static char *record_of_release(const checkout *held) {
     return written;
 }
 
+static int is_any_raised(const checkout *held) {
+    int is_raised = 0;
+    for (size_t at = 0; at < held->record.count; at++) {
+        is_raised = is_raised || held->verdicts[at] == PROGRAM_RAISED;
+    }
+    return is_raised;
+}
+
+/** Writes the record of a checkout with a raised program; any other keeps the file it has, its line ends included. */
 static int record_written(const checkout *held) {
+    if (!is_any_raised(held)) {
+        return 1;
+    }
     char *bytes = record_of_release(held);
     char *path = text_joined(held->repository, "/", RECORD_FILE);
     FILE *file = fopen(path, "wb");
