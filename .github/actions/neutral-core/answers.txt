@@ -15,5 +15,9 @@ used weivel/standard weivel_standard_contracts_all weivel/rust@feature/contracts
 used weivel/standard weivel_standard_contracts_release weivel/c@feature/contracts-inside:src/standard/contracts.c weivel/rust@feature/contracts-inside:src/standard/contracts.rs
 used weivel/standard weivel_standard_library_check weivel/c@feature/contracts-inside:src/standard/contracts.c weivel/rust@feature/contracts-inside:src/standard/contracts.rs
 used weivel/standard weivel_standard_library_check_tables weivel/c@feature/contracts-inside:src/standard/contracts.c weivel/rust@feature/contracts-inside:src/standard/contracts.rs
+# Both users of the next two are tests: each loads its own library into a host in C, as every such host has to that loads
+# a described library. No finished program outside of weivel/c uses them yet.
+used weivel/c weivel_c_contracts_reader spisor/library@feature/contracts-inside:runtime/test/weivel_host_load_test.c forebay/forebay-library@feature/contracts-inside:test/weivel_host_load_test.c
+used weivel/c weivel_c_standard_contracts_reader spisor/library@feature/contracts-inside:runtime/test/weivel_host_load_test.c forebay/forebay-library@feature/contracts-inside:test/weivel_host_load_test.c
 used forebay/forebay-library forebay.connector forebay/claude-code-proxy@development:src/plugin.ts forebay/opencode-proxy@development:src/plugin.ts
 allow forebay/forebay-library 928 anthropic in test/anthropic_ because test of a format that leaves with S-192
