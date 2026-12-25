@@ -10,6 +10,8 @@ typedef struct {
     const char *repository;
     const decision_lists *lists;
     const layered_repo *self;
+    /** What the counted files' paths begin with, empty for all. */
+    const char *path_start;
     size_t *times;
 } name_count;
 
@@ -52,12 +54,50 @@ static long earlier_times(const text_list *earlier, const char *place, const cha
     return times;
 }
 
+static int count_checkout(name_count *count) {
+    text_list files = {0};
+    int is_whole = git_items(count->repository, "ls-files -z --cached --others --exclude-standard", &files) &&
+                   files.count > 0;
+    count->times = memory_grown(count->times, count->lists->names.count, sizeof *count->times);
+    memset(count->times, 0, count->lists->names.count * sizeof *count->times);
+    for (size_t at = 0; at < files.count; at++) {
+        if (starts_with(files.items[at], count->path_start)) {
+            is_whole = count_file(count, files.items[at]) && is_whole;
+        }
+    }
+    list_release(&files);
+    return is_whole;
+}
+
+static size_t times_of(const name_count *count, const char *shown) {
+    for (size_t name = 0; name < count->lists->names.count; name++) {
+        if (strcmp(count->lists->names.items[name].shown, shown) == 0) {
+            return count->times[name];
+        }
+    }
+    return 0;
+}
+
+int totals_are_allowed(const char *repository, const decision_lists *lists, const layered_repo *self,
+                       const char *shown) {
+    size_t from = 0;
+    size_t bounds = 0;
+    int is_kept = 1;
+    for (const allowed_bound *bound = answers_allow(&lists->answers, self->place, shown, &from); bound != NULL;
+         bound = answers_allow(&lists->answers, self->place, shown, &from)) {
+        name_count count = {repository, lists, self, bound->path, NULL};
+        is_kept = count_checkout(&count) && times_of(&count, shown) <= (size_t)bound->times && is_kept;
+        free(count.times);
+        bounds++;
+    }
+    return bounds > 0 && is_kept;
+}
+
 static int is_rise(const name_count *count, size_t name, const text_list *earlier) {
     const char *shown = count->lists->names.items[name].shown;
-    const allowed_bound *allowed = answers_allow(&count->lists->answers, count->self->place, shown);
     long now = (long)count->times[name];
     long before = earlier_times(earlier, count->self->place, shown);
-    if (before < 0 || now <= before || (allowed != NULL && now <= allowed->times)) {
+    if (before < 0 || now <= before || totals_are_allowed(count->repository, count->lists, count->self, shown)) {
         return 0;
     }
     fprintf(stderr, "neutral-core: %s holds '%s' %ld times and held it %ld times\n", count->self->place, shown, now,
@@ -74,31 +114,14 @@ static int print_totals(const name_count *count, const text_list *earlier) {
     return code;
 }
 
-size_t *totals_count(const char *repository, const decision_lists *lists, const layered_repo *self) {
-    name_count count = {repository, lists, self, memory_grown(NULL, lists->names.count, sizeof(size_t))};
-    text_list files = {0};
-    memset(count.times, 0, lists->names.count * sizeof *count.times);
-    int is_whole = git_items(repository, "ls-files -z --cached --others --exclude-standard", &files) && files.count > 0;
-    for (size_t at = 0; at < files.count; at++) {
-        is_whole = count_file(&count, files.items[at]) && is_whole;
-    }
-    list_release(&files);
-    if (!is_whole) {
-        free(count.times);
-        return NULL;
-    }
-    return count.times;
-}
-
 int totals_run(const char *repository, const decision_lists *lists, const char *earlier) {
-    name_count count = {repository, lists, lists_self(lists, repository), NULL};
+    name_count count = {repository, lists, lists_self(lists, repository), "", NULL};
     text held = {0};
     int code = 2;
     if (count.self == NULL) {
         return code;
     }
-    count.times = totals_count(repository, lists, count.self);
-    if (count.times != NULL && file_read(earlier, &held) == FILE_READ) {
+    if (count_checkout(&count) && file_read(earlier, &held) == FILE_READ) {
         text_list lines = text_lines(held.bytes);
         code = print_totals(&count, &lines);
         list_release(&lines);

@@ -1,3 +1,4 @@
+#include <ctype.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -20,12 +21,35 @@ static void print_repos(const layer_map *layers, int are_all) {
     }
 }
 
-/** One line for each user named, `<repo> <ref> <file> <offered>`, for the job that looks whether it is there. */
+/** The name as another language spells it: `next_page` as `nextPage`. */
+static void print_camel_case(const char *name) {
+    while (*name != '\0') {
+        int is_joint = *name == '_' && name[1] != '\0';
+        name += is_joint;
+        putchar(is_joint ? toupper((unsigned char)*name) : *name);
+        name++;
+    }
+}
+
+/** What stands in a table or a struct, whose names have an underscore, is named alone by its users. */
+static const char *name_in_use(const char *offered) {
+    const char *dot = strrchr(offered, '.');
+    const char *joint = strchr(offered, '_');
+    return dot != NULL && joint != NULL && joint < dot ? dot + 1 : offered;
+}
+
+/**
+ * One line for each user named, `<repo> <ref> <file> <name> <name in camel case>`, for the job that looks whether one
+ * of the two stands there.
+ */
 static void print_users(const answer_list *answers) {
     for (size_t at = 0; at < answers->used_count; at++) {
+        const char *name = name_in_use(answers->used[at].offered);
         for (size_t user = 0; user < 2; user++) {
             const user_place *place = &answers->used[at].users[user];
-            printf("%s %s %s %s\n", place->repo, place->ref, place->path, answers->used[at].offered);
+            printf("%s %s %s %s ", place->repo, place->ref, place->path, name);
+            print_camel_case(name);
+            putchar('\n');
         }
     }
 }

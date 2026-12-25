@@ -3,8 +3,9 @@
 
 #include "lists.h"
 
-/** Counts each name of the list in the whole checkout, new files included; NULL when a file cannot be read. */
-size_t *totals_count(const char *repository, const decision_lists *lists, const layered_repo *self);
+/** Whether each bound answers.txt gives the name is kept: it stands no more often in the files that one covers. */
+int totals_are_allowed(const char *repository, const decision_lists *lists, const layered_repo *self,
+                       const char *shown);
 
 /**
  * Counts every name in the whole checkout and prints `total <core repo> <times> <name>` for each, to hold the next

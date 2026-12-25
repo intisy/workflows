@@ -53,19 +53,29 @@ static int read_used(const text_list *line, const name_list *names, answer_list 
            !serve_the_same(names, answer);
 }
 
-static int read_allowed(const text_list *line, answer_list *into) {
-    size_t because = 0;
-    while (because < line->count && strcmp(line->items[because], "because") != 0) {
-        because++;
+static size_t position_of(const text_list *line, const char *word) {
+    size_t at = 0;
+    while (at < line->count && strcmp(line->items[at], word) != 0) {
+        at++;
     }
+    return at;
+}
+
+/** Reads `allow <core repo> <times> <name> [in <path start>] because <reason>`. */
+static int read_allowed(const text_list *line, answer_list *into) {
+    size_t because = position_of(line, "because");
+    size_t within = position_of(line, "in");
+    int is_within = within + 2 == because;
+    size_t end = is_within ? within : because;
     long times = line->count > 2 ? atol(line->items[2]) : 0;
-    if (because < 4 || because + 1 >= line->count || times <= 0) {
+    if (end < 4 || because + 1 >= line->count || times <= 0) {
         return 0;
     }
+    const char *path = is_within ? line->items[within + 1] : "";
     into->allowed = memory_grown(into->allowed, into->allowed_count + 1, sizeof *into->allowed);
     into->allowed[into->allowed_count++] =
-        (allowed_bound){text_copy(line->items[1], strlen(line->items[1])), words_joined(line, 3, because, " "), times,
-                        words_joined(line, because + 1, line->count, " ")};
+        (allowed_bound){text_copy(line->items[1], strlen(line->items[1])), words_joined(line, 3, end, " "),
+                        text_copy(path, strlen(path)), times, words_joined(line, because + 1, line->count, " ")};
     return 1;
 }
 
@@ -85,7 +95,7 @@ int answers_read(const char *path, const name_list *names, answer_list *into) {
         if (line.count > 0 && !read_answer(&line, names, into)) {
             fprintf(stderr,
                     "%s:%zu: neither `used <core repo> <offered> <repo>[@<ref>]:<file> <repo>[@<ref>]:<file>`, the two "
-                    "serving different things, nor `allow <core repo> <times> <name> because <reason>`\n",
+                    "serving different things, nor `allow <core repo> <times> <name> [in <path start>] because <reason>`\n",
                     path, at + 1);
             is_sound = 0;
         }
@@ -105,13 +115,25 @@ int answers_name_users(const answer_list *answers, const char *place, const char
     return 0;
 }
 
-const allowed_bound *answers_allow(const answer_list *answers, const char *place, const char *name) {
-    for (size_t at = 0; at < answers->allowed_count; at++) {
-        if (strcmp(answers->allowed[at].place, place) == 0 && strcmp(answers->allowed[at].name, name) == 0) {
-            return &answers->allowed[at];
+const allowed_bound *answers_allow(const answer_list *answers, const char *place, const char *name, size_t *from) {
+    while (*from < answers->allowed_count) {
+        const allowed_bound *bound = &answers->allowed[(*from)++];
+        if (strcmp(bound->place, place) == 0 && strcmp(bound->name, name) == 0) {
+            return bound;
         }
     }
     return NULL;
+}
+
+int answers_cover(const answer_list *answers, const char *place, const char *name, const char *path) {
+    size_t from = 0;
+    for (const allowed_bound *bound = answers_allow(answers, place, name, &from); bound != NULL;
+         bound = answers_allow(answers, place, name, &from)) {
+        if (starts_with(path, bound->path)) {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 void answers_release(answer_list *released) {
@@ -127,6 +149,7 @@ void answers_release(answer_list *released) {
     for (size_t at = 0; at < released->allowed_count; at++) {
         free(released->allowed[at].place);
         free(released->allowed[at].name);
+        free(released->allowed[at].path);
         free(released->allowed[at].reason);
     }
     free(released->used);

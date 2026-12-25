@@ -161,7 +161,7 @@ int ends_with(const char *whole, const char *end) {
 
 int is_source_path(const char *path) {
     static const char *const ENDINGS[] = {".c",  ".h",    ".cpp",  ".rs",   ".java",  ".ts",   ".js",  ".mjs", ".lua",
-                                          ".sh", ".json", ".toml", ".yml",  ".yaml",  ".cmake", ".md", ".txt", ".gradle"};
+                                          ".sh", ".json", ".toml", ".yml",  ".yaml",  ".cmake", ".md", ".txt", ".gradle", ".contracts", ".zig", ".go"};
     for (size_t at = 0; at < sizeof ENDINGS / sizeof ENDINGS[0]; at++) {
         if (ends_with(path, ENDINGS[at])) {
             return 1;

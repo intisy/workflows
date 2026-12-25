@@ -169,6 +169,14 @@ static int is_hump(const char *text) {
     return is_upper(*text) && is_lower(text[-1]);
 }
 
+/** Whether the word before `text` goes on there. A version (`v4`) does not, nor a new word after capitals (`AIFormat`). */
+static int goes_on(const char *text) {
+    if (is_lower(*text)) {
+        return !(*text == 'v' && is_digit(text[1]));
+    }
+    return is_upper(*text) && is_upper(text[-1]) && !is_lower(text[1]);
+}
+
 /**
  * How long the name stands at `text`, or 0. A `-` in the name is any joint or none. Where the text has a joint or a
  * capital inside of the name, the name has to end with a word too: `open_ai` is one, `open_air` is none.
@@ -192,7 +200,7 @@ static size_t letters_at(const char *text, const char *wanted) {
         is_apart = is_apart || (at > 0 && is_hump(text + at));
         at++;
     }
-    return is_apart && is_lower(text[at]) ? 0 : at;
+    return is_apart && goes_on(text + at) ? 0 : at;
 }
 
 static size_t word_from(const word_list *words, size_t position) {

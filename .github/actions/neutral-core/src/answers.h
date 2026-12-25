@@ -17,10 +17,14 @@ typedef struct {
     user_place users[2];
 } used_answer;
 
-/** How often a name may stand after all, such as to take back a cleanup. A bound is used up once it is reached. */
+/**
+ * How often a name may stand after all, such as to take back a cleanup, in the files whose path begins with `path`, or
+ * in the whole repo where that is empty. A bound is used up once it is reached.
+ */
 typedef struct {
     char *place;
     char *name;
+    char *path;
     long times;
     char *reason;
 } allowed_bound;
@@ -37,6 +41,10 @@ int answers_read(const char *path, const name_list *names, answer_list *into);
 void answers_release(answer_list *released);
 
 int answers_name_users(const answer_list *answers, const char *place, const char *offered);
-const allowed_bound *answers_allow(const answer_list *answers, const char *place, const char *name);
+/** The next bound of the name at or after `from`, which is moved behind it; NULL for no other. */
+const allowed_bound *answers_allow(const answer_list *answers, const char *place, const char *name, size_t *from);
+
+/** Whether a bound of the name covers the file. */
+int answers_cover(const answer_list *answers, const char *place, const char *name, const char *path);
 
 #endif

@@ -82,29 +82,67 @@ static size_t after_parentheses(const char *code, size_t at) {
     return at;
 }
 
-static void append_once(text_list *into, const char *found, size_t length) {
-    char *item = text_copy(found, length);
-    if (!list_holds(into, item)) {
-        list_append(into, item, length);
-    }
-    free(item);
+static void append_offer(offer_set *into, const char *key, const char *parent, const char *place, int is_asked) {
+    into->items = memory_grown(into->items, into->count + 1, sizeof *into->items);
+    into->items[into->count++] = (offer){text_copy(key, strlen(key)), text_copy(parent, strlen(parent)),
+                                         text_copy("", 0), text_copy(place, strlen(place)), is_asked};
 }
 
-/** Takes the name of `(*name)(` where one stands at an opening parenthesis. */
-static void take_pointer(const char *code, size_t at, text_list *into) {
-    size_t start = after_blanks(code, at + 1);
-    if (code[at] != '(' || code[start] != '*') {
-        return;
+static void append_within(offer_set *into, const char *parent, const char *item, const char *place, int is_asked) {
+    char *key = text_joined(parent, ".", item);
+    append_offer(into, key, parent, place, is_asked);
+    free(key);
+}
+
+const offer *offers_find(const offer_set *offers, const char *key) {
+    const offer *found = NULL;
+    for (size_t at = 0; at < offers->count; at++) {
+        const offer *held = &offers->items[at];
+        if (strcmp(held->key, key) == 0 && (found == NULL || held->is_asked > found->is_asked)) {
+            found = held;
+        }
     }
-    start = after_blanks(code, start + 1);
-    size_t end = start;
-    while (is_name_character(code[end])) {
-        end++;
+    return found;
+}
+
+void offers_release(offer_set *released) {
+    for (size_t at = 0; at < released->count; at++) {
+        free(released->items[at].key);
+        free(released->items[at].parent);
+        free(released->items[at].table);
+        free(released->items[at].place);
     }
-    size_t closed = after_blanks(code, end);
-    if (end > start && code[closed] == ')' && code[after_blanks(code, closed + 1)] == '(') {
-        append_once(into, code + start, end - start);
+    free(released->items);
+    list_release(&released->declared);
+    memset(released, 0, sizeof *released);
+}
+
+static size_t name_end(const char *code, size_t at) {
+    while (is_name_character(code[at])) {
+        at++;
     }
+    return at;
+}
+
+static size_t after_const(const char *code, size_t at) {
+    return strncmp(code + at, "const ", 6) == 0 ? after_blanks(code, at + 6) : at;
+}
+
+/** The name of `(*name)(` at an opening parenthesis, its end in `end`; NULL where none stands there. */
+static char *pointer_name(const char *code, size_t at, size_t *end) {
+    size_t star = code[at] == '(' ? after_blanks(code, at + 1) : at;
+    if (code[at] != '(' || code[star] != '*') {
+        return NULL;
+    }
+    size_t start = after_const(code, after_blanks(code, star + 1));
+    size_t stop = name_end(code, start);
+    size_t closed = after_blanks(code, stop);
+    size_t opened = after_blanks(code, closed + (code[closed] == ')'));
+    if (stop == start || code[closed] != ')' || code[opened] != '(') {
+        return NULL;
+    }
+    *end = after_parentheses(code, opened);
+    return text_copy(code + start, stop - start);
 }
 
 static int is_control_word(const char *found, size_t length) {
@@ -127,22 +165,105 @@ static int is_function(const char *code, size_t start, size_t end) {
     return following == ';' || following == '{';
 }
 
-void offers_of_header(const char *source, text_list *into) {
+static size_t body_end(const char *code, size_t opened) {
+    size_t depth = 0;
+    size_t at = opened;
+    do {
+        depth += code[at] == '{';
+        depth -= code[at] == '}';
+        at++;
+    } while (depth > 0 && code[at] != '\0');
+    return at;
+}
+
+static int ends_a_member(char following) {
+    return following == ';' || following == ',' || following == '[' || following == ':';
+}
+
+/** Takes what stands in a struct's body, and answers whether it is a table: whether it holds an operation. */
+static int take_struct_body(const char *code, size_t at, size_t end, const char *name, const char *place,
+                            offer_set *into) {
+    int is_table = 0;
+    while (at < end) {
+        size_t after = at + 1;
+        char *operation = pointer_name(code, at, &after);
+        size_t stop = name_end(code, at);
+        if (operation != NULL) {
+            append_within(into, name, operation, place, 1);
+            is_table = 1;
+        } else if (stop > at) {
+            char *member = text_copy(code + at, stop - at);
+            if (ends_a_member(code[after_blanks(code, stop)])) {
+                append_within(into, name, member, place, 0);
+            }
+            free(member);
+            after = stop;
+        }
+        free(operation);
+        at = after;
+    }
+    return is_table;
+}
+
+/** Takes the struct whose word stands at `at`, blanks it so nothing in it is read twice, and answers where it ends. */
+static size_t take_struct(char *code, size_t at, const char *place, offer_set *into) {
+    size_t tag = after_blanks(code, at + strlen("struct"));
+    size_t tag_end = name_end(code, tag);
+    size_t opened = after_blanks(code, tag_end);
+    if (code[opened] != '{') {
+        return at + strlen("struct");
+    }
+    size_t end = body_end(code, opened);
+    size_t alias = after_blanks(code, end);
+    size_t alias_end = name_end(code, alias);
+    char *name = alias_end > alias ? text_copy(code + alias, alias_end - alias) : text_copy(code + tag, tag_end - tag);
+    int is_table = take_struct_body(code, opened + 1, end - 1, name, place, into);
+    append_offer(into, name, "", place, is_table);
+    free(name);
+    blank(code, at, end);
+    return end;
+}
+
+static int is_word_at(const char *code, size_t at, const char *word) {
+    size_t length = strlen(word);
+    return strncmp(code + at, word, length) == 0 && !is_name_character(code[at + length]) &&
+           (at == 0 || !is_name_character(code[at - 1]));
+}
+
+/**
+ * Where a function ends whose parameters end at `at`, its body included, since a call in it offers nothing.
+ *
+ * @implNote Braces that never close, as two halves of an `#ifdef` leave them, are no body: they would hide the rest.
+ */
+static size_t function_end(const char *code, size_t at) {
+    size_t opened = after_blanks(code, at);
+    size_t end = code[opened] == '{' ? body_end(code, opened) : at;
+    return code[end] == '\0' && code[end - 1] != '}' ? at : end;
+}
+
+static void take_functions(const char *code, const char *place, offer_set *into) {
+    for (size_t at = 0; code[at] != '\0';) {
+        size_t end = name_end(code, at);
+        size_t after = end > at ? end : at + 1;
+        char *name = end > at ? NULL : pointer_name(code, at, &after);
+        if (end > at && is_function(code, at, end)) {
+            name = text_copy(code + at, end - at);
+            after = function_end(code, after_parentheses(code, after_blanks(code, end)));
+        }
+        if (name != NULL) {
+            append_offer(into, name, "", place, 1);
+        }
+        free(name);
+        at = after;
+    }
+}
+
+void offers_of_header(const char *source, const char *place, offer_set *into) {
     char *code = code_of(source, 0);
     for (size_t at = 0; code[at] != '\0';) {
-        size_t start = at;
-        while (is_name_character(code[at])) {
-            at++;
-        }
-        if (at == start) {
-            take_pointer(code, at++, into);
-            continue;
-        }
-        if (is_function(code, start, at)) {
-            append_once(into, code + start, at - start);
-            at = after_parentheses(code, after_blanks(code, at));
-        }
+        at = is_word_at(code, at, "struct") ? take_struct(code, at, place, into) : at + 1;
     }
+    take_functions(code, place, into);
     free(code);
 }
 
@@ -155,14 +276,116 @@ static int is_member_name(const char *literal, size_t length) {
     return length > 0 && islower((unsigned char)literal[0]);
 }
 
-void offers_of_reader(const char *source, text_list *into) {
+void offers_of_reader(const char *source, const char *place, offer_set *into) {
     char *code = code_of(source, 1);
     for (size_t at = 0; code[at] != '\0';) {
         size_t end = code[at] == '"' || code[at] == '\'' ? literal_end(code, at) : at + 1;
         if (code[at] == '"' && end > at + 2 && is_member_name(code + at + 1, end - at - 2)) {
-            append_once(into, code + at + 1, end - at - 2);
+            char *member = text_copy(code + at + 1, end - at - 2);
+            append_offer(into, member, "", place, 1);
+            free(member);
         }
         at = end;
     }
     free(code);
+}
+
+int is_contracts_text(const char *path, const char *bytes) {
+    static const char FIRST_WORD[] = "weivel-contracts ";
+    return ends_with(path, ".contracts") || ends_with(path, "contracts/recorded.txt") ||
+           (starts_with(bytes, FIRST_WORD) && isdigit((unsigned char)bytes[strlen(FIRST_WORD)]));
+}
+
+/** What the lines before stand for in a text of contracts, each name borrowed from its line. */
+typedef struct {
+    const char *contract;
+    const char *shape;
+    size_t contract_offer;
+    int is_table_known;
+    int is_copied;
+} text_position;
+
+/** The words of every line, kept while names out of them are borrowed. */
+typedef struct {
+    text_list *items;
+    size_t count;
+} line_list;
+
+static line_list lines_of(const char *bytes) {
+    text_list lines = text_lines(bytes);
+    line_list split = {memory_grown(NULL, lines.count + 1, sizeof(text_list)), lines.count};
+    for (size_t at = 0; at < lines.count; at++) {
+        split.items[at] = line_words(lines.items[at]);
+    }
+    list_release(&lines);
+    return split;
+}
+
+static void lines_release(line_list *released) {
+    for (size_t at = 0; at < released->count; at++) {
+        list_release(&released->items[at]);
+    }
+    free(released->items);
+}
+
+static int is_kind(const text_list *line, const char *kind, size_t words) {
+    return line->count >= words && strcmp(line->items[0], kind) == 0;
+}
+
+static void take_contract(const char *id, const char *place, text_position *position, offer_set *into) {
+    *position = (text_position){id, "", into->count, 0, 0};
+    append_offer(into, id, "", place, 1);
+}
+
+static void take_definition(const char *name, int is_copied, const char *place, text_position *position,
+                            offer_set *into) {
+    position->is_copied = is_copied;
+    if (!position->is_table_known && position->contract[0] != '\0') {
+        free(into->items[position->contract_offer].table);
+        into->items[position->contract_offer].table = text_copy(name, strlen(name));
+        position->is_table_known = 1;
+    }
+    append_offer(into, name, position->contract, place, !is_copied);
+}
+
+static void take_contracts_line(const line_list *lines, size_t at, const char *place, text_position *position,
+                                offer_set *into) {
+    const text_list *line = &lines->items[at];
+    if (is_kind(line, "contract", 2)) {
+        take_contract(line->items[1], place, position, into);
+    } else if (is_kind(line, "definition", 2)) {
+        int is_copied = at + 1 < lines->count && is_kind(&lines->items[at + 1], "of", 2);
+        take_definition(line->items[1], is_copied, place, position, into);
+    } else if (is_kind(line, "operation", 3)) {
+        append_within(into, line->items[1], line->items[2], place, !position->is_copied);
+    } else if (is_kind(line, "struct", 3) || is_kind(line, "enum", 3)) {
+        position->shape = line->items[2];
+        append_offer(into, line->items[2], line->items[1], place, !position->is_copied);
+    } else if (is_kind(line, "member", 2) || is_kind(line, "entry", 2)) {
+        append_within(into, position->shape, line->items[1], place, !position->is_copied);
+    }
+}
+
+void offers_of_contracts(const char *bytes, const char *place, offer_set *into) {
+    text_position position = {"", "", 0, 0, 0};
+    line_list lines = lines_of(bytes);
+    for (size_t at = 0; at < lines.count; at++) {
+        take_contracts_line(&lines, at, place, &position, into);
+    }
+    lines_release(&lines);
+}
+
+static void take_declared(const char *json, const char *member, offer_set *into) {
+    for (const char *at = strstr(json, member); at != NULL; at = strstr(at, member)) {
+        at += strlen(member);
+        at += strspn(at, " \t\r\n:");
+        if (*at == '"') {
+            list_append(&into->declared, at + 1, strcspn(at + 1, "\""));
+        }
+    }
+}
+
+void offers_of_declaration(const char *json, offer_set *into) {
+    take_declared(json, "\"id\"", into);
+    take_declared(json, "\"capability\"", into);
 }

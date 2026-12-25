@@ -840,11 +840,11 @@ jobs:
         run: |
           users=$("$RUNNER_TEMP/neutral-core-build/bin/neutral-core" users .github/actions/neutral-core)
           missing=0
-          while read -r repo ref path offered; do
+          while read -r repo ref path offered camel; do
             [ -n "$repo" ] || continue
             place="repos/$repo/contents/$path"
             [ "$ref" = HEAD ] || place="$place?ref=$ref"
-            gh api -H 'Accept: application/vnd.github.raw' "$place" | grep -wF -- "$offered" > /dev/null && continue
+            gh api -H 'Accept: application/vnd.github.raw' "$place" | grep -wF -e "$offered" -e "$camel" > /dev/null && continue
             echo "::error::$repo $path at $ref does not name '$offered', which answers.txt says it uses"
             missing=1
           done <<< "$users"

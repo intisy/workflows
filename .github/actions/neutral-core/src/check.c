@@ -5,7 +5,7 @@
 #include <string.h>
 
 #include "git.h"
-#include "offers.h"
+#include "surface.h"
 #include "totals.h"
 
 #define NEW_FILES "ls-files -z --others --exclude-standard"
@@ -14,6 +14,8 @@
 typedef struct {
     char *item;
     long raise;
+    /** How much of the raise stands in files an allowance covers. */
+    long covered_raise;
     text_list places;
 } counted;
 
@@ -29,7 +31,6 @@ typedef struct {
     text_list changed;
     text_list deleted;
     count_list names;
-    count_list offers;
     size_t findings;
 } core_check;
 
@@ -74,6 +75,8 @@ static void count_names_in(core_check *check, const char *path, const text *held
     for (size_t at = 0; at < hits.count; at++) {
         counted *found = counted_item(&check->names, check->lists->names.items[hits.items[at].name].shown);
         found->raise += direction;
+        found->covered_raise +=
+            answers_cover(&check->lists->answers, check->self->place, found->item, path) ? direction : 0;
         if (direction > 0) {
             append_place(&found->places, path, is_path ? 0 : hits.items[at].line);
         }
@@ -87,30 +90,6 @@ static void count_names(core_check *check, const char *path, const text *held, i
     count_names_in(check, path, held, 0, direction);
     count_names_in(check, path, &whole, 1, direction);
     text_release(&whole);
-}
-
-static void count_offers(core_check *check, const char *path, const text *held, int direction) {
-    text_list offered = {0};
-    for (size_t at = 0; at < check->lists->layers.offer_count; at++) {
-        const offered_place *offer = &check->lists->layers.offers[at];
-        if (strcmp(offer->place, check->self->place) == 0 && starts_with(path, offer->path_start) &&
-            ends_with(path, offer->is_members ? ".c" : ".h")) {
-            (offer->is_members ? offers_of_reader : offers_of_header)(held->bytes, &offered);
-        }
-    }
-    for (size_t at = 0; at < offered.count; at++) {
-        counted *found = counted_item(&check->offers, offered.items[at]);
-        found->raise += direction;
-        if (direction > 0) {
-            list_append(&found->places, path, strlen(path));
-        }
-    }
-    list_release(&offered);
-}
-
-static void count_text(core_check *check, const char *path, const text *held, int direction) {
-    count_names(check, path, held, direction);
-    count_offers(check, path, held, direction);
 }
 
 static void find(core_check *check, const char *path, const char *what) {
@@ -127,10 +106,10 @@ static void count_file(core_check *check, const char *path, const git_file *befo
     char *full = text_joined(check->repository, "/", path);
     file_outcome outcome = file_read(full, &now);
     if (before->is_there) {
-        count_text(check, path, &before->held, -1);
+        count_names(check, path, &before->held, -1);
     }
     if (outcome == FILE_READ) {
-        count_text(check, path, &now, 1);
+        count_names(check, path, &now, 1);
     } else if (outcome != FILE_MISSING || !list_holds(&check->deleted, path)) {
         find(check, path, "cannot be read, so nothing says what it holds. Fix: make it a plain, readable file");
     }
@@ -155,30 +134,19 @@ static int count_changes(core_check *check, const char *base) {
     return answered;
 }
 
-static void print_places(const counted *found, const char *what) {
+static void print_places(const counted *found) {
     for (size_t at = 0; at < found->places.count; at++) {
-        fprintf(stderr, "%s %s '%s'\n", found->places.items[at], what, found->item);
+        fprintf(stderr, "%s holds '%s'\n", found->places.items[at], found->item);
     }
 }
 
 /** @implNote Only an allowed name is counted in the whole checkout, since that takes longer than all the rest. */
-static size_t whole_count(const core_check *check, const char *shown) {
-    size_t *times = totals_count(check->repository, check->lists, check->self);
-    size_t held = (size_t)-1;
-    for (size_t at = 0; times != NULL && at < check->lists->names.count; at++) {
-        held = strcmp(check->lists->names.items[at].shown, shown) == 0 ? times[at] : held;
-    }
-    free(times);
-    return held;
-}
-
 static int is_allowed(const core_check *check, const counted *found) {
-    const allowed_bound *allowed = answers_allow(&check->lists->answers, check->self->place, found->item);
-    if (allowed == NULL || whole_count(check, found->item) > (size_t)allowed->times) {
+    if (found->covered_raise <= 0 || found->raise > found->covered_raise ||
+        !totals_are_allowed(check->repository, check->lists, check->self, found->item)) {
         return 0;
     }
-    printf("neutral-core: '%s' may stand %ld times, as answers.txt says: %s\n", found->item, allowed->times,
-           allowed->reason);
+    printf("neutral-core: '%s' may stand more often, as answers.txt says\n", found->item);
     return 1;
 }
 
@@ -186,26 +154,11 @@ static void judge_names(core_check *check) {
     for (size_t at = 0; at < check->names.count; at++) {
         const counted *found = &check->names.items[at];
         if (found->raise > 0 && !is_allowed(check, found)) {
-            print_places(found, "holds");
+            print_places(found);
             fprintf(stderr,
                     "neutral-core: %ld more '%s' than on main, among these places. Fix: use an invented name, or leave "
                     "it with the one it serves; an ordinary word gets `unless <the word beside it>` in names.txt\n",
                     found->raise, found->item);
-            check->findings++;
-        }
-    }
-}
-
-static void judge_offers(core_check *check) {
-    for (size_t at = 0; at < check->offers.count; at++) {
-        const counted *found = &check->offers.items[at];
-        if (found->raise > 0 && !answers_name_users(&check->lists->answers, check->self->place, found->item)) {
-            print_places(found, "offers");
-            fprintf(stderr,
-                    "neutral-core: '%s' is offered anew, and nothing says who uses it. Fix: name two users that serve "
-                    "different things in answers.txt, `used %s %s <repo>:<file> <repo>:<file>`, or leave it with the "
-                    "one it serves\n",
-                    found->item, check->self->place, found->item);
             check->findings++;
         }
     }
@@ -272,7 +225,12 @@ static int judge(core_check *check, const char *base) {
         return 2;
     }
     judge_names(check);
-    judge_offers(check);
+    long offered_anew = surface_judge(check->repository, base, check->lists, check->self);
+    if (offered_anew < 0) {
+        fprintf(stderr, "neutral-core: git does not tell what %s offered\n", base);
+        return 2;
+    }
+    check->findings += (size_t)offered_anew;
     judge_dependencies(check);
     if (check->findings > 0) {
         fprintf(stderr, "neutral-core: %zu findings in %s since %.12s\n", check->findings, check->self->place, base);
@@ -297,6 +255,5 @@ int check_run(const char *repository, const decision_lists *lists, int is_strict
     list_release(&check.changed);
     list_release(&check.deleted);
     release_counts(&check.names);
-    release_counts(&check.offers);
     return code;
 }
