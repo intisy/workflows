@@ -170,11 +170,19 @@ cmake -DREPOSITORY=<checkout> -P .github/actions/released-numbers/check.cmake
 
 A release adds two more to it:
 
-- `-DCOMMAND=against -DRELEASE=<file>` first, with a line `<id> <number>` for each program of this repo in the release
-  before. It refuses when `released.txt` does not say the same, as nobody recorded that release then. What it calls
-  `kept` is taken from that release and not built again.
-- `-DCOMMAND=record` once the release is made. It writes the number of each program it calls `raised`, and the commit,
-  into `released.txt`, which is then committed. Installing it somewhere changes nothing here.
+```sh
+cmake -DBEFORE=<last release> "-DREPOSITORIES=<checkout>;<checkout>" -DVERDICTS=<file> -P .../check.cmake
+cmake -DAFTER=<release> "-DREPOSITORIES=<checkout>;<checkout>" -P .../check.cmake
+```
+
+Both take every checkout the release is made from, and a file with a line `<id> <number>` for each program of a release.
+
+- `BEFORE` stands before the build. It also refuses when the last release and the records do not say the same, as nobody
+  recorded that release then, and a program that no record names. What it calls `kept` is taken from the last release
+  and not built again. `VERDICTS` gets what it prints.
+- `AFTER` stands behind the finished release. It refuses one that holds another number than its checkout or not every
+  program, and else writes the number and commit of each `raised` program into its `released.txt`, which is then
+  committed. Installing the release somewhere changes nothing here.
 
 ## Keeping a core repo neutral
 

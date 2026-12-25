@@ -14,7 +14,10 @@ typedef struct {
     text_list pinned;
 } pin_list;
 
-/** Reads the members `id`, `commit`, `path` and `nested` of each of repo.json's `dependencies`; 0, saying why, for another form. */
+/**
+ * Reads the members `id`, `commit`, `path` and `nested` of each of repo.json's `dependencies`; 0, saying why, for
+ * another form.
+ */
 int pins_read(const char *bytes, pin_list *into);
 
 /** What is pinned at a place, NULL for nothing. */

@@ -143,8 +143,8 @@ static int are_exceptions_real(const char *repository, const released_program *p
         const char *path = program->without.items[at];
         if (pins_at(before, path) == NULL && pins_at(after, path) == NULL &&
             !is_file_or_folder(repository, head, path) && !is_file_or_folder(repository, program->commit, path)) {
-            fprintf(stderr, "released-numbers: %s is built without %s, which is neither a path nor a pin\n", program->id,
-                    path);
+            fprintf(stderr, "released-numbers: %s is built without %s, which is neither a path nor a pin\n",
+                    program->id, path);
             are_real = 0;
         }
     }

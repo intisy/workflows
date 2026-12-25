@@ -119,13 +119,15 @@ static void rewrites_one_program_only(void) {
 static void reads_pins(void) {
     pin_list pins = {0};
     expect(pins_read("{\"format\": 3, \"note\": \"a \\\"dependencies\\\": [\", \"other\": {\"dependencies\": 1},\n"
-                     " \"dependencies\": [{\"id\": \"git:1\", \"at\": [\"x\", {\"path\": \"no\"}], \"commit\": \"c1\",\n"
+                     " \"dependencies\": [{\"id\": \"git:1\", \"at\": [\"x\", {\"path\": \"no\"}],"
+                     " \"commit\": \"c1\",\n"
                      " \"path\": \"siblings/a\", \"nested\": [\"b\",\n \"c\"]},"
                      " {\"path\": \"siblings/d\", \"commit\": \"c2\", \"id\": \"git:2\"}]}",
                      &pins) &&
                pins.places.count == 2,
            "two pins");
-    expect(strcmp(pins_at(&pins, "siblings/a"), "git:1 at c1 with [\"b\",\"c\"]") == 0, "a pin with what lies below it");
+    expect(strcmp(pins_at(&pins, "siblings/a"), "git:1 at c1 with [\"b\",\"c\"]") == 0,
+           "a pin with what lies below it");
     expect(pins_at(&pins, "siblings/d") != NULL && pins_at(&pins, "siblings") == NULL, "a pin by its place");
     pins_release(&pins);
     expect(pins_read("{\"format\": 3}", &pins) && pins.places.count == 0, "no dependencies");
@@ -231,37 +233,47 @@ static void drop_carriage_returns(char *bytes) {
     *kept = '\0';
 }
 
-static char *said_by(const world *held, const char *command, const char *more, int *is_green) {
+static void expect_said(const world *held, const char *arguments, int wanted_green, const char *wanted,
+                        const char *what) {
     text said = {0};
     char *output = text_joined(held->folder, "/", "said.txt");
-    char *line = formatted(QUOTED_WHOLE "\"%s\" %s \"%s\" %s > \"%s\" 2>&1" QUOTED_WHOLE, program_path, command,
-                           held->repository, more, output);
-    *is_green = system(line) == 0;
+    char *line = formatted(QUOTED_WHOLE "\"%s\" %s > \"%s\" 2>&1" QUOTED_WHOLE, program_path, arguments, output);
+    int is_green = system(line) == 0;
     file_read(output, &said);
     drop_carriage_returns(said.bytes);
-    free(line);
-    free(output);
-    return said.bytes;
-}
-
-static void expect_said(const world *held, const char *command, const char *more, int wanted_green, const char *wanted,
-                        const char *what) {
-    int is_green = 0;
-    char *said = said_by(held, command, more, &is_green);
-    int is_as_wanted = is_green == wanted_green && strstr(said, wanted) != NULL;
+    int is_as_wanted = is_green == wanted_green && strstr(said.bytes, wanted) != NULL;
     expect(is_as_wanted, what);
     if (!is_as_wanted) {
-        fprintf(stderr, "it said:\n%s", said);
+        fprintf(stderr, "it said:\n%s", said.bytes);
     }
-    free(said);
+    free(line);
+    free(output);
+    text_release(&said);
+}
+
+static void checked(const world *held, int wanted_green, const char *wanted, const char *what) {
+    char *arguments = formatted("check \"%s\"", held->repository);
+    expect_said(held, arguments, wanted_green, wanted, what);
+    free(arguments);
+}
+
+/** Runs `before` or `after` for the checkout, and a second one when given, with a release of these lines. */
+static void released(const world *held, const world *second, const char *command, const char *lines, int wanted_green,
+                     const char *wanted, const char *what) {
+    write_to(held->folder, "release.txt", lines);
+    char *more = second == NULL ? formatted("") : formatted("\"%s\"", second->repository);
+    char *arguments = formatted("%s \"%s/release.txt\" \"%s\" %s", command, held->folder, held->repository, more);
+    expect_said(held, arguments, wanted_green, wanted, what);
+    free(arguments);
+    free(more);
 }
 
 static void accepted(const world *held, const char *wanted, const char *what) {
-    expect_said(held, "check", "", 1, wanted, what);
+    checked(held, 1, wanted, what);
 }
 
 static void refused(const world *held, const char *wanted, const char *what) {
-    expect_said(held, "check", "", 0, wanted, what);
+    checked(held, 0, wanted, what);
 }
 
 static void refuses_a_change_under_a_released_number(void) {
@@ -363,45 +375,94 @@ static void tells_a_cut_history_from_a_wrong_record(void) {
     world_end(&held);
 }
 
+static char *record_of(const world *held) {
+    text record = {0};
+    char *path = text_joined(held->repository, "/", "released.txt");
+    file_read(path, &record);
+    free(path);
+    return record.bytes;
+}
+
 static void records_a_release(void) {
     world held = world_begun("");
     put(&held, "code.c", "int other;\n");
     commit(&held);
-    expect_said(&held, "record", "", 0, "host changed since", "a refused state is not recorded");
-    git(&held, "diff --quiet HEAD");
+    released(&held, NULL, "after", "host 0.9.0\nguest 0.2.0\n", 0, "host changed since", "a refused state");
     put(&held, "code.c", "int code;\n");
     put_numbers(&held, "1.0.0", "0.2.0");
     commit(&held);
-    char *released = git_line(held.repository, "rev-parse HEAD");
-    expect_said(&held, "record", "", 1, "host 1.0.0 raised", "a release");
-    text record = {0};
-    char *path = text_joined(held.repository, "/", "released.txt");
-    file_read(path, &record);
-    char *host = formatted("program host 1.0.0 %s ", released);
-    expect(strstr(record.bytes, host) != NULL && strstr(record.bytes, "program guest 0.2.0 ") != NULL &&
-               strstr(strstr(record.bytes, "program guest"), released) == NULL,
+    released(&held, NULL, "after", "host 0.9.0\nguest 0.2.0\n", 0,
+             "host: the release holds 0.9.0, and its checkout says 1.0.0",
+             "a release with another number");
+    released(&held, NULL, "after", "host 1.0.0\n", 0, "guest: the release holds none", "a release without one of them");
+    released(&held, NULL, "after", "host 1.0.0\nguest 0.2.0\nstranger 0.1.0\n", 0,
+             "stranger stands in the released.txt of none",
+             "a release with a stranger");
+    git(&held, "diff --quiet HEAD");
+    char *head = git_line(held.repository, "rev-parse HEAD");
+    released(&held, NULL, "after", "host 1.0.0\nguest 0.2.0\n", 1, "host 1.0.0 raised", "a release");
+    char *record = record_of(&held);
+    char *host = formatted("program host 1.0.0 %s ", head);
+    char *guest = strstr(record, "program guest 0.2.0 ");
+    expect(strstr(record, host) != NULL && guest != NULL && strstr(guest, head) == NULL,
            "the raised one gets the commit, the kept one keeps its own");
     commit(&held);
     accepted(&held, "host 1.0.0 kept", "the record is no change of a program");
+    released(&held, NULL, "before", "host 1.0.0\nguest 0.2.0\n", 1, "host 1.0.0 kept", "the next release begins");
     free(host);
-    free(path);
-    free(released);
-    text_release(&record);
+    free(record);
+    free(head);
     world_end(&held);
 }
 
-static void compares_the_record_with_the_last_release(void) {
-    world held = world_begun("");
-    char *quoted = formatted("\"%s/release.txt\"", held.folder);
-    write_to(held.folder, "release.txt", "host 0.9.0\nguest 0.2.0\n");
-    expect_said(&held, "against", quoted, 1, "host 0.9.0 kept", "the release the record tells of");
-    write_to(held.folder, "release.txt", "host 0.9.1\nguest 0.2.0\n");
-    expect_said(&held, "against", quoted, 0, "the last release holds `host 0.9.1`", "a release nobody recorded");
-    write_to(held.folder, "release.txt", "host 0.9.0\nstranger 0.1.0\n");
-    expect_said(&held, "against", quoted, 0, "the last release holds `stranger 0.1.0`", "a program nobody recorded");
-    expect_said(&held, "against", "\"nowhere.txt\"", 0, "cannot be read", "no such file");
-    free(quoted);
+static void begins_only_after_a_recorded_release(void) {
+    world held = world_begun("program new - - code.c int code\n");
+    put(&held, "code.c", "int code 0.1.0;\n");
+    put_numbers(&held, "0.9.1", "0.2.1");
+    commit(&held);
+    released(&held, NULL, "before", "host 0.9.0\nguest 0.2.0\n", 1, "new 0.1.0 raised",
+             "the release the record tells of");
+    released(&held, NULL, "before", "host 0.9.1\nguest 0.2.0\n", 0,
+             "host: the last release holds 0.9.1, and its checkout says 0.9.0",
+             "a release nobody recorded");
+    released(&held, NULL, "before", "host 0.9.0\nguest 0.2.0\nnew 0.1.0\n", 0,
+             "new: the last release holds 0.1.0, and its checkout says it was never released",
+             "a first release nobody recorded");
+    released(&held, NULL, "before", "host 0.9.0\n", 0, "guest: the last release holds none", "a record of no release");
+    released(&held, NULL, "before", "host 0.9.0\nguest 0.2.0\nstranger 0.1.0\n", 0,
+             "stranger stands in the released.txt of none",
+             "a program in no record");
+    released(&held, NULL, "before", "host 0.9.0\nhost 0.9.0\n", 0, "one line `<id> <number>` for each", "one id twice");
+    released(&held, NULL, "before", "\n", 0, "names no program", "an empty release");
+    expect_said(&held, "before nowhere.txt .", 0, "cannot be read", "no such file");
     world_end(&held);
+}
+
+static void judges_all_checkouts_of_a_release(void) {
+    world first = world_begun("");
+    world second = world_begun("");
+    released(&first, &second, "before", "host 0.9.0\nguest 0.2.0\n", 0,
+             "host stands in the released.txt of more than one",
+             "one id in two records");
+    put(&second, "numbers.cmake", "third 0.3.0\n");
+    commit(&second);
+    char *head = git_line(second.repository, "rev-parse HEAD");
+    char *record = formatted("program third 0.3.0 %s numbers.cmake third\n", head);
+    put(&second, "released.txt", record);
+    commit(&second);
+    released(&first, &second, "before", "host 0.9.0\nguest 0.2.0\nthird 0.3.0\n", 1, "third 0.3.0 kept",
+             "two checkouts");
+    put(&second, "code.c", "int other;\n");
+    commit(&second);
+    put_numbers(&first, "1.0.0", "0.2.0");
+    commit(&first);
+    released(&first, &second, "after", "host 1.0.0\nguest 0.2.0\nthird 0.3.0\n", 0, "third changed since",
+             "one of them refused");
+    git(&first, "diff --quiet HEAD");
+    free(record);
+    free(head);
+    world_end(&first);
+    world_end(&second);
 }
 
 int main(int argument_count, char **arguments) {
@@ -422,7 +483,8 @@ int main(int argument_count, char **arguments) {
     refuses_a_record_that_is_not_true();
     tells_a_cut_history_from_a_wrong_record();
     records_a_release();
-    compares_the_record_with_the_last_release();
+    begins_only_after_a_recorded_release();
+    judges_all_checkouts_of_a_release();
     printf("%d failures\n", failures);
     return failures == 0 ? 0 : 1;
 }

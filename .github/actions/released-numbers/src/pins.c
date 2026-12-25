@@ -46,7 +46,7 @@ static const char *past_value(const char *at) {
     return at;
 }
 
-/** The value of a member of the object that begins at `object`, its closing brace for none, NULL for a broken object. */
+/** The value of a member of the object that begins at `object`, its closing brace for none, NULL for a broken one. */
 static const char *member_of(const char *object, const char *name) {
     const char *at = past_blanks(object);
     size_t length = strlen(name);
@@ -126,7 +126,7 @@ int pins_read(const char *bytes, pin_list *into) {
         at = at != NULL && *at == ',' ? past_blanks(at + 1) : at;
     }
     if (at == NULL || *at != ']') {
-        fprintf(stderr, "released-numbers: the dependencies of %s cannot be read: each needs an id, a commit and a path\n",
+        fprintf(stderr, "released-numbers: the dependencies of %s cannot be read, each needs an id, a commit and a path\n",
                 PINS_FILE);
         return 0;
     }

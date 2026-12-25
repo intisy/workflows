@@ -26,7 +26,7 @@ endif()
 
 set(shared ${PROJECT_SOURCE_DIR}/../neutral-core/src)
 add_library(released_numbers_parts STATIC ${shared}/text.c ${shared}/git.c src/version.c src/record.c src/pins.c
-    src/changes.c src/judge.c)
+    src/changes.c src/judge.c src/release.c)
 target_include_directories(released_numbers_parts PUBLIC src ${shared})
 
 add_executable(released-numbers src/main.c)

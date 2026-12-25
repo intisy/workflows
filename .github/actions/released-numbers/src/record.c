@@ -43,7 +43,8 @@ static int read_program(const char *line, const text_list *words, released_recor
         return said(line, "the program is there already");
     }
     if (!is_release(words->items[WORD_NUMBER], words->items[WORD_COMMIT]) || !is_plain_path(words->items[WORD_FILE])) {
-        return said(line, "a release is MAJOR.MINOR.PATCH and the 40 digits of its commit, or - and -, a file a path from the repo's top");
+        return said(line, "a release is MAJOR.MINOR.PATCH and the 40 digits of its commit, or - and -, "
+                          "and a file is a path from the repo's top");
     }
     into->programs = memory_grown(into->programs, into->count + 1, sizeof *into->programs);
     released_program *program = &into->programs[into->count++];
