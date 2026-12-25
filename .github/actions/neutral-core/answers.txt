@@ -1,8 +1,13 @@
 # What somebody decided about a core repo, kept outside of it, since an answer names the ones that use it.
 #
-#   used <core repo> <offered> <repo>[@<ref>]:<file> <repo>[@<ref>]:<file>
-#       Who uses a function or member the core repo offers anew: two files that name it, in two repos that serve
-#       different things. A ref is for a user that has not landed.
-#   allow <core repo> <times> <name> because <reason>
-#       How often a name may stand in the whole repo after all, such as to take back a cleanup. It counts once: when main
-#       holds that many, no more may come.
+#   used <core repo> <offered> <repo>[@<ref>]:<file> <repo>[@<ref>]:<file> [of <contract id>]
+#       Who uses what the core repo offers anew: two files that name it, in two repos that serve different things. A ref
+#       is for a user that has not landed. <offered> is written as the check prints it: a function, a contract's id,
+#       `table.operation`, `struct.member` or `enum.entry`. The files hold the name of an
+#       operation or a member and that of what it stands in, in any spelling of capitals and underscores. Where users know
+#       a table by its contract alone, as in every language but C, `of` tells the id they name in its place.
+#   allow <core repo> <times> <name> [in <path start>] because <reason>
+#       How often a name may stand after all, such as to take back a cleanup: in the files whose path begins so, or in the
+#       whole repo. It counts once: when main holds that many, no more may come.
+used forebay/forebay-library forebay.connector forebay/claude-code-proxy@development:src/plugin.ts forebay/opencode-proxy@development:src/plugin.ts
+allow forebay/forebay-library 928 anthropic in test/anthropic_ because test of a format that leaves with S-192

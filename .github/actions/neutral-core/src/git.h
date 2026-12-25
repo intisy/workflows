@@ -9,6 +9,9 @@ char *git_line(const char *repository, const char *arguments);
 /** The items a git command told to end each with a NUL byte prints; 0 when git refused. */
 int git_items(const char *repository, const char *arguments, text_list *into);
 
+/** The same for a search, which ends with 1 where it finds nothing; 0 when git refused. */
+int git_found(const char *repository, const char *arguments, text_list *into);
+
 /** The ids of the repository's first commits, which no rename, move or fork changes, each as `git:<id>`. */
 int git_identities(const char *repository, text_list *into);
 
