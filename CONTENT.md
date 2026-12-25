@@ -128,6 +128,66 @@ such as a MinGW-w64 cross compiler, musl or wine, and it keeps those tools in th
 needs them rather than in this one. The command is the repository's own script, so the logic stays
 there; `.examples/cmake/container-test.yml` is the caller.
 
+## A changed program gets a new number
+
+An installer refuses other files under a number it already holds, so a program that changed and kept its number makes a
+release that nobody can install. `released-numbers.yml` finds that at the push, not at the release.
+
+```yaml
+jobs:
+  numbers:
+    uses: intisy/workflows/.github/workflows/released-numbers.yml@<commit>
+    with:
+      commit: <the same commit>
+```
+
+The promotion names it under `needs`. The repo holds a `released.txt` that says what its last release holds:
+
+```text
+program host 0.4.0 <the 40 digits of its commit> host/CMakeLists.txt set(HOST_VERSION
+program guest - - guest.json "version":
+
+without * test
+without host siblings/unused
+```
+
+| line | says |
+| --- | --- |
+| `program <id> <number> <commit> <file> <text>` | what was released from which commit, and that the number now stands in that file, behind that text at the start of a line. `-` twice for a program no release holds yet |
+| `retired <id> <number>` | the program stands in no release any more, and this was its last number. It takes the place of the `program` line in the change that removes the program. One that comes back needs a higher number |
+| `without <id> <path>` | the program is built without this file, folder or pinned checkout. `*` for every program above |
+
+A number above the released one passes, one below it does not, and the same one passes only while nothing changed: no
+file, no file mode and no checkout that `repo.json` pins. A program is taken to be built from everything that no
+`without` takes out, so a new folder counts before anybody thinks of it, and a number may rise without need. Each line
+of the output repeats what a program is built without. The number of another program in the same file does not count, so
+a program that has that number built in is not asked for its own. What the check cannot see is a wrong `without`, a tool
+of the runner that changed, and a build flag given by hand: whoever changes such a flag raises the numbers.
+
+One command does the same for the last commit of a checkout:
+
+```sh
+cmake -DREPOSITORY=<checkout> -P .github/actions/released-numbers/check.cmake
+```
+
+A release adds two more to it:
+
+```sh
+cmake -DBEFORE=<last release> "-DREPOSITORIES=<checkout>;<checkout>" -DVERDICTS=<file> -P .../check.cmake
+cmake -DAFTER=<release> -DVERDICTS=<file> -P .../check.cmake
+```
+
+`BEFORE` takes every checkout the release is made from. Each release is a file with a line `<id> <number>` for each
+program it holds. Both refuse a checkout with files its last commit does not have, unless git ignores them.
+
+- `BEFORE` stands before the build. It also refuses when the last release and the records do not say the same, as nobody
+  recorded that release then, and a program that no record names. What it calls `kept` is taken from the last release
+  and not built again. `VERDICTS` gets what it prints, with the commit of each checkout.
+- `AFTER` stands behind the finished release. It refuses one that holds another number than its checkout or not every
+  program, and a checkout that is no longer at the commit `BEFORE` named, and else writes the number and commit of each
+  `raised` program into its `released.txt`, which is then committed. Installing the release somewhere changes nothing
+  here. When it could write only some of the records, restore those before it runs again.
+
 ## Keeping a core repo neutral
 
 `neutral-core.yml` refuses a change that brings something of one company, application, format or plugin into a core

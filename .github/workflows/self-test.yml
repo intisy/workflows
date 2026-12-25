@@ -529,7 +529,10 @@ jobs:
         env:
           TOKEN: ${{ github.token }}
         run: |
-          if grep -rqF -e "$TOKEN" -e x-access-token siblings/workflows/.git; then
+          # The history of that repo holds the word x-access-token in its code, so its objects are searched for the token alone.
+          # git gets the token as a basic header, which holds this and neither the token nor the word.
+          encoded=$(printf 'x-access-token:' | base64)
+          if grep -rqF -e "$TOKEN" -e "$encoded" siblings/workflows/.git || grep -rqF --exclude-dir=objects -e x-access-token siblings/workflows/.git; then
             echo "::error::the token was persisted under siblings/workflows/.git"
             exit 1
           fi
@@ -550,7 +553,10 @@ jobs:
           TOKEN: ${{ github.token }}
         run: |
           test "$(git -C siblings/workflows rev-parse HEAD)" = 99bb944752de04241ffae646e53ec17720c396d3
-          if grep -rqF -e "$TOKEN" -e x-access-token siblings/workflows/.git; then
+          # The history of that repo holds the word x-access-token in its code, so its objects are searched for the token alone.
+          # git gets the token as a basic header, which holds this and neither the token nor the word.
+          encoded=$(printf 'x-access-token:' | base64)
+          if grep -rqF -e "$TOKEN" -e "$encoded" siblings/workflows/.git || grep -rqF --exclude-dir=objects -e x-access-token siblings/workflows/.git; then
             echo "::error::the token was persisted under siblings/workflows/.git"
             exit 1
           fi
@@ -864,6 +870,30 @@ jobs:
           done <<< "$users"
           exit "$missing"
 
+  released-numbers:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Build the check and prove what it refuses
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: |
+          cmake -S "$GITHUB_WORKSPACE/.github/actions/released-numbers" -B released-numbers-build
+          cmake --build released-numbers-build --config Release
+          ctest --test-dir released-numbers-build -C Release --output-on-failure
+      - name: Prove the same with the address sanitizer
+        if: ${{ runner.os == 'Linux' }}
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: |
+          cmake -S "$GITHUB_WORKSPACE/.github/actions/released-numbers" -B released-numbers-sanitized -DSANITIZED=ON
+          cmake --build released-numbers-sanitized
+          ctest --test-dir released-numbers-sanitized --output-on-failure
+
   # The default branch moves only here, after every job above is green, so a caller's @main is a tested version.
   promote:
     needs:
@@ -894,6 +924,7 @@ jobs:
       - install-refuses-a-changed-archive
       - node-install
       - neutral-core
+      - released-numbers
       - pins
     permissions:
       contents: write
