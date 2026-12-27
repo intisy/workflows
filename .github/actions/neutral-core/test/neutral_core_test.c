@@ -403,6 +403,7 @@ static void write_lists(const world *held, const char *more_names, const char *a
     write_to(held->lists, "layers.txt", layers);
     write_to(held->lists, "names.txt", names);
     write_to(held->lists, "answers.txt", answers);
+    write_to(held->lists, "through.txt", "");
     free(layers);
     free(names);
     list_release(&roots);
@@ -623,6 +624,95 @@ static void allows_a_name_in_some_files_only(void) {
     world_end(&held);
 }
 
+#define THROUGH "through acme/core a_table.settle "
+#define FRAME "program/frame.c frame_register "
+#define TWO_USERS "one/loader:a.c two/chat@next:b.c\n"
+#define GIVEN "given acme/core program/frame.h\n"
+#define SETTLING "static int settled(const a_table *held) {\n    return held->settle();\n}\n"
+
+/** A checkout whose frame alone calls the operation its table has more, and gives a function to whoever links it. */
+static world framed_world(void) {
+    world held = world_begun();
+    make_folder(formatted("%s/program", held.repository));
+    make_folder(formatted("%s/test", held.repository));
+    put(&held, "include/table.h", "typedef struct a_table {\n  int (*get)(void);\n} a_table;\n");
+    put(&held, "program/frame.h", "int frame_register(void);\n");
+    promote(&held);
+    put(&held, "include/table.h",
+        "typedef struct a_table {\n  int (*get)(void);\n  int (*settle)(void);\n} a_table;\n");
+    put(&held, "program/frame.c", SETTLING "int frame_register(void) {\n    return settled(table());\n}\n");
+    return held;
+}
+
+static void judged_through(const world *held, const char *through, const char *wanted, const char *what) {
+    write_to(held->lists, "through.txt", through);
+    judged(held, wanted, what);
+}
+
+static void takes_an_offer_two_use_through_a_file_of_the_core(void) {
+    world held = framed_world();
+    judged(&held, "nothing says who uses it", "an operation only the core repo calls");
+    judged_through(&held, GIVEN THROUGH FRAME TWO_USERS, NULL, "the same, used by two through a function");
+    commit(&held);
+    judged(&held, NULL, "and once committed");
+    put(&held, "include/table.h", "typedef struct a_table {\n  int (*get)(void);\n  int (*settle)(void);\n"
+                                  "  int (*look)(void);\n} a_table;\n");
+    judged(&held, "1 findings", "which answers for that operation alone");
+    judged(&held, "offers 'a_table.look'", "and not for the one beside it");
+    world_end(&held);
+}
+
+static void refuses_a_way_through_that_is_not_there(void) {
+    world held = framed_world();
+    judged_through(&held, THROUGH FRAME TWO_USERS, "no header through.txt says is given declares", "a function no header gives");
+    judged_through(&held, GIVEN THROUGH "program/gone.c frame_register " TWO_USERS,
+                   "program/gone.c: through.txt says it uses 'a_table.settle' for 'frame_register', but it is no source",
+                   "a file that is not there");
+    judged_through(&held, GIVEN THROUGH "../lists/names.txt frame_register " TWO_USERS, "is no source",
+                   "a file outside of the repo");
+    judged_through(&held, GIVEN THROUGH "program/frame.c frame_other " TWO_USERS, "does not hold the body",
+                   "a function the file does not have");
+    put(&held, "program/frame.c", "// held->settle() of a_table\nint frame_register(void) {\n    return 1;\n}\n");
+    judged_through(&held, GIVEN THROUGH FRAME TWO_USERS, "its code does not name the offer", "a call in a comment");
+    put(&held, "program/frame.c", SETTLING "int frame_register(void);\nint other(void) {\n    return frame_register();\n}\n");
+    judged_through(&held, GIVEN THROUGH FRAME TWO_USERS, "does not hold the body",
+                   "a file that only calls the function");
+    put(&held, "test/frame.c", SETTLING "int frame_register(void) {\n    return 1;\n}\n");
+    judged_through(&held, GIVEN THROUGH "test/frame.c frame_register " TWO_USERS, "is no source", "a file of the tests");
+    world_end(&held);
+}
+
+static void refuses_users_that_are_not_two_others(void) {
+    static const char *const users[] = {"one/loader:a.c one/loader:b.c\n", "one/acmebot-loader:a.c two/acmebot-proxy:b.c\n",
+                                        "acme/core:program/other.c two/chat:b.c\n", "one/loader:a.c\n",
+                                        "one/loader:a.c two/chat:b.c of a.words\n"};
+    world held = framed_world();
+    for (size_t at = 0; at < sizeof users / sizeof users[0]; at++) {
+        char *through = text_joined(GIVEN THROUGH FRAME, "", users[at]);
+        judged_through(&held, through, "through.txt:2: neither", users[at]);
+        free(through);
+    }
+    remove(formatted("%s/through.txt", held.lists));
+    judged(&held, "holds no usable", "lists without the file");
+    world_end(&held);
+}
+
+static void prints_the_users_of_a_way_through(void) {
+    world held = framed_world();
+    text said = {0};
+    char *output = text_joined(held.folder, "/", "users.txt");
+    write_to(held.lists, "through.txt", GIVEN THROUGH FRAME TWO_USERS);
+    run_or_stop(formatted(QUOTED("\"%s\" users \"%s\" > \"%s\""), checker, held.lists, output));
+    file_read(output, &said);
+    char *lines = without_returns(said.bytes);
+    expect(strcmp(lines, "one/loader HEAD a.c - frameregister -\ntwo/chat next b.c - frameregister -\n") == 0,
+           "the users of a way through, by the function they call");
+    free(lines);
+    free(output);
+    text_release(&said);
+    world_end(&held);
+}
+
 static void reads_paths_that_look_like_an_answer_of_git(void) {
     world held = world_begun();
     char *folder = text_joined(held.repository, "/", "turned");
@@ -749,6 +839,10 @@ int main(int argument_count, char **arguments) {
     asks_who_uses_what_is_offered_anew();
     asks_who_uses_what_a_text_offers();
     allows_a_name_in_some_files_only();
+    takes_an_offer_two_use_through_a_file_of_the_core();
+    refuses_a_way_through_that_is_not_there();
+    refuses_users_that_are_not_two_others();
+    prints_the_users_of_a_way_through();
     reads_paths_that_look_like_an_answer_of_git();
     refuses_what_it_cannot_read();
     refuses_a_dependency_above();

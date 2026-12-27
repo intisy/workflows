@@ -1,0 +1,10 @@
+# What a core repo's own file uses on behalf of others, kept beside answers.txt since a program from before this file
+# refuses a line it does not know.
+#
+#   given <core repo> <header>
+#       A header whose functions are for those who link the repo, though layers.txt does not ask who uses them.
+#   through <core repo> <offered> <its file> <its function> <repo>[@<ref>]:<file> <repo>[@<ref>]:<file>
+#       An offer nobody but the core repo's own file calls, for a function it gives: two files that name that function, in
+#       two other repos that serve different things. The check looks in the checkout whether the file holds the body of the
+#       function and names the offer in its code, and whether a given header declares the function. One step only: a user in
+#       the core repo itself is refused.

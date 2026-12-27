@@ -222,6 +222,7 @@ The pin holds the program. What decides is read from `main` at each run, out of 
 | `names.txt` | the names. A new one is one line; no core repo needs a commit for it, since what its `main` holds is no finding |
 | `layers.txt` | which repo stands on which, where a core repo offers something, and the repos of the core orgs that are no core repo |
 | `answers.txt` | who uses what is offered anew, two files that name it in repos that serve different things; and a raise somebody allowed, with its reason, in the whole repo or in some files |
+| `through.txt` | what a core repo's own file calls for a function it gives, and the two users of that function |
 | `totals.txt` | what each core repo's `main` held last, written by the daily run and never by hand |
 
 What a core repo offers are the functions and tables of its C headers, the contracts of a text (a file ending
@@ -236,6 +237,11 @@ offers:
   asked for one by one.
 - An answer for an operation, member or entry names files that hold its own name and that of what it stands in, or of
   the contract the answer tells with `of`, in any spelling of capitals and underscores.
+- An offer that only a file of the core repo itself calls, on behalf of a function others call, is answered in
+  `through.txt`: the offer, that file, the function, and two files that name the function, in two other repos that serve
+  different things. The check looks in the checkout whether the file, which is none of a test, holds the function's body
+  and names the offer in its code, and whether a header `through.txt` calls `given` declares the function. It says which
+  of these is not so, and refuses the offer then. It is one step only: a user in the core repo itself is refused.
 
 Texts in folders named `test`, `tests`, `testing`, `vectors` or `proof` offer nothing.
 

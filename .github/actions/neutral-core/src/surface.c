@@ -9,8 +9,7 @@
 
 #define TEXT_SEARCH "grep -z -l --full-name -e \"^weivel-contracts [0-9]\""
 
-/** Folders whose texts and declarations are made up for tests, so they offer nothing. */
-static int is_made_up(const char *path) {
+int surface_is_made_up(const char *path) {
     static const char *const FOLDERS[] = {"test", "tests", "testing", "vectors", "proof"};
     while (strchr(path, '/') != NULL) {
         size_t length = strcspn(path, "/");
@@ -48,7 +47,7 @@ static text_list offering_files(const decision_lists *lists, const layered_repo 
     for (size_t at = 0; at < all->count; at++) {
         const char *path = all->items[at];
         int is_text = is_contracts_text(path, "") || is_declaration(path) || list_holds(texts, path);
-        if (offered_place_of(lists, self, path) != NULL || (is_text && !is_made_up(path))) {
+        if (offered_place_of(lists, self, path) != NULL || (is_text && !surface_is_made_up(path))) {
             list_append(&offering, path, strlen(path));
         }
     }
@@ -138,12 +137,17 @@ static void report(const char *place, const char *key, const layered_repo *self)
             place, key, key, self->place, key);
 }
 
-static long judge_offers(const offer_set *before, const offer_set *now, const decision_lists *lists,
-                         const layered_repo *self) {
+static int is_answered(const char *repository, const char *key, const decision_lists *lists, const layered_repo *self) {
+    return answers_name_users(&lists->answers, self->place, key) ||
+           through_judge(&lists->through, repository, self->place, key) == THROUGH_PROVEN;
+}
+
+static long judge_offers(const char *repository, const offer_set *before, const offer_set *now,
+                         const decision_lists *lists, const layered_repo *self) {
     long findings = 0;
     new_offer_list found = novelty_between(before, now);
     for (size_t at = 0; at < found.count; at++) {
-        if (!answers_name_users(&lists->answers, self->place, found.items[at].key)) {
+        if (!is_answered(repository, found.items[at].key, lists, self)) {
             report(found.items[at].place, found.items[at].key, self);
             findings++;
         }
@@ -157,7 +161,7 @@ long surface_judge(const char *repository, const char *base, const decision_list
     offer_set now = {0};
     long findings = -1;
     if (offers_at(repository, base, lists, self, &before) && offers_now(repository, lists, self, &now)) {
-        findings = judge_offers(&before, &now, lists, self);
+        findings = judge_offers(repository, &before, &now, lists, self);
     }
     offers_release(&before);
     offers_release(&now);
