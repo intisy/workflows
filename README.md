@@ -225,7 +225,9 @@ The pin holds the program. What decides is read from `main` at each run, out of 
 | --- | --- |
 | `names.txt` | the names. A new one is one line; no core repo needs a commit for it, since what its `main` holds is no finding |
 | `layers.txt` | which repo stands on which, where a core repo offers something, and the repos of the core orgs that are no core repo |
+| `users.txt` | which application each repo serves that a list names as a user, or that it serves none |
 | `answers.txt` | who uses what is offered anew, two files that name it in repos that serve different things; and a raise somebody allowed, with its reason, in the whole repo or in some files |
+| `through.txt` | what a core repo's own file calls for a function it gives, and the two users of that function |
 | `totals.txt` | what each core repo's `main` held last, written by the daily run and never by hand |
 
 What a core repo offers are the functions and tables of its C headers, the contracts of a text (a file ending
@@ -240,6 +242,31 @@ offers:
   asked for one by one.
 - An answer for an operation, member or entry names files that hold its own name and that of what it stands in, or of
   the contract the answer tells with `of`, in any spelling of capitals and underscores.
+- An offer that only a file of the core repo itself calls, on behalf of a function others call, is answered in
+  `through.txt`: the offer, that `.c` file, the function, and two files that name the function, in two other repos that
+  serve different things. The check looks in the checkout whether the file, which is none of a test, holds the function's
+  body, whether the function or one of the file it comes to names the offer, and whether a header `through.txt` calls
+  `given` declares it. Comments and `#if 0` do not count. It says which of these is not so, and refuses the offer then. It
+  is one step only: a user in the core repo itself is refused.
+- Two users count as two only when `users.txt` says of both repos what they serve and that is not the same. The names in
+  their own names count beside it, and one application goes by several, its vendor's included. A repo that stands in no
+  line there is refused as a user until somebody writes one, and `nothing` needs its reason as `allow` does.
+- A user at a feature branch counts until that branch is in the `development` of its repo. The look for the users refuses
+  the line then, until it names `development`, `main` or no ref.
+- A line about a repo that `layers.txt` does not list as a core repo is refused as the lists are read, and so is a repo or
+  a branch whose name holds anything but letters, digits and `. _ / -`.
+- A header is `given` when two files of two other repos include it. The job that looks for the users an answer names looks
+  for that as well, since a checkout alone does not tell what others include.
+
+**What it does not see**, so a review has to:
+
+- A branch inside such a function that only one application takes. The check reads names, not what a program does.
+- A new function in `program/` of `spisor/library` that only one loader uses: it passes with no line at all, as `program/`
+  lies outside of `include/`, also in a header that is `given`. Only what it needs anew from `include/` is asked for, and
+  there a line that names another function, or the same loader twice, is refused.
+- A mention that does nothing, such as `(void)helper;` or a call under `if (0)`. It counts as a use, in the core repo's
+  own file as in that of a user.
+- What `users.txt` says wrongly of a repo.
 
 Texts in folders named `test`, `tests`, `testing`, `vectors` or `proof` offer nothing.
 
@@ -251,7 +278,10 @@ cmake -DREPOSITORY=<checkout> -P .github/actions/neutral-core/check.cmake
 
 `self-neutral-core.yml` judges `development` and `main` of every core repo each day, whatever their own workflows say,
 refuses a public repo of the core orgs that `layers.txt` does not list, and compares with the totals of the day before,
-so a rewritten history shows.
+so a rewritten history shows. A second job, which may only read, looks each day for what outlived its use: it refuses an
+answer whose user no longer names the offer, and one whose offer or way through stands neither on `development` nor on
+`main` of the core repo nor on a branch `through.txt` calls `awaited`, which is for one that has not landed. An `awaited`
+line is refused in turn once the answers are true without it.
 
 ### The rulesets of a core repo
 
