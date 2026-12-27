@@ -43,7 +43,7 @@ static int read_through(const text_list *line, const user_map *known, through_li
 }
 
 static int read_awaited(const text_list *line, through_list *into) {
-    if (line->count != 3) {
+    if (line->count != 3 || !is_plain_name(line->items[2])) {
         return 0;
     }
     into->awaited = memory_grown(into->awaited, into->awaited_count + 1, sizeof *into->awaited);

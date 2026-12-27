@@ -31,6 +31,9 @@ typedef struct {
 int layers_read(const char *path, layer_map *into);
 void layers_release(layer_map *released);
 
+/** Whether `place` is a core repo, spelled as its line spells it. */
+int layers_have_core(const layer_map *layers, const char *place);
+
 const layered_repo *layers_repo(const layer_map *layers, const char *identity);
 
 #endif

@@ -15,7 +15,7 @@ static size_t layer_named(const layer_map *layers, const char *wanted) {
 static int read_repo(const text_list *line, layer_map *into) {
     int is_core = line->count == 5 && strcmp(line->items[4], "core") == 0;
     if ((line->count != 4 && !is_core) || layer_named(into, line->items[1]) == into->names.count ||
-        !starts_with(line->items[2], "git:")) {
+        !starts_with(line->items[2], "git:") || !is_plain_name(line->items[3])) {
         return 0;
     }
     into->repos = memory_grown(into->repos, into->repo_count + 1, sizeof *into->repos);
@@ -42,7 +42,7 @@ static int read_layer_line(const text_list *line, layer_map *into) {
         list_append(&into->names, line->items[1], strlen(line->items[1]));
         return 1;
     }
-    if (strcmp(line->items[0], "outside") == 0 && line->count == 2) {
+    if (strcmp(line->items[0], "outside") == 0 && line->count == 2 && is_plain_name(line->items[1])) {
         list_append(&into->outside, line->items[1], strlen(line->items[1]));
         return 1;
     }
@@ -64,6 +64,15 @@ int layers_read(const char *path, layer_map *into) {
     list_release(&lines);
     text_release(&held);
     return is_sound && into->repo_count > 0;
+}
+
+int layers_have_core(const layer_map *layers, const char *place) {
+    for (size_t at = 0; at < layers->repo_count; at++) {
+        if (layers->repos[at].is_core && strcmp(layers->repos[at].place, place) == 0) {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 const layered_repo *layers_repo(const layer_map *layers, const char *identity) {

@@ -856,6 +856,47 @@ jobs:
           lists: .github/actions/neutral-core
           token: ${{ github.token }}
 
+  look-for-users:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Stand in for GitHub
+        run: echo "$GITHUB_WORKSPACE/.github/self-test/look-for-users" >> "$GITHUB_PATH"
+      - name: Take a branch that has not landed, development, main and no ref
+        uses: ./.github/actions/look-for-users
+        with:
+          program: list-of-users
+          lists: .github/self-test/look-for-users/open
+          token: none
+      - name: Look at a branch that landed
+        id: landed
+        continue-on-error: true
+        uses: ./.github/actions/look-for-users
+        with:
+          program: list-of-users
+          lists: .github/self-test/look-for-users/landed
+          token: none
+      - name: Look at a branch nobody can compare
+        id: unknown
+        continue-on-error: true
+        uses: ./.github/actions/look-for-users
+        with:
+          program: list-of-users
+          lists: .github/self-test/look-for-users/unknown
+          token: none
+      - name: Look at a file that names something else
+        id: other
+        continue-on-error: true
+        uses: ./.github/actions/look-for-users
+        with:
+          program: list-of-users
+          lists: .github/self-test/look-for-users/other
+          token: none
+      - name: Refuse unless each of these was refused
+        env:
+          OUTCOMES: ${{ steps.landed.outcome }} ${{ steps.unknown.outcome }} ${{ steps.other.outcome }}
+        run: test "$OUTCOMES" = 'failure failure failure'
+
   released-numbers:
     strategy:
       fail-fast: false

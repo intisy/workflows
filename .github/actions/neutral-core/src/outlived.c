@@ -113,10 +113,12 @@ static void judge_awaited(search *in) {
 }
 
 static void add_state(search *in, const char *branch) {
-    char *asked = text_joined("rev-parse --verify --quiet refs/remotes/origin", "/", branch);
+    char *begun = text_joined("rev-parse --verify --quiet \"refs/remotes/origin", "/", branch);
+    char *asked = text_joined(begun, "\"", "");
     in->states = memory_grown(in->states, in->count + 1, sizeof *in->states);
     in->states[in->count++] = (state){.branch = branch, .commit = git_line(in->repository, asked)};
     free(asked);
+    free(begun);
 }
 
 static int read_states(search *in, const layered_repo *self) {

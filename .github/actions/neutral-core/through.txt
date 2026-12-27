@@ -1,6 +1,7 @@
 # What a core repo's own file uses on behalf of others, kept beside answers.txt since a program from before this file
 # refuses a line it does not know. A user is `<repo>[@<ref>]:<file>`, the two of a line in other repos that serve
-# different things.
+# different things. A ref that is neither development nor main is for a user that has not landed: the look for the users
+# refuses it once the user's development contains it.
 #
 #   given <core repo> <header> <user> <user>
 #       A header the repo hands out though layers.txt does not ask who uses its functions. That it does is known by two

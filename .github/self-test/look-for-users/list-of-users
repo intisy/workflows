@@ -1,0 +1,3 @@
+#!/bin/sh
+# Stands in for `neutral-core users <folder of the lists>`: here the folder is a file of its lines.
+cat "$2"
