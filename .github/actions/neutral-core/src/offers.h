@@ -26,6 +26,8 @@ typedef struct {
     char *contract;
     /** The contract its table is said to be copied from. */
     char *origin;
+    /** What an operation takes, as C writes it from its first parameter on. */
+    char *takes;
     char *place;
     int is_table;
     /** Whether somebody has to say who uses it when it is new. The others only tell what is known already. */
@@ -42,6 +44,9 @@ typedef struct {
 } offer_set;
 
 void offers_release(offer_set *released);
+
+/** Whether `release` frees what the operation beside it takes a pointer to, so that who uses that one uses it too. */
+int offers_frees_of(const offer *release, const offer *operation);
 
 /** A C header's prototypes, inline functions, and the operations and members of its structs. */
 void offers_of_header(const char *source, const char *place, offer_set *into);

@@ -8,7 +8,8 @@
 
 /** Appends the offer with copies of its texts, a NULL among them as an empty one. */
 static void append_offer(offer_set *into, offer added) {
-    char **const texts[] = {&added.key, &added.parent, &added.table, &added.contract, &added.origin, &added.place};
+    char **const texts[] = {&added.key,    &added.parent, &added.table, &added.contract,
+                            &added.origin, &added.takes,  &added.place};
     for (size_t at = 0; at < sizeof texts / sizeof texts[0]; at++) {
         const char *held = *texts[at] == NULL ? "" : *texts[at];
         *texts[at] = text_copy(held, strlen(held));
@@ -33,6 +34,7 @@ void offers_release(offer_set *released) {
         free(held->table);
         free(held->contract);
         free(held->origin);
+        free(held->takes);
         free(held->place);
     }
     free(released->items);
@@ -43,6 +45,23 @@ void offers_release(offer_set *released) {
 
 static size_t after_const(const char *code, size_t at) {
     return strncmp(code + at, "const ", 6) == 0 ? code_after_blanks(code, at + 6) : at;
+}
+
+int offers_frees_of(const offer *release, const offer *operation) {
+    const char *last = strrchr(release->takes, ',');
+    const char *taken = strchr(operation->takes, ',');
+    if (last == NULL || taken == NULL || release == operation || strcmp(release->parent, operation->parent) != 0 ||
+        !starts_with(release->key + strlen(release->parent), ".release_")) {
+        return 0;
+    }
+    size_t start = after_const(last, code_after_blanks(last, 1));
+    char *type = text_copy(last + start, code_name_end(last, start) - start);
+    int is_taken = 0;
+    for (size_t at = 0; taken[at] != '\0' && type[0] != '\0' && !is_taken; at++) {
+        is_taken = code_is_word_at(taken, at, type) && taken[code_after_blanks(taken, at + strlen(type))] == '*';
+    }
+    free(type);
+    return is_taken;
 }
 
 /** Behind what may stand before the `*` of a function pointer: `CONVENTION` or `__attribute__((what))`. */
@@ -82,7 +101,9 @@ static int take_struct_body(const char *code, size_t at, size_t end, char *name,
         offer part = {.parent = name, .place = place};
         if (operation != NULL) {
             part.is_asked = 1;
+            part.takes = text_copy(code + at, after - at);
             append_part(into, part, ".", operation);
+            free(part.takes);
             is_table = 1;
         } else if (stop > at) {
             char *member = text_copy(code + at, stop - at);
@@ -242,6 +263,12 @@ static void take_contracts_line(const line_list *lines, size_t at, offer *within
     } else if (is_kind(line, "operation", 3)) {
         added.parent = line->items[1];
         append_part(into, added, ".", line->items[2]);
+    } else if (is_kind(line, "parameter", 8) && into->count > 0) {
+        offer *operation = &into->items[into->count - 1];
+        char *takes = text_joined(operation->takes, ", ", line->items[5]);
+        free(operation->takes);
+        operation->takes = text_joined(takes, " *", "");
+        free(takes);
     } else if (is_kind(line, "struct", 3) || is_kind(line, "enum", 3)) {
         within->parent = line->items[2];
         added.kind = OFFER_SHAPE;

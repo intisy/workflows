@@ -143,13 +143,29 @@ static int is_answered(const char *repository, const char *key, const decision_l
            through_names_users(&lists->through, &checkout, self->place, key);
 }
 
+/** Whether it frees what an operation takes that is answered itself. */
+static int is_release_of_answered(const char *repository, const char *key, const offer_set *now,
+                                  const decision_lists *lists, const layered_repo *self) {
+    for (size_t at = 0; at < now->count; at++) {
+        for (size_t of = 0; of < now->count && strcmp(now->items[at].key, key) == 0; of++) {
+            if (offers_frees_of(&now->items[at], &now->items[of]) &&
+                is_answered(repository, now->items[of].key, lists, self)) {
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
 static long judge_offers(const char *repository, const offer_set *before, const offer_set *now,
                          const decision_lists *lists, const layered_repo *self) {
     long findings = 0;
     new_offer_list found = novelty_between(before, now);
     for (size_t at = 0; at < found.count; at++) {
-        if (!is_answered(repository, found.items[at].key, lists, self)) {
-            report(found.items[at].place, found.items[at].key, self);
+        const char *key = found.items[at].key;
+        if (!is_answered(repository, key, lists, self) &&
+            !is_release_of_answered(repository, key, now, lists, self)) {
+            report(found.items[at].place, key, self);
             findings++;
         }
     }
