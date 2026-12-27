@@ -49,6 +49,12 @@ void offers_of_header(const char *source, const char *place, offer_set *into);
 /** The names a C file reads from a declaration: its string literals that are one word beginning with a small letter. */
 void offers_of_reader(const char *source, const char *place, offer_set *into);
 
+/** Whether a C file holds the body of the function. */
+int code_defines(const char *source, const char *function);
+
+/** Whether the code of a C file, not a comment or literal, holds the name, in any spelling of capitals and underscores. */
+int code_names(const char *source, const char *name);
+
 /** Whether a file is a text of contracts, by its name or its first line. */
 int is_contracts_text(const char *path, const char *bytes);
 

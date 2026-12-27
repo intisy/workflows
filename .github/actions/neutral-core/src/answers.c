@@ -4,8 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-/** Reads `<owner>/<repo>[@<ref>]:<path>`. */
-static int read_user(const char *written, user_place *into) {
+int user_read(const char *written, user_place *into) {
     size_t repo = strcspn(written, "@:");
     size_t place = strcspn(written, ":");
     if (memchr(written, '/', repo) == NULL || written[place] != ':' || written[place + 1] == '\0') {
@@ -17,6 +16,23 @@ static int read_user(const char *written, user_place *into) {
     return into->ref[0] != '\0';
 }
 
+void user_release(user_place *released) {
+    free(released->repo);
+    free(released->ref);
+    free(released->path);
+}
+
+/** @implNote An id has neither an underscore nor a capital, so its last dot parts nothing. */
+const char *answers_part_of(const char *offered) {
+    const char *joint = strpbrk(offered, "/");
+    if (joint == NULL) {
+        joint = strrchr(offered, '.');
+        size_t length = joint == NULL ? 0 : (size_t)(joint - offered);
+        joint = strcspn(offered, "_ABCDEFGHIJKLMNOPQRSTUVWXYZ") < length ? joint : NULL;
+    }
+    return joint == NULL ? NULL : joint + 1;
+}
+
 static hit_list names_served(const name_list *names, const user_place *user) {
     hit_list served = {0};
     char *whole = text_joined(user->repo, " ", user->path);
@@ -25,11 +41,10 @@ static hit_list names_served(const name_list *names, const user_place *user) {
     return served;
 }
 
-/** Whether both users stand in one repo, or in places that serve one name, as a vendor's loader and proxy do. */
-static int serve_the_same(const name_list *names, const used_answer *answer) {
-    hit_list one = names_served(names, &answer->users[0]);
-    hit_list another = names_served(names, &answer->users[1]);
-    int is_shared = strcmp(answer->users[0].repo, answer->users[1].repo) == 0;
+int users_serve_the_same(const name_list *names, const user_place users[2]) {
+    hit_list one = names_served(names, &users[0]);
+    hit_list another = names_served(names, &users[1]);
+    int is_shared = strcmp(users[0].repo, users[1].repo) == 0;
     for (size_t at = 0; at < one.count; at++) {
         for (size_t other = 0; other < another.count; other++) {
             is_shared = is_shared || one.items[at].name == another.items[other].name;
@@ -51,8 +66,8 @@ static int read_used(const text_list *line, const name_list *names, answer_list 
     answer->place = text_copy(line->items[1], strlen(line->items[1]));
     answer->offered = text_copy(line->items[2], strlen(line->items[2]));
     answer->contract = has_contract ? text_copy(line->items[6], strlen(line->items[6])) : text_copy("", 0);
-    return read_user(line->items[3], &answer->users[0]) && read_user(line->items[4], &answer->users[1]) &&
-           !serve_the_same(names, answer);
+    return user_read(line->items[3], &answer->users[0]) && user_read(line->items[4], &answer->users[1]) &&
+           !users_serve_the_same(names, answer->users);
 }
 
 static size_t position_of(const text_list *line, const char *word) {
@@ -153,11 +168,8 @@ void answers_release(answer_list *released) {
         free(released->used[at].place);
         free(released->used[at].contract);
         free(released->used[at].offered);
-        for (size_t user = 0; user < 2; user++) {
-            free(released->used[at].users[user].repo);
-            free(released->used[at].users[user].ref);
-            free(released->used[at].users[user].path);
-        }
+        user_release(&released->used[at].users[0]);
+        user_release(&released->used[at].users[1]);
     }
     for (size_t at = 0; at < released->allowed_count; at++) {
         free(released->allowed[at].place);

@@ -4,12 +4,14 @@
 #include "answers.h"
 #include "layers.h"
 #include "names.h"
+#include "through.h"
 
-/** What decides: names.txt, layers.txt and answers.txt of one folder. */
+/** What decides: names.txt, layers.txt, answers.txt and through.txt of one folder. */
 typedef struct {
     layer_map layers;
     name_list names;
     answer_list answers;
+    through_list through;
 } decision_lists;
 
 int lists_read(const char *folder, decision_lists *into);
