@@ -9,14 +9,17 @@ int lists_read(const char *folder, decision_lists *into) {
     char *layers = text_joined(folder, "/", "layers.txt");
     char *names = text_joined(folder, "/", "names.txt");
     char *answers = text_joined(folder, "/", "answers.txt");
+    char *through = text_joined(folder, "/", "through.txt");
     int is_read = layers_read(layers, &into->layers) && names_read(names, &into->layers.names, &into->names) &&
-                  answers_read(answers, &into->names, &into->answers);
+                  answers_read(answers, &into->names, &into->answers) &&
+                  through_read(through, &into->names, &into->through);
     if (!is_read) {
-        fprintf(stderr, "neutral-core: %s holds no usable names.txt, layers.txt and answers.txt\n", folder);
+        fprintf(stderr, "neutral-core: %s holds no usable names.txt, layers.txt, answers.txt and through.txt\n", folder);
     }
     free(layers);
     free(names);
     free(answers);
+    free(through);
     return is_read;
 }
 
@@ -24,6 +27,7 @@ void lists_release(decision_lists *released) {
     layers_release(&released->layers);
     names_release(&released->names);
     answers_release(&released->answers);
+    through_release(&released->through);
 }
 
 const layered_repo *lists_self(const decision_lists *lists, const char *repository) {

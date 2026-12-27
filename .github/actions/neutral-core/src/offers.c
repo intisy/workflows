@@ -334,6 +334,49 @@ void offers_of_header(const char *source, const char *place, offer_set *into) {
     free(code);
 }
 
+int code_defines(const char *source, const char *function) {
+    char *code = code_of(source, 0);
+    int is_defined = 0;
+    for (size_t at = 0; code[at] != '\0' && !is_defined;) {
+        size_t end = name_end(code, at);
+        size_t after = end > at ? end : at + 1;
+        if (end > at && is_function(code, at, end)) {
+            size_t closed = after_blanks(code, after_parentheses(code, after_blanks(code, end)));
+            is_defined = code[closed] == '{' && is_word_at(code, at, function);
+            after = function_end(code, closed);
+        }
+        at = after;
+    }
+    free(code);
+    return is_defined;
+}
+
+/** The text in small letters and without its underscores, as every language spells a name alike. */
+static char *plain_text(const char *source) {
+    char *plain = text_copy(source, strlen(source));
+    size_t end = 0;
+    for (const char *at = source; *at != '\0'; at++) {
+        plain[end] = (char)tolower((unsigned char)*at);
+        end += *at != '_';
+    }
+    plain[end] = '\0';
+    return plain;
+}
+
+int code_names(const char *source, const char *name) {
+    char *code = code_of(source, 0);
+    char *plain = plain_text(code);
+    char *wanted = plain_text(name);
+    int is_named = 0;
+    for (const char *at = strstr(plain, wanted); at != NULL && !is_named; at = strstr(at + 1, wanted)) {
+        is_named = is_word_at(plain, (size_t)(at - plain), wanted);
+    }
+    free(wanted);
+    free(plain);
+    free(code);
+    return is_named;
+}
+
 static int is_member_name(const char *literal, size_t length) {
     for (size_t at = 0; at < length; at++) {
         if (!isalpha((unsigned char)literal[at])) {
