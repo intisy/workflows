@@ -9,6 +9,7 @@
 #include "names.h"
 #include "novelty.h"
 #include "text.h"
+#include "users.h"
 
 #if defined(_WIN32)
 #include <direct.h>
@@ -394,6 +395,8 @@ static void commit(const world *held) {
     git(held, "commit -q --allow-empty -m change");
 }
 
+#define SERVING "serves one/loader nothing\nserves two/chat nothing\nserves one/x nothing\nserves two/y nothing\n"
+
 static void write_lists(const world *held, const char *more_names, const char *answers) {
     text_list roots = {0};
     git_identities(held->repository, &roots);
@@ -403,6 +406,8 @@ static void write_lists(const world *held, const char *more_names, const char *a
     char *names = text_joined("core letters acmebot\ncore letters rival\n", "", more_names);
     write_to(held->lists, "layers.txt", layers);
     write_to(held->lists, "names.txt", names);
+    write_to(held->lists, "users.txt",
+             SERVING "serves one/acmebot-loader nothing\nserves two/acmebot-proxy nothing\nserves acme/core nothing\n");
     write_to(held->lists, "answers.txt", answers);
     write_to(held->lists, "through.txt", "");
     free(layers);
@@ -561,6 +566,83 @@ static void asks_who_uses_what_is_offered_anew(void) {
     judged(&held, "answers.txt:1: neither", "two users that serve one name");
     write_lists(&held, "", "used acme/core core_tiers one/loader:a.c two/chat@feature/x:b.c\n");
     judged(&held, NULL, "two users that serve different things");
+    world_end(&held);
+}
+
+typedef enum { USERS_REFUSED, ALIKE_USERS, DIFFERENT_USERS } user_outcome;
+
+/** How users.txt with `serving` in it counts two users of one offer; USERS_REFUSED for a file it cannot be. */
+static user_outcome users_counted(const char *serving, const char *one, const char *other) {
+    static const char *const listed[] = {"acmebot", "rival"};
+    name items[2] = {{0}};
+    name_list names = {items, 2};
+    user_map known = {0};
+    user_place users[2] = {{0}};
+    char *path = text_joined(work_folder, "/", "users.txt");
+    for (size_t at = 0; at < 2; at++) {
+        items[at].shown = text_copy(listed[at], strlen(listed[at]));
+        items[at].highest_layer = 1;
+    }
+    write_to(work_folder, "users.txt", serving);
+    user_outcome outcome = USERS_REFUSED;
+    if (users_read(path, &names, &known) && user_read(one, &users[0]) && user_read(other, &users[1])) {
+        outcome = users_serve_different_things(&known, users) ? DIFFERENT_USERS : ALIKE_USERS;
+    }
+    user_release(&users[0]);
+    user_release(&users[1]);
+    users_release(&known);
+    free(items[0].shown);
+    free(items[1].shown);
+    free(path);
+    return outcome;
+}
+
+static void counts_users_by_what_they_serve(void) {
+    static const struct {
+        const char *what;
+        const char *serving;
+        const char *other;
+        user_outcome wanted;
+    } cases[] = {
+        {"two that serve nothing", SERVING, "two/chat:b.c", DIFFERENT_USERS},
+        {"one named in capitals", SERVING, "TWO/Chat:b.c", DIFFERENT_USERS},
+        {"a repo that stands nowhere", SERVING, "two/unlisted:b.c", ALIKE_USERS},
+        {"two files of one repo", SERVING, "One/Loader:b.c", ALIKE_USERS},
+        {"two that serve one application",
+         "application chatter acmebot\nserves one/loader chatter\nserves two/chat chatter\n", "two/chat:b.c", ALIKE_USERS},
+        {"two that share one of several",
+         "application a acmebot\napplication b rival\nserves one/loader a b\nserves two/chat b\n", "two/chat:b.c",
+         ALIKE_USERS},
+        {"two that serve different ones",
+         "application a acmebot\napplication b rival\nserves one/loader a\nserves two/chat b\n", "two/chat:b.c",
+         DIFFERENT_USERS},
+        {"one named after the vendor of what the other serves",
+         "application chatter acmebot rival\nserves one/loader chatter\nserves two/rival-translator nothing\n",
+         "two/rival-translator:b.c", ALIKE_USERS},
+        {"a file named after what the other serves",
+         "application chatter acmebot\nserves one/loader chatter\nserves two/chat nothing\n", "two/chat:acmebot.c",
+         ALIKE_USERS},
+        {"an application no line tells of", "serves one/loader chatter\nserves two/chat nothing\n", "two/chat:b.c",
+         USERS_REFUSED},
+        {"an application of no known name", SERVING "application chatter acmebto\n", "two/chat:b.c", USERS_REFUSED},
+        {"an application told twice", SERVING "application a acmebot\napplication a rival\n", "two/chat:b.c",
+         USERS_REFUSED},
+        {"a repo told twice", SERVING "serves One/loader nothing\n", "two/chat:b.c", USERS_REFUSED},
+        {"a repo that serves something and nothing",
+         "application a acmebot\nserves one/loader a nothing\nserves two/chat nothing\n", "two/chat:b.c", USERS_REFUSED},
+    };
+    for (size_t at = 0; at < sizeof cases / sizeof cases[0]; at++) {
+        expect(users_counted(cases[at].serving, "one/loader:a.c", cases[at].other) == cases[at].wanted, cases[at].what);
+    }
+}
+
+static void asks_what_the_users_of_an_offer_serve(void) {
+    world held = world_begun();
+    put(&held, "include/core.h", "int core_read(void);\nint core_tiers(void);\n");
+    write_lists(&held, "", "used acme/core core_tiers one/loader:a.c two/unlisted:b.c\n");
+    judged(&held, "users.txt does not say what two/unlisted serves", "a user that stands nowhere");
+    remove(formatted("%s/users.txt", held.lists));
+    judged(&held, "holds no usable", "lists without what the users serve");
     world_end(&held);
 }
 
@@ -740,6 +822,94 @@ static void takes_no_header_without_two_who_include_it(void) {
     world_end(&held);
 }
 
+static void asks_what_the_users_of_a_way_through_serve(void) {
+    world held = framed_world();
+    judged_through(&held, GIVEN THROUGH FRAME "one/loader:a.c two/unlisted:b.c\n",
+                   "users.txt does not say what two/unlisted serves", "a way through for a repo that stands nowhere");
+    judged_through(&held, "given acme/core program/frame.h one/unlisted:main.c two/chat:main.c\n",
+                   "users.txt does not say what one/unlisted serves", "a header given to one");
+    world_end(&held);
+}
+
+static void searched(const world *held, const char *through, const char *wanted, const char *what) {
+    write_to(held->lists, "through.txt", through);
+    judged_with(held, "outlived", "", wanted, what);
+}
+
+/** Makes what the checkout holds the tip of a branch on the server. */
+static void pushed(const world *held, const char *branch) {
+    commit(held);
+    char *arguments = text_joined("update-ref refs/remotes/origin", "/", branch);
+    char *whole = text_joined(arguments, " ", "HEAD");
+    git(held, whole);
+    free(whole);
+    free(arguments);
+}
+
+#define WAYS GIVEN THROUGH FRAME TWO_USERS
+
+static void finds_an_answer_that_outlived_its_offer(void) {
+    world held = world_begun();
+    pushed(&held, "development");
+    write_lists(&held, "", "used acme/core core_read one/loader:a.c two/chat:b.c\n");
+    searched(&held, "", NULL, "an offer both branches hold");
+    put(&held, "include/core.h", "int core_other(void);\n");
+    pushed(&held, "development");
+    searched(&held, "", NULL, "one main still holds");
+    promote(&held);
+    searched(&held, "", "acme/core offers 'core_read' no more", "one neither holds");
+    put(&held, "library.json", "{\"madeAtRunTime\": [{\"id\": \"v.live\", \"revision\": 1}]}");
+    pushed(&held, "development");
+    write_lists(&held, "", "used acme/core v.live one/loader:a.c two/chat:b.c\n"
+                           "used other/core gone one/x:a.c two/y:b.c\n");
+    searched(&held, "", NULL, "a contract library.json alone tells of, beside an answer for another repo");
+    git(&held, "update-ref -d refs/remotes/origin/development");
+    searched(&held, "", "tells not what its development and its main hold", "a checkout without development");
+    world_end(&held);
+}
+
+static void finds_a_way_through_nothing_needs(void) {
+    world held = framed_world();
+    pushed(&held, "development");
+    searched(&held, WAYS, NULL, "a way through development holds");
+    searched(&held, WAYS "given acme/core include/core.h one/loader:main.c two/chat:main.c\n",
+             "include/core.h of acme/core declares no function", "a header given for nothing");
+    put(&held, "program/frame.c", SETTLING IDLE);
+    pushed(&held, "development");
+    searched(&held, WAYS, "acme/core needs 'a_table.settle' no more for 'frame_register' of program/frame.c",
+             "a function that calls the offer no more");
+    put(&held, "program/frame.c", SETTLING REGISTERING);
+    promote(&held);
+    put(&held, "program/frame.c", SETTLING IDLE);
+    pushed(&held, "development");
+    searched(&held, WAYS, NULL, "while main still does");
+    put(&held, "program/frame.c", SETTLING REGISTERING);
+    put(&held, "include/table.h", "typedef struct a_table {\n  int (*get)(void);\n} a_table;\n");
+    promote(&held);
+    pushed(&held, "development");
+    searched(&held, WAYS, "acme/core needs 'a_table.settle' no more", "an offer that is gone");
+    git(&held, "rm -q program/frame.h");
+    promote(&held);
+    pushed(&held, "development");
+    searched(&held, WAYS, "program/frame.h of acme/core declares no function", "a header that is gone");
+    world_end(&held);
+}
+
+static void looks_on_a_branch_that_has_not_landed(void) {
+    world held = framed_world();
+    git(&held, "update-ref refs/remotes/origin/development HEAD");
+    pushed(&held, "feature/frame");
+    searched(&held, WAYS, "acme/core needs 'a_table.settle' no more", "a way through only a branch holds");
+    searched(&held, WAYS "awaited acme/core feature/frame\n", NULL, "the same once that branch is awaited");
+    searched(&held, WAYS "awaited acme/core feature/frame\nawaited acme/core feature/gone\n",
+             "no answer needs feature/gone of acme/core, which is gone", "a branch awaited that is gone");
+    pushed(&held, "development");
+    searched(&held, WAYS "awaited acme/core feature/frame\n",
+             "no answer needs feature/frame of acme/core, as each is true", "a branch awaited after it landed");
+    searched(&held, "awaited acme/core\n", "through.txt:1: neither", "an awaited line without a branch");
+    world_end(&held);
+}
+
 static void refuses_users_that_are_not_two_others(void) {
     static const char *const users[] = {"one/loader:a.c one/loader:b.c\n", "one/acmebot-loader:a.c two/acmebot-proxy:b.c\n",
                                         "acme/core:program/other.c two/chat:b.c\n", "ACME/Core:program/other.c two/chat:b.c\n",
@@ -897,6 +1067,8 @@ int main(int argument_count, char **arguments) {
     judges_main_by_the_commit_before();
     asks_no_commit_for_a_newer_name();
     asks_who_uses_what_is_offered_anew();
+    counts_users_by_what_they_serve();
+    asks_what_the_users_of_an_offer_serve();
     asks_who_uses_what_a_text_offers();
     allows_a_name_in_some_files_only();
     takes_an_offer_two_use_through_a_file_of_the_core();
@@ -904,6 +1076,10 @@ int main(int argument_count, char **arguments) {
     looks_for_the_offer_only_where_the_function_comes_to();
     reads_which_header_gives_a_function();
     takes_no_header_without_two_who_include_it();
+    asks_what_the_users_of_a_way_through_serve();
+    finds_an_answer_that_outlived_its_offer();
+    finds_a_way_through_nothing_needs();
+    looks_on_a_branch_that_has_not_landed();
     refuses_users_that_are_not_two_others();
     prints_the_users_of_a_way_through();
     reads_paths_that_look_like_an_answer_of_git();

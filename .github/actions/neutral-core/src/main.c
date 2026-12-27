@@ -3,10 +3,12 @@
 
 #include "check.h"
 #include "lists.h"
+#include "outlived.h"
 #include "totals.h"
 
 static const char USAGE[] = "usage: neutral-core check <checkout> <folder of the lists> [--main]\n"
                             "       neutral-core totals <checkout> <folder of the lists> <file of the earlier totals>\n"
+                            "       neutral-core outlived <checkout> <folder of the lists>\n"
                             "       neutral-core core-repos|known-repos|users <folder of the lists>\n";
 
 static void print_repos(const layer_map *layers, int are_all) {
@@ -93,14 +95,17 @@ int main(int argument_count, char **arguments) {
     int is_strict = argument_count == 5 && strcmp(arguments[4], "--main") == 0;
     int is_check = argument_count >= 4 && strcmp(arguments[1], "check") == 0 && (argument_count == 4 || is_strict);
     int is_count = argument_count == 5 && strcmp(arguments[1], "totals") == 0;
-    if (!is_check && !is_count) {
+    int is_outlived = argument_count == 4 && strcmp(arguments[1], "outlived") == 0;
+    if (!is_check && !is_count && !is_outlived) {
         fputs(USAGE, stderr);
         return 2;
     }
     decision_lists lists = {0};
     int code = 2;
     if (lists_read(arguments[3], &lists)) {
-        code = is_check ? check_run(arguments[2], &lists, is_strict) : totals_run(arguments[2], &lists, arguments[4]);
+        code = is_outlived ? outlived_run(arguments[2], &lists)
+               : is_check  ? check_run(arguments[2], &lists, is_strict)
+                           : totals_run(arguments[2], &lists, arguments[4]);
     }
     lists_release(&lists);
     return code;
