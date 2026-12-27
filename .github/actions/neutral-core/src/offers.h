@@ -26,8 +26,12 @@ typedef struct {
     char *contract;
     /** The contract its table is said to be copied from. */
     char *origin;
-    /** What an operation takes, as C writes it from its first parameter on. */
-    char *takes;
+    /** The type a release frees, in a text its own name; empty for what frees nothing, or more than that. */
+    char *frees;
+    /** What an operation hands out, each with a blank behind it: `type*` and `type**`, in a text the names of their releases. */
+    char *hands_out;
+    /** Whether a text of contracts tells it, and no header. */
+    int is_described;
     char *place;
     int is_table;
     /** Whether somebody has to say who uses it when it is new. The others only tell what is known already. */
@@ -41,12 +45,13 @@ typedef struct {
     text_list declared;
     /** For each of them the symbol its description comes from, empty where library.json states none. */
     text_list declared_symbols;
+    /** The types headers declare. */
+    text_list types;
+    /** Those of them whose members they tell. */
+    text_list filled;
 } offer_set;
 
 void offers_release(offer_set *released);
-
-/** Whether `release` frees what the operation beside it takes a pointer to, so that who uses that one uses it too. */
-int offers_frees_of(const offer *release, const offer *operation);
 
 /** A C header's prototypes, inline functions, and the operations and members of its structs. */
 void offers_of_header(const char *source, const char *place, offer_set *into);

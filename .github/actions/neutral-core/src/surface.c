@@ -6,6 +6,7 @@
 
 #include "git.h"
 #include "novelty.h"
+#include "releases.h"
 
 #define TEXT_SEARCH "grep -z -l --full-name -e \"^weivel-contracts [0-9]\""
 
@@ -143,12 +144,12 @@ static int is_answered(const char *repository, const char *key, const decision_l
            through_names_users(&lists->through, &checkout, self->place, key);
 }
 
-/** Whether it frees what an operation takes that is answered itself. */
+/** Whether it frees what an operation hands out that is answered itself. */
 static int is_release_of_answered(const char *repository, const char *key, const offer_set *now,
                                   const decision_lists *lists, const layered_repo *self) {
     for (size_t at = 0; at < now->count; at++) {
         for (size_t of = 0; of < now->count && strcmp(now->items[at].key, key) == 0; of++) {
-            if (offers_frees_of(&now->items[at], &now->items[of]) &&
+            if (release_belongs_to(&now->items[at], &now->items[of], now) &&
                 is_answered(repository, now->items[of].key, lists, self)) {
                 return 1;
             }
