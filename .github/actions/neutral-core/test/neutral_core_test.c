@@ -692,6 +692,34 @@ static void asks_who_uses_what_a_text_offers(void) {
     world_end(&held);
 }
 
+/** Judges a table of main's once it has more operations, of which `open` alone has users. */
+static void judged_release(int is_text, const char *more, const char *wanted, const char *what) {
+    world held = world_begun();
+    const char *file = is_text ? "a.contracts" : "include/core.h";
+    const char *form = is_text ? "weivel-contracts 1\ncontract a.t 1\ndefinition a_t 1\noperation a_t read status\n%send 1\n"
+                               : "typedef struct a_t {\n  int (*read)(void *c, int size);\n%s} a_t;\n";
+    put(&held, file, formatted(form, ""));
+    promote(&held);
+    put(&held, file, formatted(form, more));
+    write_lists(&held, "", "used acme/core a_t.open one/loader:a.c two/chat:b.c\n");
+    judged(&held, wanted, what);
+    world_end(&held);
+}
+
+#define OPENS "  int (*open)(void *c, a_box **box);\n"
+#define TEXT_OPENS "operation a_t open status\n  parameter box handle answer none a_box - release_box\n"
+
+static void takes_a_release_with_the_operation_it_belongs_to(void) {
+    judged_release(0, OPENS "  void (*release_box)(void *c, a_box *box);\n", NULL, "what a used operation opens");
+    judged_release(0, OPENS "  int (*shut)(void *c, a_box *box);\n", "offers 'a_t.shut'", "an operation that is no release");
+    judged_release(0, OPENS "  int (*sort)(void *c, a_set *set);\n  void (*release_set)(void *c, a_set *set);\n", "offers 'a_t.release_set'",
+                   "a release of what an operation without users takes");
+    judged_release(1, TEXT_OPENS "operation a_t release_box nothing\n  parameter box handle input none a_box - release_box\n", NULL,
+                   "the same in a text");
+    judged_release(1, TEXT_OPENS "operation a_t release_set nothing\n  parameter set handle input none a_set - release_set\n",
+                   "offers 'a_t.release_set'", "and of something else there");
+}
+
 static void allows_a_name_in_some_files_only(void) {
     world held = world_begun();
     char *tests = text_joined(held.repository, "/", "test");
@@ -1121,6 +1149,7 @@ int main(int argument_count, char **arguments) {
     counts_users_by_what_they_serve();
     asks_what_the_users_of_an_offer_serve();
     asks_who_uses_what_a_text_offers();
+    takes_a_release_with_the_operation_it_belongs_to();
     allows_a_name_in_some_files_only();
     takes_an_offer_two_use_through_a_file_of_the_core();
     refuses_a_way_through_that_is_not_there();
