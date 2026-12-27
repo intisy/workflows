@@ -1,9 +1,11 @@
 #!/bin/sh
-# Stands in for GitHub: every file names `held`, and a branch is as far ahead of development as its name says.
+# Stands in for GitHub: every file names `held`, but for one that calls `send` and one that is gone, and a branch is as far ahead of development as its name says.
 for argument in "$@"; do
   case "$argument" in
     repos/*/compare/development...feature/landed) echo 0; exit ;;
     repos/*/compare/development...feature/open) echo 2; exit ;;
+    repos/*/contents/send.c*) echo 'send();'; exit ;;
+    repos/*/contents/gone.c*) echo '{"message": "Not Found"}'; exit 1 ;;
     repos/*/compare/*) echo '{"message": "Not Found"}'; exit 1 ;;
   esac
 done
