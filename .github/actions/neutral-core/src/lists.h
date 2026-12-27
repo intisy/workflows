@@ -5,11 +5,16 @@
 #include "layers.h"
 #include "names.h"
 #include "through.h"
+#include "users.h"
 
-/** What decides: names.txt, layers.txt, answers.txt and through.txt of one folder. */
+/**
+ * What decides: names.txt, layers.txt, users.txt, answers.txt and through.txt of one folder.
+ * @implNote Never copied, since what is read later points into what was read before.
+ */
 typedef struct {
     layer_map layers;
     name_list names;
+    user_map users;
     answer_list answers;
     through_list through;
 } decision_lists;

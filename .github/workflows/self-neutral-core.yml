@@ -95,3 +95,43 @@ jobs:
           git diff --quiet -- "$TOTALS" && exit 0
           git commit --quiet --message "chore(neutral-core): keep the names each core repo still holds" -- "$TOTALS"
           git push --quiet origin "HEAD:$BRANCH"
+
+  answers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      LISTS: ${{ github.workspace }}/.github/actions/neutral-core
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ vars.DEVELOPMENT_BRANCH || 'development' }}
+
+      - name: Build the check
+        working-directory: ${{ runner.temp }}
+        run: |
+          cmake -S "$LISTS" -B check > /dev/null
+          cmake --build check --target neutral-core > /dev/null
+          echo "NEUTRAL_CORE=$RUNNER_TEMP/check/bin/neutral-core" >> "$GITHUB_ENV"
+
+      - name: Look for each user an answer names
+        uses: ./.github/actions/look-for-users
+        with:
+          program: ${{ env.NEUTRAL_CORE }}
+          lists: ${{ env.LISTS }}
+          token: ${{ github.token }}
+
+      - name: Refuse an answer its core repo needs no more
+        if: ${{ !cancelled() && env.NEUTRAL_CORE != '' }}
+        working-directory: ${{ runner.temp }}
+        run: |
+          refused=0
+          for repo in $("$NEUTRAL_CORE" core-repos "$LISTS"); do
+            git clone --quiet "https://github.com/$repo.git" "core/$repo"
+            "$NEUTRAL_CORE" outlived "core/$repo" "$LISTS" || { echo "::error::an answer for $repo is needed no more"; refused=1; }
+          done
+          exit "$refused"

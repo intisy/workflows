@@ -1,0 +1,37 @@
+name: Look for users
+description: >-
+  Refuses each user the lists of neutral-core name whose file is gone, or no longer names what the list says it uses.
+inputs:
+  program:
+    description: The built neutral-core.
+    required: true
+  lists:
+    description: The folder of the lists.
+    required: true
+  token:
+    description: Reads the files of the users.
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        PROGRAM: ${{ inputs.program }}
+        LISTS: ${{ inputs.lists }}
+        GH_TOKEN: ${{ inputs.token }}
+      run: |
+        users=$("$PROGRAM" users "$LISTS")
+        missing=0
+        names() { grep -qiwF -e "$1" <<< "$held"; }
+        while read -r repo ref path part whole contract list; do
+          [ -n "$repo" ] || continue
+          place="repos/$repo/contents/$path"
+          [ "$ref" = HEAD ] || place="$place?ref=$ref"
+          held=$(gh api -H 'Accept: application/vnd.github.raw' "$place" | tr -d '_') || held=
+          if { [ "$part" = - ] || names "$part"; } && { names "$whole" || { [ "$contract" != - ] && names "$contract"; }; }; then
+            continue
+          fi
+          echo "::error::$repo $path at $ref does not name '$whole' ($part, $contract), which $list says it uses"
+          missing=1
+        done <<< "$users"
+        exit "$missing"

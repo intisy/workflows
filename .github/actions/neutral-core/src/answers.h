@@ -1,15 +1,8 @@
 #ifndef NEUTRAL_CORE_ANSWERS_H
 #define NEUTRAL_CORE_ANSWERS_H
 
-#include "names.h"
 #include "text.h"
-
-/** One of the two users an offer needs, `<owner>/<repo>[@<ref>]:<path>`: a file, at a ref while it has not landed. */
-typedef struct {
-    char *repo;
-    char *ref;
-    char *path;
-} user_place;
+#include "users.h"
 
 typedef struct {
     char *place;
@@ -39,13 +32,8 @@ typedef struct {
 } answer_list;
 
 /** Reads the answers; prints what is wrong with them, two users that serve the same name included, and answers 0. */
-int answers_read(const char *path, const name_list *names, answer_list *into);
+int answers_read(const char *path, const user_map *known, answer_list *into);
 void answers_release(answer_list *released);
-
-int user_read(const char *written, user_place *into);
-void user_release(user_place *released);
-/** Whether both users stand in one repo, or in places that serve one name, as a vendor's loader and proxy do. */
-int users_serve_the_same(const name_list *names, const user_place users[2]);
 
 /** Where the name of a part begins in what is offered; NULL for any other offer. */
 const char *answers_part_of(const char *offered);
