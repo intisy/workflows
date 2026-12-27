@@ -25,7 +25,8 @@ elseif(SANITIZED)
 endif()
 
 add_library(neutral_core_parts STATIC src/text.c src/git.c src/names.c src/layers.c src/code.c src/offers.c src/novelty.c
-    src/answers.c src/through.c src/lists.c src/surface.c src/check.c src/totals.c)
+    src/users.c src/answers.c src/tree.c src/through.c src/lists.c src/surface.c src/check.c src/totals.c
+    src/outlived.c)
 target_include_directories(neutral_core_parts PUBLIC src)
 
 add_executable(neutral-core src/main.c)

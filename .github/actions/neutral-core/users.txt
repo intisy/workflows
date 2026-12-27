@@ -1,0 +1,22 @@
+# What each repo serves that answers.txt or through.txt names as a user. Two users count as two only when they serve
+# different things, so a repo that stands in no line here counts as none.
+#
+#   application <id> <name>...
+#       An application, and the names of names.txt that mean it. A vendor's name is one of them, or its loader and a
+#       translator of its format would pass as two.
+#   serves <repo> <application>...
+#   serves <repo> nothing
+#       The applications the repo is there for, or that it is there for none. A name of an application in the repo's own
+#       name or in the path of the file counts beside what the line says.
+application claude-code claude anthropic
+application opencode opencode
+
+serves weivel/c nothing
+serves weivel/rust nothing
+serves weivel/typescript nothing
+serves spisor/library nothing
+serves forebay/forebay-library nothing
+serves forebay/claude-code-loader claude-code
+serves forebay/claude-code-proxy claude-code
+serves forebay/opencode-loader opencode
+serves forebay/opencode-proxy opencode

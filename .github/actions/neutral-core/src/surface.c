@@ -79,8 +79,8 @@ static int append_texts(const char *repository, const char *where, size_t skippe
     return answered;
 }
 
-static int offers_at(const char *repository, const char *commit, const decision_lists *lists,
-                     const layered_repo *self, offer_set *into) {
+int surface_offers_at(const char *repository, const char *commit, const decision_lists *lists,
+                      const layered_repo *self, offer_set *into) {
     text_list all = {0};
     text_list texts = {0};
     char *listing = text_joined("ls-tree -r -z --name-only --full-tree", " ", commit);
@@ -138,8 +138,9 @@ static void report(const char *place, const char *key, const layered_repo *self)
 }
 
 static int is_answered(const char *repository, const char *key, const decision_lists *lists, const layered_repo *self) {
+    source_tree checkout = {repository, NULL};
     return answers_name_users(&lists->answers, self->place, key) ||
-           through_judge(&lists->through, repository, self->place, key) == THROUGH_PROVEN;
+           through_names_users(&lists->through, &checkout, self->place, key);
 }
 
 static long judge_offers(const char *repository, const offer_set *before, const offer_set *now,
@@ -160,7 +161,7 @@ long surface_judge(const char *repository, const char *base, const decision_list
     offer_set before = {0};
     offer_set now = {0};
     long findings = -1;
-    if (offers_at(repository, base, lists, self, &before) && offers_now(repository, lists, self, &now)) {
+    if (surface_offers_at(repository, base, lists, self, &before) && offers_now(repository, lists, self, &now)) {
         findings = judge_offers(repository, &before, &now, lists, self);
     }
     offers_release(&before);

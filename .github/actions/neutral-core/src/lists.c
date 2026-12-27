@@ -8,16 +8,20 @@
 int lists_read(const char *folder, decision_lists *into) {
     char *layers = text_joined(folder, "/", "layers.txt");
     char *names = text_joined(folder, "/", "names.txt");
+    char *users = text_joined(folder, "/", "users.txt");
     char *answers = text_joined(folder, "/", "answers.txt");
     char *through = text_joined(folder, "/", "through.txt");
     int is_read = layers_read(layers, &into->layers) && names_read(names, &into->layers.names, &into->names) &&
-                  answers_read(answers, &into->names, &into->answers) &&
-                  through_read(through, &into->names, &into->through);
+                  users_read(users, &into->names, &into->users) && answers_read(answers, &into->users, &into->answers) &&
+                  through_read(through, &into->users, &into->through);
     if (!is_read) {
-        fprintf(stderr, "neutral-core: %s holds no usable names.txt, layers.txt, answers.txt and through.txt\n", folder);
+        fprintf(stderr,
+                "neutral-core: %s holds no usable names.txt, layers.txt, users.txt, answers.txt and through.txt\n",
+                folder);
     }
     free(layers);
     free(names);
+    free(users);
     free(answers);
     free(through);
     return is_read;
@@ -26,6 +30,7 @@ int lists_read(const char *folder, decision_lists *into) {
 void lists_release(decision_lists *released) {
     layers_release(&released->layers);
     names_release(&released->names);
+    users_release(&released->users);
     answers_release(&released->answers);
     through_release(&released->through);
 }

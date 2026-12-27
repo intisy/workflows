@@ -4,24 +4,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-int user_read(const char *written, user_place *into) {
-    size_t repo = strcspn(written, "@:");
-    size_t place = strcspn(written, ":");
-    if (memchr(written, '/', repo) == NULL || written[place] != ':' || written[place + 1] == '\0') {
-        return 0;
-    }
-    into->repo = text_copy(written, repo);
-    into->ref = repo < place ? text_copy(written + repo + 1, place - repo - 1) : text_copy("HEAD", 4);
-    into->path = text_copy(written + place + 1, strlen(written) - place - 1);
-    return into->ref[0] != '\0';
-}
-
-void user_release(user_place *released) {
-    free(released->repo);
-    free(released->ref);
-    free(released->path);
-}
-
 /** @implNote An id has neither an underscore nor a capital, so its last dot parts nothing. */
 const char *answers_part_of(const char *offered) {
     const char *joint = strpbrk(offered, "/");
@@ -33,29 +15,7 @@ const char *answers_part_of(const char *offered) {
     return joint == NULL ? NULL : joint + 1;
 }
 
-static hit_list names_served(const name_list *names, const user_place *user) {
-    hit_list served = {0};
-    char *whole = text_joined(user->repo, " ", user->path);
-    names_find(names, VENDORS_ALONE, "", whole, strlen(whole), &served);
-    free(whole);
-    return served;
-}
-
-int users_serve_the_same(const name_list *names, const user_place users[2]) {
-    hit_list one = names_served(names, &users[0]);
-    hit_list another = names_served(names, &users[1]);
-    int is_shared = is_same_name(users[0].repo, users[1].repo);
-    for (size_t at = 0; at < one.count; at++) {
-        for (size_t other = 0; other < another.count; other++) {
-            is_shared = is_shared || one.items[at].name == another.items[other].name;
-        }
-    }
-    hits_release(&one);
-    hits_release(&another);
-    return is_shared;
-}
-
-static int read_used(const text_list *line, const name_list *names, answer_list *into) {
+static int read_used(const text_list *line, const user_map *known, answer_list *into) {
     int has_contract = line->count == 7 && strcmp(line->items[5], "of") == 0;
     if (line->count != 5 && !has_contract) {
         return 0;
@@ -67,7 +27,7 @@ static int read_used(const text_list *line, const name_list *names, answer_list 
     answer->offered = text_copy(line->items[2], strlen(line->items[2]));
     answer->contract = has_contract ? text_copy(line->items[6], strlen(line->items[6])) : text_copy("", 0);
     return user_read(line->items[3], &answer->users[0]) && user_read(line->items[4], &answer->users[1]) &&
-           !users_serve_the_same(names, answer->users);
+           users_serve_different_things(known, answer->users);
 }
 
 static size_t position_of(const text_list *line, const char *word) {
@@ -96,20 +56,20 @@ static int read_allowed(const text_list *line, answer_list *into) {
     return 1;
 }
 
-static int read_answer(const text_list *line, const name_list *names, answer_list *into) {
+static int read_answer(const text_list *line, const user_map *known, answer_list *into) {
     if (strcmp(line->items[0], "used") == 0) {
-        return read_used(line, names, into);
+        return read_used(line, known, into);
     }
     return strcmp(line->items[0], "allow") == 0 && read_allowed(line, into);
 }
 
-int answers_read(const char *path, const name_list *names, answer_list *into) {
+int answers_read(const char *path, const user_map *known, answer_list *into) {
     text held = {0};
     int is_sound = file_read(path, &held) == FILE_READ;
     text_list lines = text_lines(held.bytes);
     for (size_t at = 0; at < lines.count; at++) {
         text_list line = line_words(lines.items[at]);
-        if (line.count > 0 && !read_answer(&line, names, into)) {
+        if (line.count > 0 && !read_answer(&line, known, into)) {
             fprintf(stderr,
                     "%s:%zu: neither `used <core repo> <offered> <repo>[@<ref>]:<file> <repo>[@<ref>]:<file> "
                     "[of <contract id>]`, the two serving different things, nor `allow <core repo> <times> <name> "
