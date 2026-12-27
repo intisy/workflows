@@ -395,7 +395,9 @@ static void commit(const world *held) {
     git(held, "commit -q --allow-empty -m change");
 }
 
-#define SERVING "serves one/loader nothing\nserves two/chat nothing\nserves one/x nothing\nserves two/y nothing\n"
+#define SERVING                                                                             \
+    "serves one/loader nothing because made up\nserves two/chat nothing because made up\n" \
+    "serves one/x nothing because made up\nserves two/y nothing because made up\n"
 
 static void write_lists(const world *held, const char *more_names, const char *answers) {
     text_list roots = {0};
@@ -407,7 +409,7 @@ static void write_lists(const world *held, const char *more_names, const char *a
     write_to(held->lists, "layers.txt", layers);
     write_to(held->lists, "names.txt", names);
     write_to(held->lists, "users.txt",
-             SERVING "serves one/acmebot-loader nothing\nserves two/acmebot-proxy nothing\nserves acme/core nothing\n");
+             SERVING "serves one/acmebot-loader nothing because made up\nserves two/acmebot-proxy nothing because made up\nserves acme/core nothing because made up\n");
     write_to(held->lists, "answers.txt", answers);
     write_to(held->lists, "through.txt", "");
     free(layers);
@@ -617,19 +619,28 @@ static void counts_users_by_what_they_serve(void) {
          "application a acmebot\napplication b rival\nserves one/loader a\nserves two/chat b\n", "two/chat:b.c",
          DIFFERENT_USERS},
         {"one named after the vendor of what the other serves",
-         "application chatter acmebot rival\nserves one/loader chatter\nserves two/rival-translator nothing\n",
+         "application chatter acmebot rival\nserves one/loader chatter\nserves two/rival-translator nothing because made up\n",
          "two/rival-translator:b.c", ALIKE_USERS},
         {"a file named after what the other serves",
-         "application chatter acmebot\nserves one/loader chatter\nserves two/chat nothing\n", "two/chat:acmebot.c",
+         "application chatter acmebot\nserves one/loader chatter\nserves two/chat nothing because made up\n", "two/chat:acmebot.c",
          ALIKE_USERS},
-        {"an application no line tells of", "serves one/loader chatter\nserves two/chat nothing\n", "two/chat:b.c",
+        {"an application no line tells of", "serves one/loader chatter\nserves two/chat nothing because made up\n", "two/chat:b.c",
          USERS_REFUSED},
         {"an application of no known name", SERVING "application chatter acmebto\n", "two/chat:b.c", USERS_REFUSED},
         {"an application told twice", SERVING "application a acmebot\napplication a rival\n", "two/chat:b.c",
          USERS_REFUSED},
-        {"a repo told twice", SERVING "serves One/loader nothing\n", "two/chat:b.c", USERS_REFUSED},
+        {"a repo told twice", SERVING "serves One/loader nothing because made up\n", "two/chat:b.c", USERS_REFUSED},
+        {"a repo that serves nothing without a reason", SERVING "serves two/other nothing\n", "two/chat:b.c", USERS_REFUSED},
+        {"or with an empty one", SERVING "serves two/other nothing because\n", "two/chat:b.c", USERS_REFUSED},
+        {"a repo with a name a shell reads", SERVING "serves two/other|git nothing because made up\n", "two/chat:b.c",
+         USERS_REFUSED},
+        {"a user with one", SERVING, "two/chat$(git):b.c", USERS_REFUSED},
+        {"a user at such a branch", SERVING, "two/chat@next;git:b.c", USERS_REFUSED},
+        {"a user at a branch like an option", SERVING, "two/chat@-next:b.c", USERS_REFUSED},
+        {"a user at a branch that leaves its folder", SERVING, "two/chat@../next:b.c", USERS_REFUSED},
+        {"a user at a branch of its own", SERVING, "two/chat@feature/a_b-1.2:b.c", DIFFERENT_USERS},
         {"a repo that serves something and nothing",
-         "application a acmebot\nserves one/loader a nothing\nserves two/chat nothing\n", "two/chat:b.c", USERS_REFUSED},
+         "application a acmebot\nserves one/loader a nothing\nserves two/chat nothing because made up\n", "two/chat:b.c", USERS_REFUSED},
     };
     for (size_t at = 0; at < sizeof cases / sizeof cases[0]; at++) {
         expect(users_counted(cases[at].serving, "one/loader:a.c", cases[at].other) == cases[at].wanted, cases[at].what);
@@ -860,9 +871,8 @@ static void finds_an_answer_that_outlived_its_offer(void) {
     searched(&held, "", "acme/core offers 'core_read' no more", "one neither holds");
     put(&held, "library.json", "{\"madeAtRunTime\": [{\"id\": \"v.live\", \"revision\": 1}]}");
     pushed(&held, "development");
-    write_lists(&held, "", "used acme/core v.live one/loader:a.c two/chat:b.c\n"
-                           "used other/core gone one/x:a.c two/y:b.c\n");
-    searched(&held, "", NULL, "a contract library.json alone tells of, beside an answer for another repo");
+    write_lists(&held, "", "used acme/core v.live one/loader:a.c two/chat:b.c\n");
+    searched(&held, "", NULL, "a contract library.json alone tells of");
     git(&held, "update-ref -d refs/remotes/origin/development");
     searched(&held, "", "tells not what its development and its main hold", "a checkout without development");
     world_end(&held);
@@ -907,6 +917,47 @@ static void looks_on_a_branch_that_has_not_landed(void) {
     searched(&held, WAYS "awaited acme/core feature/frame\n",
              "no answer needs feature/frame of acme/core, as each is true", "a branch awaited after it landed");
     searched(&held, "awaited acme/core\n", "through.txt:1: neither", "an awaited line without a branch");
+    world_end(&held);
+}
+
+static void refuses_a_line_for_a_repo_that_is_no_core_repo(void) {
+    static const struct {
+        const char *answers;
+        const char *through;
+        const char *wanted;
+    } cases[] = {
+        {"used acme/other core_read one/loader:a.c two/chat:b.c\n", "", "answers.txt: acme/other is no core repo"},
+        {"used other/high core_read one/loader:a.c two/chat:b.c\n", "", "answers.txt: other/high is no core repo"},
+        {"allow acme/other 1 acmebot because its format leaves later\n", "", "answers.txt: acme/other is no core repo"},
+        {"", "given acme/other program/frame.h one/loader:a.c two/chat:b.c\n", "through.txt: acme/other is no core repo"},
+        {"", "through acme/other a.b program/frame.c f one/loader:a.c two/chat:b.c\n",
+         "through.txt: acme/other is no core repo"},
+        {"", "awaited acme/other feature/frame\n", "through.txt: acme/other is no core repo"},
+    };
+    world held = world_begun();
+    pushed(&held, "development");
+    for (size_t at = 0; at < sizeof cases / sizeof cases[0]; at++) {
+        write_lists(&held, "", cases[at].answers);
+        searched(&held, cases[at].through, cases[at].wanted, cases[at].wanted);
+    }
+    world_end(&held);
+}
+
+static void hands_no_branch_to_a_shell(void) {
+    static const char *const branches[] = {"a>ran", "a|git", "a;git", "a&git", "`git`", "$(git)", "%PATH%", "a\"b", "-a", "a..b"};
+    world held = world_begun();
+    text ran = {0};
+    pushed(&held, "development");
+    remove("ran");
+    for (size_t at = 0; at < sizeof branches / sizeof branches[0]; at++) {
+        char *through = formatted("awaited acme/core %s\n", branches[at]);
+        searched(&held, through, "through.txt:1: neither", branches[at]);
+        free(through);
+    }
+    expect(file_read("ran", &ran) != FILE_READ, "a branch that a shell would have run");
+    text_release(&ran);
+    write_to(held.lists, "layers.txt", "layer core\nrepo core git:1111 acme/core;git core\n");
+    searched(&held, "", "layers.txt:2: no layer", "a repo of such a name in layers.txt");
     world_end(&held);
 }
 
@@ -1080,6 +1131,8 @@ int main(int argument_count, char **arguments) {
     finds_an_answer_that_outlived_its_offer();
     finds_a_way_through_nothing_needs();
     looks_on_a_branch_that_has_not_landed();
+    refuses_a_line_for_a_repo_that_is_no_core_repo();
+    hands_no_branch_to_a_shell();
     refuses_users_that_are_not_two_others();
     prints_the_users_of_a_way_through();
     reads_paths_that_look_like_an_answer_of_git();

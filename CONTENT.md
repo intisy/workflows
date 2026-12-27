@@ -246,7 +246,11 @@ offers:
   is one step only: a user in the core repo itself is refused.
 - Two users count as two only when `users.txt` says of both repos what they serve and that is not the same. The names in
   their own names count beside it, and one application goes by several, its vendor's included. A repo that stands in no
-  line there is refused as a user until somebody writes one.
+  line there is refused as a user until somebody writes one, and `nothing` needs its reason as `allow` does.
+- A user at a feature branch counts until that branch is in the `development` of its repo. The look for the users refuses
+  the line then, until it names `development`, `main` or no ref.
+- A line about a repo that `layers.txt` does not list as a core repo is refused as the lists are read, and so is a repo or
+  a branch whose name holds anything but letters, digits and `. _ / -`.
 - A header is `given` when two files of two other repos include it. The job that looks for the users an answer names looks
   for that as well, since a checkout alone does not tell what others include.
 

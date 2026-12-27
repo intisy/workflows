@@ -158,6 +158,11 @@ int is_same_name(const char *one, const char *other) {
     return tolower((unsigned char)*one) == tolower((unsigned char)*other);
 }
 
+int is_plain_name(const char *name) {
+    size_t length = strspn(name, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._/-");
+    return length > 0 && name[length] == '\0' && name[0] != '-' && name[0] != '/' && strstr(name, "..") == NULL;
+}
+
 int starts_with(const char *whole, const char *start) {
     return strncmp(whole, start, strlen(start)) == 0;
 }
