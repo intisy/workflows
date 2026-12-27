@@ -24,8 +24,8 @@ elseif(SANITIZED)
     add_link_options(-fsanitize=address,undefined)
 endif()
 
-add_library(neutral_core_parts STATIC src/text.c src/git.c src/names.c src/layers.c src/offers.c src/novelty.c src/answers.c
-    src/through.c src/lists.c src/surface.c src/check.c src/totals.c)
+add_library(neutral_core_parts STATIC src/text.c src/git.c src/names.c src/layers.c src/code.c src/offers.c src/novelty.c
+    src/answers.c src/through.c src/lists.c src/surface.c src/check.c src/totals.c)
 target_include_directories(neutral_core_parts PUBLIC src)
 
 add_executable(neutral-core src/main.c)

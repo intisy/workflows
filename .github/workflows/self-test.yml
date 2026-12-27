@@ -857,7 +857,7 @@ jobs:
           users=$("$RUNNER_TEMP/neutral-core-build/bin/neutral-core" users .github/actions/neutral-core)
           missing=0
           names() { grep -qiwF -e "$1" <<< "$held"; }
-          while read -r repo ref path part whole contract; do
+          while read -r repo ref path part whole contract list; do
             [ -n "$repo" ] || continue
             place="repos/$repo/contents/$path"
             [ "$ref" = HEAD ] || place="$place?ref=$ref"
@@ -865,7 +865,7 @@ jobs:
             if { [ "$part" = - ] || names "$part"; } && { names "$whole" || { [ "$contract" != - ] && names "$contract"; }; }; then
               continue
             fi
-            echo "::error::$repo $path at $ref does not name '$whole' ($part, $contract), which answers.txt says it uses"
+            echo "::error::$repo $path at $ref does not name '$whole' ($part, $contract), which $list says it uses"
             missing=1
           done <<< "$users"
           exit "$missing"

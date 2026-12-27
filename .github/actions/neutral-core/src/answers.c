@@ -44,7 +44,7 @@ static hit_list names_served(const name_list *names, const user_place *user) {
 int users_serve_the_same(const name_list *names, const user_place users[2]) {
     hit_list one = names_served(names, &users[0]);
     hit_list another = names_served(names, &users[1]);
-    int is_shared = strcmp(users[0].repo, users[1].repo) == 0;
+    int is_shared = is_same_name(users[0].repo, users[1].repo);
     for (size_t at = 0; at < one.count; at++) {
         for (size_t other = 0; other < another.count; other++) {
             is_shared = is_shared || one.items[at].name == another.items[other].name;
