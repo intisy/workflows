@@ -23,3 +23,7 @@ through spisor/library runtime_changes_definition.release_settle_answer program/
 through spisor/library runtime_changes_definition.look program/register.c spisor_program_register forebay/opencode-loader@feature/loader-as-program:src/register.c forebay/claude-code-loader@feature/loader-as-program:src/register.c
 through spisor/library runtime_hosts_register_argument.portable program/register.c spisor_program_register forebay/opencode-loader@feature/loader-as-program:src/register.c forebay/claude-code-loader@feature/loader-as-program:src/register.c
 through spisor/library runtime_hosts_register_argument.cache program/register.c spisor_program_register forebay/opencode-loader@feature/loader-as-program:src/register.c forebay/claude-code-loader@feature/loader-as-program:src/register.c
+# What `settle` is asked and answers, read and filled by the same function.
+through spisor/library runtime_changes_settle_argument program/register.c spisor_program_register forebay/opencode-loader@feature/loader-as-program:src/register.c forebay/claude-code-loader@feature/loader-as-program:src/register.c
+through spisor/library runtime_changes_settle_answer program/register.c spisor_program_register forebay/opencode-loader@feature/loader-as-program:src/register.c forebay/claude-code-loader@feature/loader-as-program:src/register.c
+through spisor/library runtime_change_left program/register.c spisor_program_register forebay/opencode-loader@feature/loader-as-program:src/register.c forebay/claude-code-loader@feature/loader-as-program:src/register.c
