@@ -8,3 +8,10 @@
 #       two other repos that serve different things. The check looks in the checkout whether the file holds the body of the
 #       function and names the offer in its code, and whether a given header declares the function. One step only: a user in
 #       the core repo itself is refused.
+given spisor/library program/program.h
+# The frame of a program registers it: these five nobody but program/register.c calls, in spisor_program_register.
+through spisor/library runtime_changes_definition.settle program/register.c spisor_program_register spisor/loader-stub@feature/links-the-frame:src/main.c forebay/opencode-loader@feature/loader-as-program:src/register.c
+through spisor/library runtime_changes_definition.release_settle_answer program/register.c spisor_program_register spisor/loader-stub@feature/links-the-frame:src/main.c forebay/opencode-loader@feature/loader-as-program:src/register.c
+through spisor/library runtime_changes_definition.look program/register.c spisor_program_register spisor/loader-stub@feature/links-the-frame:src/main.c forebay/opencode-loader@feature/loader-as-program:src/register.c
+through spisor/library runtime_hosts_register_argument.portable program/register.c spisor_program_register spisor/loader-stub@feature/links-the-frame:src/main.c forebay/opencode-loader@feature/loader-as-program:src/register.c
+through spisor/library runtime_hosts_register_argument.cache program/register.c spisor_program_register spisor/loader-stub@feature/links-the-frame:src/main.c forebay/opencode-loader@feature/loader-as-program:src/register.c
