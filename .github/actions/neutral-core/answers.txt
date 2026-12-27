@@ -9,17 +9,17 @@
 #   allow <core repo> <times> <name> [in <path start>] because <reason>
 #       How often a name may stand after all, such as to take back a cleanup: in the files whose path begins so, or in the
 #       whole repo. It counts once: when main holds that many, no more may come.
-used weivel/standard weivel_standard_read_contracts weivel/c@feature/contracts-inside:src/standard/contracts.c weivel/rust@feature/contracts-inside:src/standard/contracts.rs
-used weivel/standard weivel_standard_contract_named weivel/c@feature/contracts-inside:src/standard/contracts.c weivel/rust@feature/contracts-inside:src/standard/contracts.rs
-used weivel/standard weivel_standard_contracts_all weivel/rust@feature/contracts-inside:src/standard/contracts.rs weivel/typescript@feature/contracts-inside:src/standard/contracts.ts
-used weivel/standard weivel_standard_contracts_release weivel/c@feature/contracts-inside:src/standard/contracts.c weivel/rust@feature/contracts-inside:src/standard/contracts.rs
-used weivel/standard weivel_standard_library_check weivel/c@feature/contracts-inside:src/standard/contracts.c weivel/rust@feature/contracts-inside:src/standard/contracts.rs
-used weivel/standard weivel_standard_library_check_tables weivel/c@feature/contracts-inside:src/standard/contracts.c weivel/rust@feature/contracts-inside:src/standard/contracts.rs
+used weivel/standard weivel_standard_read_contracts weivel/c:src/standard/contracts.c weivel/rust:src/standard/contracts.rs
+used weivel/standard weivel_standard_contract_named weivel/c:src/standard/contracts.c weivel/rust:src/standard/contracts.rs
+used weivel/standard weivel_standard_contracts_all weivel/rust:src/standard/contracts.rs weivel/typescript:src/standard/contracts.ts
+used weivel/standard weivel_standard_contracts_release weivel/c:src/standard/contracts.c weivel/rust:src/standard/contracts.rs
+used weivel/standard weivel_standard_library_check weivel/c:src/standard/contracts.c weivel/rust:src/standard/contracts.rs
+used weivel/standard weivel_standard_library_check_tables weivel/c:src/standard/contracts.c weivel/rust:src/standard/contracts.rs
 # Both users of the next two are tests: each loads its own library into a host in C, as every such host has to that loads
 # a described library. No finished program outside of weivel/c uses them yet.
-used weivel/c weivel_c_contracts_reader spisor/library@feature/contracts-inside:runtime/test/weivel_host_load_test.c forebay/forebay-library@feature/contracts-inside:test/weivel_host_load_test.c
-used weivel/c weivel_c_standard_contracts_reader spisor/library@feature/contracts-inside:runtime/test/weivel_host_load_test.c forebay/forebay-library@feature/contracts-inside:test/weivel_host_load_test.c
+used weivel/c weivel_c_contracts_reader spisor/library@development:runtime/test/weivel_host_load_test.c forebay/forebay-library:test/weivel_host_load_test.c
+used weivel/c weivel_c_standard_contracts_reader spisor/library@development:runtime/test/weivel_host_load_test.c forebay/forebay-library:test/weivel_host_load_test.c
 used spisor/library weivel_standard_host weivel/c:src/program/run.c weivel/rust:src/program/run.rs of weivel.host
 used spisor/library weivel_standard_scopes weivel/c:src/program/run.c weivel/rust:src/program/run.rs of weivel.scope
-used forebay/forebay-library forebay.connector forebay/claude-code-proxy@development:src/plugin.ts forebay/opencode-proxy@development:src/plugin.ts
+used forebay/forebay-library forebay.connector forebay/claude-code-proxy:src/plugin.ts forebay/opencode-proxy:src/plugin.ts
 allow forebay/forebay-library 928 anthropic in test/anthropic_ because test of a format that leaves with S-192
