@@ -2,7 +2,8 @@
 #
 #   used <core repo> <offered> <repo>[@<ref>]:<file> <repo>[@<ref>]:<file> [of <contract id>]
 #       Who uses what the core repo offers anew: two files that name it, in two repos that serve different things. A ref
-#       is for a user that has not landed. <offered> is written as the check prints it: a function, a contract's id,
+#       is for a user that has not landed, and is refused once that repo's development contains it.
+#       <offered> is written as the check prints it: a function, a contract's id,
 #       `table.operation`, `struct.member` or `enum.entry`. The files hold the name of an
 #       operation or a member and that of what it stands in, in any spelling of capitals and underscores. Where users know
 #       a table by its contract alone, as in every language but C, `of` tells the id they name in its place.

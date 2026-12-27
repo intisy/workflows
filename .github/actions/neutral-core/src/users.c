@@ -13,7 +13,7 @@ int user_read(const char *written, user_place *into) {
     into->repo = text_copy(written, repo);
     into->ref = repo < place ? text_copy(written + repo + 1, place - repo - 1) : text_copy("HEAD", 4);
     into->path = text_copy(written + place + 1, strlen(written) - place - 1);
-    return into->ref[0] != '\0';
+    return is_plain_name(into->repo) && is_plain_name(into->ref);
 }
 
 void user_release(user_place *released) {
@@ -65,15 +65,20 @@ static int read_application(const text_list *line, user_map *into) {
     return is_sound;
 }
 
-/** Reads `serves <repo> <application>...` or `serves <repo> nothing`. */
+static int says_nothing(const text_list *line) {
+    return line->count > 4 && strcmp(line->items[2], "nothing") == 0 && strcmp(line->items[3], "because") == 0;
+}
+
+/** Reads `serves <repo> <application>...` or `serves <repo> nothing because <reason>`. */
 static int read_serving(const text_list *line, user_map *into) {
-    if (line->count < 3 || strchr(line->items[1], '/') == NULL || serving_repo_of(into, line->items[1]) != NULL) {
+    if (line->count < 3 || strchr(line->items[1], '/') == NULL || !is_plain_name(line->items[1]) ||
+        serving_repo_of(into, line->items[1]) != NULL) {
         return 0;
     }
     into->repos = memory_grown(into->repos, into->repo_count + 1, sizeof *into->repos);
     serving_repo *read = &into->repos[into->repo_count++];
     *read = (serving_repo){text_copy(line->items[1], strlen(line->items[1])), {0}};
-    if (line->count == 3 && strcmp(line->items[2], "nothing") == 0) {
+    if (says_nothing(line)) {
         return 1;
     }
     int is_sound = 1;
@@ -100,8 +105,8 @@ int users_read(const char *path, const name_list *names, user_map *into) {
         text_list line = line_words(lines.items[at]);
         if (line.count > 0 && !read_line(&line, into)) {
             fprintf(stderr,
-                    "%s:%zu: neither `application <id> <name of names.txt>...` nor `serves <repo> nothing` or `serves "
-                    "<repo> <application>...`, each application above it and each repo once\n",
+                    "%s:%zu: neither `application <id> <name of names.txt>...` nor `serves <repo> nothing because "
+                    "<reason>` or `serves <repo> <application>...`, each application above it and each repo once\n",
                     path, at + 1);
             is_sound = 0;
         }
@@ -164,7 +169,7 @@ int users_serve_different_things(const user_map *known, const user_place users[2
         if (repos[at] == NULL) {
             fprintf(stderr,
                     "users.txt does not say what %s serves, so it counts as no user. Fix: add `serves %s <application>` "
-                    "or `serves %s nothing` there\n",
+                    "or `serves %s nothing because <reason>` there\n",
                     users[at].repo, users[at].repo, users[at].repo);
         }
     }
