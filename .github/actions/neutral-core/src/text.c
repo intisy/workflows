@@ -2,6 +2,7 @@
 
 #include <errno.h>
 #include <stdio.h>
+#include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -147,6 +148,19 @@ file_outcome file_read(const char *path, text *into) {
     int failed = ferror(file);
     fclose(file);
     return failed ? FILE_UNREADABLE : FILE_READ;
+}
+
+int is_same_name(const char *one, const char *other) {
+    while (*one != '\0' && tolower((unsigned char)*one) == tolower((unsigned char)*other)) {
+        one++;
+        other++;
+    }
+    return tolower((unsigned char)*one) == tolower((unsigned char)*other);
+}
+
+int is_plain_name(const char *name) {
+    size_t length = strspn(name, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._/-");
+    return length > 0 && name[length] == '\0' && name[0] != '-' && name[0] != '/' && strstr(name, "..") == NULL;
 }
 
 int starts_with(const char *whole, const char *start) {

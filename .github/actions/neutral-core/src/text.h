@@ -42,6 +42,15 @@ text_list text_lines(const char *bytes);
 /** Reads the file of a UTF-8 path, one longer than Windows usually takes included. */
 file_outcome file_read(const char *path, text *into);
 
+/** Whether two names are one to GitHub, which passes over capitals. */
+int is_same_name(const char *one, const char *other);
+
+/**
+ * Whether the name of a repo or a branch holds letters, digits and `. _ / -` alone, no `..`, and begins with neither `-`
+ * nor `/`, so that no command and no address reads anything else out of it.
+ */
+int is_plain_name(const char *name);
+
 int starts_with(const char *whole, const char *start);
 int ends_with(const char *whole, const char *end);
 

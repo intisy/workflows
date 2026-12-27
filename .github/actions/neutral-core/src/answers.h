@@ -1,15 +1,8 @@
 #ifndef NEUTRAL_CORE_ANSWERS_H
 #define NEUTRAL_CORE_ANSWERS_H
 
-#include "names.h"
 #include "text.h"
-
-/** One of the two users an offer needs: a file of another repo, at a ref while it has not landed there. */
-typedef struct {
-    char *repo;
-    char *ref;
-    char *path;
-} user_place;
+#include "users.h"
 
 typedef struct {
     char *place;
@@ -39,8 +32,11 @@ typedef struct {
 } answer_list;
 
 /** Reads the answers; prints what is wrong with them, two users that serve the same name included, and answers 0. */
-int answers_read(const char *path, const name_list *names, answer_list *into);
+int answers_read(const char *path, const user_map *known, answer_list *into);
 void answers_release(answer_list *released);
+
+/** Where the name of a part begins in what is offered; NULL for any other offer. */
+const char *answers_part_of(const char *offered);
 
 int answers_name_users(const answer_list *answers, const char *place, const char *offered);
 /** The next bound of the name at or after `from`, which is moved behind it; NULL for no other. */

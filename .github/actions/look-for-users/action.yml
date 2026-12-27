@@ -1,0 +1,48 @@
+name: Look for users
+description: >-
+  Refuses each user the lists of neutral-core name whose file is gone, or no longer names what the list says it uses, or
+  that is named at a feature branch its development contains.
+inputs:
+  program:
+    description: The built neutral-core.
+    required: true
+  lists:
+    description: The folder of the lists.
+    required: true
+  token:
+    description: Reads the files of the users.
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        PROGRAM: ${{ inputs.program }}
+        LISTS: ${{ inputs.lists }}
+        GH_TOKEN: ${{ inputs.token }}
+      run: |
+        users=$("$PROGRAM" users "$LISTS")
+        missing=0
+        has_landed() {
+          case "$2" in HEAD | main | development) return 1 ;; esac
+          ahead=$(gh api "repos/$1/compare/development...$2" --jq .ahead_by) || ahead=unknown
+          case "$ahead" in
+            0) echo "::error::$1 has $2 in its development. Fix: name development, main or no ref in $3" ;;
+            '' | *[!0-9]*) echo "::error::nobody can tell whether development of $1 contains $2, which $3 names" ;;
+            *) return 1 ;;
+          esac
+        }
+        names() { grep -qiwF -e "$1" <<< "$held"; }
+        while read -r repo ref path part whole contract list; do
+          [ -n "$repo" ] || continue
+          ! has_landed "$repo" "$ref" "$list" || missing=1
+          place="repos/$repo/contents/$path"
+          [ "$ref" = HEAD ] || place="$place?ref=$ref"
+          held=$(gh api -H 'Accept: application/vnd.github.raw' "$place" | tr -d '_') || held=
+          if { [ "$part" = - ] || names "$part"; } && { names "$whole" || { [ "$contract" != - ] && names "$contract"; }; }; then
+            continue
+          fi
+          echo "::error::$repo $path at $ref does not name '$whole' ($part, $contract), which $list says it uses"
+          missing=1
+        done <<< "$users"
+        exit "$missing"

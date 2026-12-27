@@ -621,7 +621,7 @@ total weivel/typescript 0 metric-dashboard
 total weivel/typescript 0 wakatime
 total weivel/typescript 0 forebay
 total weivel/typescript 0 spisor
-total spisor/library 549 claude
+total spisor/library 493 claude
 total spisor/library 36 anthropic
 total spisor/library 0 openai
 total spisor/library 0 chatgpt
@@ -656,7 +656,7 @@ total spisor/library 0 cursor ai
 total spisor/library 0 cursor ide
 total spisor/library 0 cursor cli
 total spisor/library 0 cursor agent
-total spisor/library 19 codex*
+total spisor/library 0 codex*
 total spisor/library 0 gpt*
 total spisor/library 10 gemini
 total spisor/library 153 opus
@@ -708,7 +708,7 @@ total spisor/library 6 config-ledger
 total spisor/library 0 sync-bridge
 total spisor/library 0 metric-dashboard
 total spisor/library 0 wakatime
-total spisor/library 251 forebay
+total spisor/library 250 forebay
 total spisor/library 0 spisor
 total spisor/interface 0 claude
 total spisor/interface 0 anthropic
@@ -800,8 +800,8 @@ total spisor/interface 0 wakatime
 total spisor/interface 0 forebay
 total spisor/interface 0 spisor
 total forebay/forebay-library 403 claude
-total forebay/forebay-library 1791 anthropic
-total forebay/forebay-library 1335 openai
+total forebay/forebay-library 1787 anthropic
+total forebay/forebay-library 1331 openai
 total forebay/forebay-library 0 chatgpt
 total forebay/forebay-library 39 opencode
 total forebay/forebay-library 0 copilot
@@ -836,7 +836,7 @@ total forebay/forebay-library 0 cursor cli
 total forebay/forebay-library 0 cursor agent
 total forebay/forebay-library 0 codex*
 total forebay/forebay-library 131 gpt*
-total forebay/forebay-library 1519 gemini
+total forebay/forebay-library 1515 gemini
 total forebay/forebay-library 367 opus
 total forebay/forebay-library 237 sonnet
 total forebay/forebay-library 153 haiku
@@ -875,7 +875,7 @@ total forebay/forebay-library 0 :generatecontent
 total forebay/forebay-library 0 :streamgeneratecontent
 total forebay/forebay-library 27 "usagemetadata
 total forebay/forebay-library 11 "inlinedata
-total forebay/forebay-library 69 v1/messages
+total forebay/forebay-library 68 v1/messages
 total forebay/forebay-library 0 custom-provider
 total forebay/forebay-library 0 provider-stub
 total forebay/forebay-library 0 proxy-stub

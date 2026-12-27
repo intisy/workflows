@@ -1,0 +1,10 @@
+#!/bin/sh
+# Stands in for GitHub: every file names `held`, and a branch is as far ahead of development as its name says.
+for argument in "$@"; do
+  case "$argument" in
+    repos/*/compare/development...feature/landed) echo 0; exit ;;
+    repos/*/compare/development...feature/open) echo 2; exit ;;
+    repos/*/compare/*) echo '{"message": "Not Found"}'; exit 1 ;;
+  esac
+done
+echo 'held();'

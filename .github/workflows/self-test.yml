@@ -850,25 +850,54 @@ jobs:
           ctest --test-dir neutral-core-sanitized --output-on-failure
       - name: Look for each user an answer names
         if: ${{ runner.os == 'Linux' }}
-        shell: bash
+        uses: ./.github/actions/look-for-users
+        with:
+          program: ${{ runner.temp }}/neutral-core-build/bin/neutral-core
+          lists: .github/actions/neutral-core
+          token: ${{ github.token }}
+
+  look-for-users:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Stand in for GitHub
+        run: echo "$GITHUB_WORKSPACE/.github/self-test/look-for-users" >> "$GITHUB_PATH"
+      - name: Take a branch that has not landed, development, main and no ref
+        uses: ./.github/actions/look-for-users
+        with:
+          program: list-of-users
+          lists: .github/self-test/look-for-users/open
+          token: none
+      - name: Look at a branch that landed
+        id: landed
+        continue-on-error: true
+        uses: ./.github/actions/look-for-users
+        with:
+          program: list-of-users
+          lists: .github/self-test/look-for-users/landed
+          token: none
+      - name: Look at a branch nobody can compare
+        id: unknown
+        continue-on-error: true
+        uses: ./.github/actions/look-for-users
+        with:
+          program: list-of-users
+          lists: .github/self-test/look-for-users/unknown
+          token: none
+      - name: Look at a file that names something else
+        id: other
+        continue-on-error: true
+        uses: ./.github/actions/look-for-users
+        with:
+          program: list-of-users
+          lists: .github/self-test/look-for-users/other
+          token: none
+      - name: Refuse unless each of these was refused
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          users=$("$RUNNER_TEMP/neutral-core-build/bin/neutral-core" users .github/actions/neutral-core)
-          missing=0
-          names() { grep -qiwF -e "$1" <<< "$held"; }
-          while read -r repo ref path part whole contract; do
-            [ -n "$repo" ] || continue
-            place="repos/$repo/contents/$path"
-            [ "$ref" = HEAD ] || place="$place?ref=$ref"
-            held=$(gh api -H 'Accept: application/vnd.github.raw' "$place" | tr -d '_') || held=
-            if { [ "$part" = - ] || names "$part"; } && { names "$whole" || { [ "$contract" != - ] && names "$contract"; }; }; then
-              continue
-            fi
-            echo "::error::$repo $path at $ref does not name '$whole' ($part, $contract), which answers.txt says it uses"
-            missing=1
-          done <<< "$users"
-          exit "$missing"
+          OUTCOMES: ${{ steps.landed.outcome }} ${{ steps.unknown.outcome }} ${{ steps.other.outcome }}
+        run: test "$OUTCOMES" = 'failure failure failure'
 
   released-numbers:
     strategy:
