@@ -238,10 +238,19 @@ offers:
 - An answer for an operation, member or entry names files that hold its own name and that of what it stands in, or of
   the contract the answer tells with `of`, in any spelling of capitals and underscores.
 - An offer that only a file of the core repo itself calls, on behalf of a function others call, is answered in
-  `through.txt`: the offer, that file, the function, and two files that name the function, in two other repos that serve
-  different things. The check looks in the checkout whether the file, which is none of a test, holds the function's body
-  and names the offer in its code, and whether a header `through.txt` calls `given` declares the function. It says which
-  of these is not so, and refuses the offer then. It is one step only: a user in the core repo itself is refused.
+  `through.txt`: the offer, that `.c` file, the function, and two files that name the function, in two other repos that
+  serve different things. The check looks in the checkout whether the file, which is none of a test, holds the function's
+  body, whether the function or one of the file it comes to names the offer, and whether a header `through.txt` calls
+  `given` declares it. Comments and `#if 0` do not count. It says which of these is not so, and refuses the offer then. It
+  is one step only: a user in the core repo itself is refused.
+- A header is `given` when two files of two other repos include it. The job that looks for the users an answer names looks
+  for that as well, since a checkout alone does not tell what others include.
+
+**What it does not see**, so a review has to:
+
+- A branch inside such a function that only one application takes. The check reads names, not what a program does.
+- The functions of `program/` in `spisor/library`: they lie outside of `include/`, so nobody is asked today who uses a new
+  one there. `given` changes nothing about that.
 
 Texts in folders named `test`, `tests`, `testing`, `vectors` or `proof` offer nothing.
 

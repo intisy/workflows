@@ -4,109 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-static int is_name_character(char character) {
-    return isalnum((unsigned char)character) || character == '_';
-}
-
-static int is_blank(char character) {
-    return isspace((unsigned char)character) != 0;
-}
-
-/** What a line that begins, turns or ends a condition leaves in the code, each a blank to everyone else. */
-enum { MARK_IF = '\v', MARK_ELSE = '\f', MARK_ENDIF = '\r' };
-
-static size_t literal_end(const char *source, size_t at) {
-    char quote = source[at++];
-    while (source[at] != '\0' && source[at] != quote && source[at] != '\n') {
-        at += source[at] == '\\' && source[at + 1] != '\0' ? 2 : 1;
-    }
-    return source[at] == quote ? at + 1 : at;
-}
-
-static size_t comment_end(const char *source, size_t at) {
-    if (source[at + 1] == '/') {
-        return at + strcspn(source + at, "\n");
-    }
-    const char *end = strstr(source + at + 2, "*/");
-    return end == NULL ? strlen(source) : (size_t)(end - source) + 2;
-}
-
-static size_t directive_end(const char *source, size_t at) {
-    while (source[at] != '\0' && source[at] != '\n') {
-        at += source[at] == '\\' && source[at + 1] != '\0' ? 2 : 1;
-    }
-    return at;
-}
-
-static void blank(char *source, size_t start, size_t end) {
-    for (size_t at = start; at < end; at++) {
-        if (source[at] != '\n') {
-            source[at] = ' ';
-        }
-    }
-}
-
-static char condition_mark(const char *directive) {
-    const char *word = directive + 1;
-    while (*word == ' ' || *word == '\t') {
-        word++;
-    }
-    if (starts_with(word, "if")) {
-        return MARK_IF;
-    }
-    if (starts_with(word, "el")) {
-        return MARK_ELSE;
-    }
-    return starts_with(word, "endif") ? MARK_ENDIF : ' ';
-}
-
-static char *without_marks(const char *source) {
-    char *code = text_copy(source, strlen(source));
-    for (char *at = code; *at != '\0'; at++) {
-        *at = *at == MARK_IF || *at == MARK_ELSE || *at == MARK_ENDIF ? ' ' : *at;
-    }
-    return code;
-}
-
-/** The source with its comments blank, and its literals and preprocessor lines too unless `keeps_literals`. */
-static char *code_of(const char *source, int keeps_literals) {
-    char *code = without_marks(source);
-    int begins_line = 1;
-    for (size_t at = 0; source[at] != '\0';) {
-        size_t end = at + 1;
-        if (source[at] == '/' && (source[at + 1] == '/' || source[at + 1] == '*')) {
-            end = comment_end(source, at);
-            blank(code, at, end);
-        } else if (source[at] == '"' || source[at] == '\'') {
-            end = literal_end(source, at);
-            blank(code, at, keeps_literals ? at : end);
-        } else if (source[at] == '#' && begins_line && !keeps_literals) {
-            end = directive_end(source, at);
-            blank(code, at, end);
-            code[at] = condition_mark(source + at);
-        }
-        begins_line = source[at] == '\n' || (begins_line && is_blank(source[at]));
-        at = end;
-    }
-    return code;
-}
-
-static size_t after_blanks(const char *code, size_t at) {
-    while (is_blank(code[at])) {
-        at++;
-    }
-    return at;
-}
-
-static size_t after_parentheses(const char *code, size_t at) {
-    size_t depth = 0;
-    do {
-        depth += code[at] == '(';
-        depth -= code[at] == ')';
-        at++;
-    } while (depth > 0 && code[at] != '\0');
-    return at;
-}
+#include "code.h"
 
 /** Appends the offer with copies of its texts, a NULL among them as an empty one. */
 static void append_offer(offer_set *into, offer added) {
@@ -143,104 +41,31 @@ void offers_release(offer_set *released) {
     memset(released, 0, sizeof *released);
 }
 
-static size_t name_end(const char *code, size_t at) {
-    while (is_name_character(code[at])) {
-        at++;
-    }
-    return at;
-}
-
 static size_t after_const(const char *code, size_t at) {
-    return strncmp(code + at, "const ", 6) == 0 ? after_blanks(code, at + 6) : at;
+    return strncmp(code + at, "const ", 6) == 0 ? code_after_blanks(code, at + 6) : at;
 }
 
 /** Behind what may stand before the `*` of a function pointer: `CONVENTION` or `__attribute__((what))`. */
 static size_t after_convention(const char *code, size_t at) {
-    size_t end = after_blanks(code, name_end(code, at));
-    return end > at && code[end] == '(' ? after_blanks(code, after_parentheses(code, end)) : end;
+    size_t end = code_after_blanks(code, code_name_end(code, at));
+    return end > at && code[end] == '(' ? code_after_blanks(code, code_after_parentheses(code, end)) : end;
 }
 
 /** The name of `(*name)(` or `(CONVENTION *name)(`, its end in `end`; NULL where none stands at `at`. */
 static char *pointer_name(const char *code, size_t at, size_t *end) {
-    size_t star = code[at] == '(' ? after_convention(code, after_blanks(code, at + 1)) : at;
+    size_t star = code[at] == '(' ? after_convention(code, code_after_blanks(code, at + 1)) : at;
     if (code[at] != '(' || code[star] != '*') {
         return NULL;
     }
-    size_t start = after_const(code, after_blanks(code, star + 1));
-    size_t stop = name_end(code, start);
-    size_t closed = after_blanks(code, stop);
-    size_t opened = after_blanks(code, closed + (code[closed] == ')'));
+    size_t start = after_const(code, code_after_blanks(code, star + 1));
+    size_t stop = code_name_end(code, start);
+    size_t closed = code_after_blanks(code, stop);
+    size_t opened = code_after_blanks(code, closed + (code[closed] == ')'));
     if (stop == start || code[closed] != ')' || code[opened] != '(') {
         return NULL;
     }
-    *end = after_parentheses(code, opened);
+    *end = code_after_parentheses(code, opened);
     return text_copy(code + start, stop - start);
-}
-
-static int is_control_word(const char *found, size_t length) {
-    static const char *const WORDS[] = {"if", "for", "while", "switch"};
-    for (size_t at = 0; at < sizeof WORDS / sizeof WORDS[0]; at++) {
-        if (length == strlen(WORDS[at]) && strncmp(found, WORDS[at], length) == 0) {
-            return 1;
-        }
-    }
-    return 0;
-}
-
-/** Whether `name(...)` followed by a semicolon or a body stands there, the name reaching from `start` to `end`. */
-static int is_function(const char *code, size_t start, size_t end) {
-    size_t opened = after_blanks(code, end);
-    if (code[opened] != '(' || is_control_word(code + start, end - start)) {
-        return 0;
-    }
-    char following = code[after_blanks(code, after_parentheses(code, opened))];
-    return following == ';' || following == '{';
-}
-
-/** Where the condition ends in whose first half `at` stands, its other halves passed over. */
-static size_t condition_end(const char *code, size_t at) {
-    size_t depth = 1;
-    while (depth > 0 && code[at] != '\0') {
-        depth += code[at] == MARK_IF;
-        depth -= code[at] == MARK_ENDIF;
-        at++;
-    }
-    return at;
-}
-
-static size_t larger(size_t first, size_t second) {
-    return first > second ? first : second;
-}
-
-/**
- * Where the body ends that opens at `opened`, or 0 where it never does.
- *
- * @implNote Each half of a condition starts with the braces open before it, so a body two halves open closes once.
- * After the condition the most that a half left open counts, since a later condition may close what one half opened.
- */
-static size_t body_end(const char *code, size_t opened) {
-    size_t before_condition[32];
-    size_t deepest_half[32];
-    size_t conditions = 0;
-    size_t depth = 0;
-    size_t at = opened;
-    do {
-        char held = code[at++];
-        if (held == MARK_IF && conditions < sizeof before_condition / sizeof before_condition[0]) {
-            deepest_half[conditions] = 0;
-            before_condition[conditions++] = depth;
-        } else if (held == MARK_ELSE && conditions > 0) {
-            deepest_half[conditions - 1] = larger(deepest_half[conditions - 1], depth);
-            depth = before_condition[conditions - 1];
-        } else if (held == MARK_ELSE) {
-            at = condition_end(code, at);
-        } else if (held == MARK_ENDIF && conditions > 0) {
-            depth = larger(deepest_half[--conditions], depth);
-        }
-        depth += held == '{';
-        depth -= held == '}';
-    } while (depth > 0 && code[at] != '\0');
-    return depth > 0 ? 0 : at;
 }
 
 static int ends_a_member(char following) {
@@ -253,7 +78,7 @@ static int take_struct_body(const char *code, size_t at, size_t end, char *name,
     while (at < end) {
         size_t after = at + 1;
         char *operation = pointer_name(code, at, &after);
-        size_t stop = name_end(code, at);
+        size_t stop = code_name_end(code, at);
         offer part = {.parent = name, .place = place};
         if (operation != NULL) {
             part.is_asked = 1;
@@ -261,7 +86,7 @@ static int take_struct_body(const char *code, size_t at, size_t end, char *name,
             is_table = 1;
         } else if (stop > at) {
             char *member = text_copy(code + at, stop - at);
-            if (ends_a_member(code[after_blanks(code, stop)])) {
+            if (ends_a_member(code[code_after_blanks(code, stop)])) {
                 append_part(into, part, ".", member);
             }
             free(member);
@@ -275,45 +100,32 @@ static int take_struct_body(const char *code, size_t at, size_t end, char *name,
 
 /** Takes the struct whose word stands at `at`, blanks it so nothing in it is read twice, and answers where it ends. */
 static size_t take_struct(char *code, size_t at, char *place, offer_set *into) {
-    size_t tag = after_blanks(code, at + strlen("struct"));
-    size_t tag_end = name_end(code, tag);
-    size_t opened = after_blanks(code, tag_end);
-    size_t end = code[opened] == '{' ? body_end(code, opened) : 0;
+    size_t tag = code_after_blanks(code, at + strlen("struct"));
+    size_t tag_end = code_name_end(code, tag);
+    size_t opened = code_after_blanks(code, tag_end);
+    size_t end = code[opened] == '{' ? code_body_end(code, opened) : 0;
     if (end == 0) {
         return at + strlen("struct");
     }
-    size_t alias = after_blanks(code, end);
-    size_t alias_end = name_end(code, alias);
+    size_t alias = code_after_blanks(code, end);
+    size_t alias_end = code_name_end(code, alias);
     char *name = alias_end > alias ? text_copy(code + alias, alias_end - alias) : text_copy(code + tag, tag_end - tag);
     int is_table = take_struct_body(code, opened + 1, end - 1, name, place, into);
     append_offer(into, (offer){.kind = OFFER_SHAPE, .key = name, .place = place, .is_table = is_table,
                                .is_asked = is_table});
     free(name);
-    blank(code, at, end);
+    code_blank(code, at, end);
     return end;
-}
-
-static int is_word_at(const char *code, size_t at, const char *word) {
-    size_t length = strlen(word);
-    return strncmp(code + at, word, length) == 0 && !is_name_character(code[at + length]) &&
-           (at == 0 || !is_name_character(code[at - 1]));
-}
-
-/** Where a function ends whose parameters end at `at`, its body included, since a call in it offers nothing. */
-static size_t function_end(const char *code, size_t at) {
-    size_t opened = after_blanks(code, at);
-    size_t end = code[opened] == '{' ? body_end(code, opened) : 0;
-    return end == 0 ? at : end;
 }
 
 static void take_functions(const char *code, char *place, offer_set *into) {
     for (size_t at = 0; code[at] != '\0';) {
-        size_t end = name_end(code, at);
+        size_t end = code_name_end(code, at);
         size_t after = end > at ? end : at + 1;
         char *name = end > at ? NULL : pointer_name(code, at, &after);
-        if (end > at && is_function(code, at, end)) {
+        if (end > at && code_is_function(code, at, end)) {
             name = text_copy(code + at, end - at);
-            after = function_end(code, after_parentheses(code, after_blanks(code, end)));
+            after = code_function_end(code, code_after_parentheses(code, code_after_blanks(code, end)));
         }
         if (name != NULL) {
             append_offer(into, (offer){.kind = OFFER_FUNCTION, .key = name, .place = place, .is_asked = 1});
@@ -327,54 +139,11 @@ void offers_of_header(const char *source, const char *place, offer_set *into) {
     char *code = code_of(source, 0);
     char *file = text_copy(place, strlen(place));
     for (size_t at = 0; code[at] != '\0';) {
-        at = is_word_at(code, at, "struct") ? take_struct(code, at, file, into) : at + 1;
+        at = code_is_word_at(code, at, "struct") ? take_struct(code, at, file, into) : at + 1;
     }
     take_functions(code, file, into);
     free(file);
     free(code);
-}
-
-int code_defines(const char *source, const char *function) {
-    char *code = code_of(source, 0);
-    int is_defined = 0;
-    for (size_t at = 0; code[at] != '\0' && !is_defined;) {
-        size_t end = name_end(code, at);
-        size_t after = end > at ? end : at + 1;
-        if (end > at && is_function(code, at, end)) {
-            size_t closed = after_blanks(code, after_parentheses(code, after_blanks(code, end)));
-            is_defined = code[closed] == '{' && is_word_at(code, at, function);
-            after = function_end(code, closed);
-        }
-        at = after;
-    }
-    free(code);
-    return is_defined;
-}
-
-/** The text in small letters and without its underscores, as every language spells a name alike. */
-static char *plain_text(const char *source) {
-    char *plain = text_copy(source, strlen(source));
-    size_t end = 0;
-    for (const char *at = source; *at != '\0'; at++) {
-        plain[end] = (char)tolower((unsigned char)*at);
-        end += *at != '_';
-    }
-    plain[end] = '\0';
-    return plain;
-}
-
-int code_names(const char *source, const char *name) {
-    char *code = code_of(source, 0);
-    char *plain = plain_text(code);
-    char *wanted = plain_text(name);
-    int is_named = 0;
-    for (const char *at = strstr(plain, wanted); at != NULL && !is_named; at = strstr(at + 1, wanted)) {
-        is_named = is_word_at(plain, (size_t)(at - plain), wanted);
-    }
-    free(wanted);
-    free(plain);
-    free(code);
-    return is_named;
 }
 
 static int is_member_name(const char *literal, size_t length) {
@@ -390,7 +159,7 @@ void offers_of_reader(const char *source, const char *place, offer_set *into) {
     char *code = code_of(source, 1);
     char *file = text_copy(place, strlen(place));
     for (size_t at = 0; code[at] != '\0';) {
-        size_t end = code[at] == '"' || code[at] == '\'' ? literal_end(code, at) : at + 1;
+        size_t end = code[at] == '"' || code[at] == '\'' ? code_literal_end(code, at) : at + 1;
         if (code[at] == '"' && end > at + 2 && is_member_name(code + at + 1, end - at - 2)) {
             char *member = text_copy(code + at + 1, end - at - 2);
             append_offer(into, (offer){.kind = OFFER_FUNCTION, .key = member, .place = file, .is_asked = 1});

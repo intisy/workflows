@@ -1,17 +1,19 @@
 # What a core repo's own file uses on behalf of others, kept beside answers.txt since a program from before this file
-# refuses a line it does not know.
+# refuses a line it does not know. A user is `<repo>[@<ref>]:<file>`, the two of a line in other repos that serve
+# different things.
 #
-#   given <core repo> <header>
-#       A header whose functions are for those who link the repo, though layers.txt does not ask who uses them.
-#   through <core repo> <offered> <its file> <its function> <repo>[@<ref>]:<file> <repo>[@<ref>]:<file>
-#       An offer nobody but the core repo's own file calls, for a function it gives: two files that name that function, in
-#       two other repos that serve different things. The check looks in the checkout whether the file holds the body of the
-#       function and names the offer in its code, and whether a given header declares the function. One step only: a user in
-#       the core repo itself is refused.
-given spisor/library program/program.h
+#   given <core repo> <header> <user> <user>
+#       A header the repo hands out though layers.txt does not ask who uses its functions. That it does is known by two
+#       files that include it by this path.
+#   through <core repo> <offered> <its .c file> <its function> <user> <user>
+#       An offer nobody but the core repo's own file calls, for a function it gives: two files that name that function. The
+#       check looks in the checkout whether the function has its body in the file, whether it or a function of the file it
+#       comes to names the offer, and whether a given header declares it. One step only: a user in the core repo itself is
+#       refused.
+given spisor/library program/program.h forebay/opencode-loader@feature/loader-as-program:src/main.c forebay/claude-code-loader@feature/loader-as-program:src/main.c
 # The frame of a program registers it: these five nobody but program/register.c calls, in spisor_program_register.
-through spisor/library runtime_changes_definition.settle program/register.c spisor_program_register spisor/loader-stub@feature/links-the-frame:src/main.c forebay/opencode-loader@feature/loader-as-program:src/register.c
-through spisor/library runtime_changes_definition.release_settle_answer program/register.c spisor_program_register spisor/loader-stub@feature/links-the-frame:src/main.c forebay/opencode-loader@feature/loader-as-program:src/register.c
-through spisor/library runtime_changes_definition.look program/register.c spisor_program_register spisor/loader-stub@feature/links-the-frame:src/main.c forebay/opencode-loader@feature/loader-as-program:src/register.c
-through spisor/library runtime_hosts_register_argument.portable program/register.c spisor_program_register spisor/loader-stub@feature/links-the-frame:src/main.c forebay/opencode-loader@feature/loader-as-program:src/register.c
-through spisor/library runtime_hosts_register_argument.cache program/register.c spisor_program_register spisor/loader-stub@feature/links-the-frame:src/main.c forebay/opencode-loader@feature/loader-as-program:src/register.c
+through spisor/library runtime_changes_definition.settle program/register.c spisor_program_register forebay/opencode-loader@feature/loader-as-program:src/register.c forebay/claude-code-loader@feature/loader-as-program:src/register.c
+through spisor/library runtime_changes_definition.release_settle_answer program/register.c spisor_program_register forebay/opencode-loader@feature/loader-as-program:src/register.c forebay/claude-code-loader@feature/loader-as-program:src/register.c
+through spisor/library runtime_changes_definition.look program/register.c spisor_program_register forebay/opencode-loader@feature/loader-as-program:src/register.c forebay/claude-code-loader@feature/loader-as-program:src/register.c
+through spisor/library runtime_hosts_register_argument.portable program/register.c spisor_program_register forebay/opencode-loader@feature/loader-as-program:src/register.c forebay/claude-code-loader@feature/loader-as-program:src/register.c
+through spisor/library runtime_hosts_register_argument.cache program/register.c spisor_program_register forebay/opencode-loader@feature/loader-as-program:src/register.c forebay/claude-code-loader@feature/loader-as-program:src/register.c
