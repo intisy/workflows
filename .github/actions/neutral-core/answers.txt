@@ -8,7 +8,7 @@
 #       operation or a member and that of what it stands in, in any spelling of capitals and underscores. Where users know
 #       a table by its contract alone, as in every language but C, `of` tells the id they name in its place. Where one
 #       file of a user calls and another names the contract, `<file>+<file>` tells both. A `release_...` needs no line where
-#       an operation that takes the same has one.
+#       the operation that hands out what it frees has one.
 #   allow <core repo> <times> <name> [in <path start>] because <reason>
 #       How often a name may stand after all, such as to take back a cleanup: in the files whose path begins so, or in the
 #       whole repo. It counts once: when main holds that many, no more may come.

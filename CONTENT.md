@@ -239,8 +239,10 @@ offers:
 - An answer for an operation, member or entry names files that hold its own name and that of what it stands in, or of
   the contract the answer tells with `of`, in any spelling of capitals and underscores. Where two files of a user hold one
   of the two each, the line names both, `<file>+<file>`.
-- A new `release_...` of a table needs no answer of its own when an operation beside it that has one takes a pointer to the
-  same type: a binding calls it for whoever uses that one, so no file of theirs names it.
+- A new `release_...` of a table needs no answer of its own when it is the one release of what an operation beside it hands
+  out that has an answer: a binding calls it for whoever uses that one, so no file of theirs names it. In a header it
+  answers nothing and takes the context and one pointer to a type the library declares, which that operation answers or
+  fills in. In a text of contracts it answers nothing, and that operation names it for what it hands out.
 - An offer that only a file of the core repo itself calls, on behalf of a function others call, is answered in
   `through.txt`: the offer, that `.c` file, the function, and two files that name the function, in two other repos that
   serve different things. The check looks in the checkout whether the file, which is none of a test, holds the function's
