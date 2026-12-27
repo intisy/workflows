@@ -31,8 +31,8 @@ static void print_plain(const char *name, size_t length) {
 }
 
 /**
- * One line for each user named, `<repo> <ref> <file> <part> <whole> <contract>`, for the job that looks whether the
- * file names the part, which is `-` for an offer that is none, and with it the whole or its contract.
+ * One line for each user named, `<repo> <ref> <file> <part> <whole> <contract> <list>`, for the job that looks
+ * whether the file names the part, which is `-` for an offer that is none, and with it the whole or its contract.
  */
 static void print_users(const answer_list *answers) {
     for (size_t at = 0; at < answers->used_count; at++) {
@@ -46,20 +46,26 @@ static void print_users(const answer_list *answers) {
             printf("%s %s %s", place->repo, place->ref, place->path);
             print_plain(part == NULL ? "-" : part, part == NULL ? 1 : strlen(part));
             print_plain(answer->offered, whole);
-            printf(" %s\n", answer->contract[0] == '\0' ? "-" : answer->contract);
+            printf(" %s answers.txt\n", answer->contract[0] == '\0' ? "-" : answer->contract);
         }
     }
 }
 
-/** The same for the users of a function a core repo's file gives, who name that function. */
+static void print_two_who_name(const user_place users[2], const char *named) {
+    for (size_t user = 0; user < 2; user++) {
+        printf("%s %s %s -", users[user].repo, users[user].ref, users[user].path);
+        print_plain(named, strlen(named));
+        puts(" - through.txt");
+    }
+}
+
+/** The same for the users of a header, who name its path, and for those of a function a core repo's file gives. */
 static void print_users_through(const through_list *through) {
+    for (size_t at = 0; at < through->given_count; at++) {
+        print_two_who_name(through->given[at].users, through->given[at].header);
+    }
     for (size_t at = 0; at < through->count; at++) {
-        const through_answer *answer = &through->answers[at];
-        for (size_t user = 0; user < 2; user++) {
-            printf("%s %s %s -", answer->users[user].repo, answer->users[user].ref, answer->users[user].path);
-            print_plain(answer->function, strlen(answer->function));
-            puts(" -");
-        }
+        print_two_who_name(through->answers[at].users, through->answers[at].function);
     }
 }
 

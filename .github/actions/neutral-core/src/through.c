@@ -4,46 +4,48 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "code.h"
 #include "git.h"
-#include "offers.h"
 #include "surface.h"
 
-static const char FORM[] = "neither `given <core repo> <header>` nor `through <core repo> <offered> <its file> "
-                           "<its function> <repo>[@<ref>]:<file> <repo>[@<ref>]:<file>`, the two in other repos and "
-                           "serving different things";
+static const char FORM[] = "neither `given <core repo> <header> <user> <user>` nor `through <core repo> <offered> "
+                           "<its .c file> <its function> <user> <user>`, each user a `<repo>[@<ref>]:<file>` and the "
+                           "two in other repos that serve different things";
 
 static char *word_of(const text_list *line, size_t at) {
     return text_copy(line->items[at], strlen(line->items[at]));
 }
 
-static int read_given(const text_list *line, through_list *into) {
-    if (line->count != 3 || !ends_with(line->items[2], ".h")) {
+/** Reads the last two words of a line as users in two repos other than `place` that serve different things. */
+static int read_two_others(const text_list *line, const name_list *names, const char *place, user_place users[2]) {
+    return user_read(line->items[line->count - 2], &users[0]) && user_read(line->items[line->count - 1], &users[1]) &&
+           !is_same_name(place, users[0].repo) && !is_same_name(place, users[1].repo) &&
+           !users_serve_the_same(names, users);
+}
+
+static int read_given(const text_list *line, const name_list *names, through_list *into) {
+    if (line->count != 5 || !ends_with(line->items[2], ".h")) {
         return 0;
     }
     into->given = memory_grown(into->given, into->given_count + 1, sizeof *into->given);
-    into->given[into->given_count++] = (given_header){word_of(line, 1), word_of(line, 2)};
-    return 1;
-}
-
-static int is_another_repo(const through_answer *answer, const user_place *user) {
-    return strcmp(answer->place, user->repo) != 0;
+    given_header *given = &into->given[into->given_count++];
+    *given = (given_header){word_of(line, 1), word_of(line, 2), {{0}, {0}}};
+    return read_two_others(line, names, given->place, given->users);
 }
 
 static int read_through(const text_list *line, const name_list *names, through_list *into) {
-    if (line->count != 7) {
+    if (line->count != 7 || !ends_with(line->items[3], ".c")) {
         return 0;
     }
     into->answers = memory_grown(into->answers, into->count + 1, sizeof *into->answers);
     through_answer *answer = &into->answers[into->count++];
     *answer = (through_answer){word_of(line, 1), word_of(line, 2), word_of(line, 3), word_of(line, 4), {{0}, {0}}};
-    return user_read(line->items[5], &answer->users[0]) && user_read(line->items[6], &answer->users[1]) &&
-           is_another_repo(answer, &answer->users[0]) && is_another_repo(answer, &answer->users[1]) &&
-           !users_serve_the_same(names, answer->users);
+    return read_two_others(line, names, answer->place, answer->users);
 }
 
 static int read_line(const text_list *line, const name_list *names, through_list *into) {
     if (strcmp(line->items[0], "given") == 0) {
-        return read_given(line, into);
+        return read_given(line, names, into);
     }
     return strcmp(line->items[0], "through") == 0 && read_through(line, names, into);
 }
@@ -69,6 +71,8 @@ void through_release(through_list *released) {
     for (size_t at = 0; at < released->given_count; at++) {
         free(released->given[at].place);
         free(released->given[at].header);
+        user_release(&released->given[at].users[0]);
+        user_release(&released->given[at].users[1]);
     }
     for (size_t at = 0; at < released->count; at++) {
         free(released->answers[at].place);
@@ -96,16 +100,7 @@ static int read_source(const char *repository, const char *path, text *into) {
 
 static int declares(const char *repository, const char *header, const char *function) {
     text held = {0};
-    offer_set offered = {0};
-    int is_declared = 0;
-    if (read_source(repository, header, &held)) {
-        offers_of_header(held.bytes, header, &offered);
-    }
-    for (size_t at = 0; at < offered.count; at++) {
-        const offer *found = &offered.items[at];
-        is_declared = is_declared || (found->kind == OFFER_FUNCTION && strcmp(found->key, function) == 0);
-    }
-    offers_release(&offered);
+    int is_declared = read_source(repository, header, &held) && code_declares(held.bytes, function);
     text_release(&held);
     return is_declared;
 }
@@ -119,24 +114,26 @@ static int is_given(const through_list *list, const char *repository, const thro
     return is_declared;
 }
 
-static int names_offer(const char *source, const char *offered) {
-    const char *part = answers_part_of(offered);
-    size_t whole_length = part == NULL ? strlen(offered) : (size_t)(part - offered) - 1;
-    char *whole = text_copy(offered, whole_length);
-    int is_named = code_names(source, whole) && (part == NULL || code_names(source, part));
+static code_use use_in(const char *source, const through_answer *answer) {
+    const char *part = answers_part_of(answer->offered);
+    size_t length = part == NULL ? strlen(answer->offered) : (size_t)(part - answer->offered) - 1;
+    char *whole = text_copy(answer->offered, length);
+    code_use use = code_uses(source, answer->function, whole, part);
     free(whole);
-    return is_named;
+    return use;
 }
 
 static int is_true(const through_list *list, const char *repository, const through_answer *answer) {
     text source = {0};
     const char *untrue = NULL;
-    if (!read_source(repository, answer->file, &source)) {
+    int is_source = read_source(repository, answer->file, &source);
+    code_use use = is_source ? use_in(source.bytes, answer) : USE_NO_BODY;
+    if (!is_source) {
         untrue = "it is no source of the repo";
-    } else if (!code_defines(source.bytes, answer->function)) {
+    } else if (use == USE_NO_BODY) {
         untrue = "it does not hold the body of the function";
-    } else if (!names_offer(source.bytes, answer->offered)) {
-        untrue = "its code does not name the offer";
+    } else if (use == USE_NONE) {
+        untrue = "neither the function nor one of the file it comes to names the offer";
     } else if (!is_given(list, repository, answer)) {
         untrue = "no header through.txt says is given declares the function";
     }

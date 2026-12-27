@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "code.h"
 #include "git.h"
 #include "layers.h"
 #include "names.h"
@@ -554,6 +555,8 @@ static void asks_who_uses_what_is_offered_anew(void) {
     judged(&held, "include/moved.h offers 'core_tiers'", "behaviour under a neutral name");
     write_lists(&held, "", "used acme/core core_tiers one/loader:a.c one/loader:b.c\n");
     judged(&held, "answers.txt:1: neither", "two users in one repo");
+    write_lists(&held, "", "used acme/core core_tiers one/loader:a.c One/Loader:b.c\n");
+    judged(&held, "answers.txt:1: neither", "the same in other capitals");
     write_lists(&held, "", "used acme/core core_tiers one/acmebot-loader:a.c two/acmebot-proxy:b.c\n");
     judged(&held, "answers.txt:1: neither", "two users that serve one name");
     write_lists(&held, "", "used acme/core core_tiers one/loader:a.c two/chat@feature/x:b.c\n");
@@ -627,7 +630,9 @@ static void allows_a_name_in_some_files_only(void) {
 #define THROUGH "through acme/core a_table.settle "
 #define FRAME "program/frame.c frame_register "
 #define TWO_USERS "one/loader:a.c two/chat@next:b.c\n"
-#define GIVEN "given acme/core program/frame.h\n"
+#define GIVEN "given acme/core program/frame.h one/loader:main.c two/chat:main.c\n"
+#define REGISTERING "int frame_register(void) {\n    return settled(table());\n}\n"
+#define IDLE "int frame_register(void) {\n    return 1;\n}\n"
 #define SETTLING "static int settled(const a_table *held) {\n    return held->settle();\n}\n"
 
 /** A checkout whose frame alone calls the operation its table has more, and gives a function to whoever links it. */
@@ -640,7 +645,7 @@ static world framed_world(void) {
     promote(&held);
     put(&held, "include/table.h",
         "typedef struct a_table {\n  int (*get)(void);\n  int (*settle)(void);\n} a_table;\n");
-    put(&held, "program/frame.c", SETTLING "int frame_register(void) {\n    return settled(table());\n}\n");
+    put(&held, "program/frame.c", SETTLING REGISTERING);
     return held;
 }
 
@@ -668,23 +673,77 @@ static void refuses_a_way_through_that_is_not_there(void) {
     judged_through(&held, GIVEN THROUGH "program/gone.c frame_register " TWO_USERS,
                    "program/gone.c: through.txt says it uses 'a_table.settle' for 'frame_register', but it is no source",
                    "a file that is not there");
-    judged_through(&held, GIVEN THROUGH "../lists/names.txt frame_register " TWO_USERS, "is no source",
+    put(&held, "../lists/outside.c", SETTLING REGISTERING);
+    judged_through(&held, GIVEN THROUGH "../lists/outside.c frame_register " TWO_USERS, "is no source",
                    "a file outside of the repo");
+    put(&held, "program/other.c", IDLE "int for_one_vendor(a_table *held) {\n    return held->settle();\n}\n");
+    judged_through(&held, GIVEN THROUGH "program/other.c frame_register " TWO_USERS, "comes to names the offer",
+                   "a function of the file that it never comes to");
     judged_through(&held, GIVEN THROUGH "program/frame.c frame_other " TWO_USERS, "does not hold the body",
                    "a function the file does not have");
-    put(&held, "program/frame.c", "// held->settle() of a_table\nint frame_register(void) {\n    return 1;\n}\n");
-    judged_through(&held, GIVEN THROUGH FRAME TWO_USERS, "its code does not name the offer", "a call in a comment");
     put(&held, "program/frame.c", SETTLING "int frame_register(void);\nint other(void) {\n    return frame_register();\n}\n");
     judged_through(&held, GIVEN THROUGH FRAME TWO_USERS, "does not hold the body",
                    "a file that only calls the function");
-    put(&held, "test/frame.c", SETTLING "int frame_register(void) {\n    return 1;\n}\n");
+    put(&held, "test/frame.c", SETTLING REGISTERING);
+    put(&held, "program/frame.cpp", SETTLING REGISTERING);
     judged_through(&held, GIVEN THROUGH "test/frame.c frame_register " TWO_USERS, "is no source", "a file of the tests");
+    judged_through(&held, GIVEN THROUGH "program/frame.cpp frame_register " TWO_USERS, "through.txt:2: neither", "no C file");
+    world_end(&held);
+}
+
+static code_use use_of(const char *source) {
+    return code_uses(source, "frame_register", "a_table", "settle");
+}
+
+/** Each file has the call somewhere, and the function never comes to it. */
+static void looks_for_the_offer_only_where_the_function_comes_to(void) {
+    static const char *const files[] = {
+        IDLE "int for_one_vendor(a_table *held) {\n    return held->settle();\n}\n",
+        SETTLING IDLE,
+        SETTLING "int frame_register(void) {\n    return other()->settled;\n}\n",
+        SETTLING "int frame_register(void) {\n    return other()-> settled(1) + here.settled(2);\n}\n",
+        SETTLING "int frame_register(void) {\n#if 0\n    return settled(table());\n#endif\n    return 1;\n}\n",
+        SETTLING "int frame_register(void) {\n#if 1\n    return 1;\n#else\n    return settled(table());\n#endif\n}\n",
+        SETTLING "int frame_register(void) {\n    return 1; /* settled(table()) */\n}\n",
+        "static a_table *settle;\n" IDLE,
+        "// held->settle() of a_table\n" IDLE,
+    };
+    static const char TWO_STEPS[] =
+        "static int settled(const a_table *held);\nstatic int step(void) {\n    return settled(table());\n}\n"
+        "#if defined(X)\nint frame_register(void) {\n    return 1;\n}\n#else\n"
+        "int frame_register(void) {\n    return step();\n}\n#endif\n" SETTLING;
+    for (size_t at = 0; at < sizeof files / sizeof files[0]; at++) {
+        expect(use_of(files[at]) == USE_NONE, files[at]);
+    }
+    expect(use_of("#if 0\n" SETTLING REGISTERING "#endif\n") == USE_NO_BODY, "a function that is never compiled");
+    expect(use_of(SETTLING REGISTERING) == USE_FOUND, "one step in the file");
+    expect(use_of(TWO_STEPS) == USE_FOUND, "two steps in the file, on the one of two systems");
+}
+
+static void reads_which_header_gives_a_function(void) {
+    static const char *const headers[] = {"static int frame_register(void);\n",
+                                          "static inline int frame_register(void) {\n    return 1;\n}\n",
+                                          "#if 0\nint frame_register(void);\n#endif\n",
+                                          "/* int frame_register(void); */\n"};
+    for (size_t at = 0; at < sizeof headers / sizeof headers[0]; at++) {
+        expect(!code_declares(headers[at], "frame_register"), headers[at]);
+    }
+    expect(code_declares("int frame_register(void);\n", "frame_register"), "a header that gives it");
+}
+
+static void takes_no_header_without_two_who_include_it(void) {
+    world held = framed_world();
+    judged_through(&held, "given acme/core program/frame.h\n", "through.txt:1: neither",
+                   "a header nobody is said to include");
+    judged_through(&held, "given acme/core program/frame.h one/loader:a.c Acme/Core:b.c\n", "through.txt:1: neither",
+                   "or one the repo itself does");
     world_end(&held);
 }
 
 static void refuses_users_that_are_not_two_others(void) {
     static const char *const users[] = {"one/loader:a.c one/loader:b.c\n", "one/acmebot-loader:a.c two/acmebot-proxy:b.c\n",
-                                        "acme/core:program/other.c two/chat:b.c\n", "one/loader:a.c\n",
+                                        "acme/core:program/other.c two/chat:b.c\n", "ACME/Core:program/other.c two/chat:b.c\n",
+                                        "one/loader:a.c One/Loader:b.c\n", "one/loader:a.c\n",
                                         "one/loader:a.c two/chat:b.c of a.words\n"};
     world held = framed_world();
     for (size_t at = 0; at < sizeof users / sizeof users[0]; at++) {
@@ -705,8 +764,9 @@ static void prints_the_users_of_a_way_through(void) {
     run_or_stop(formatted(QUOTED("\"%s\" users \"%s\" > \"%s\""), checker, held.lists, output));
     file_read(output, &said);
     char *lines = without_returns(said.bytes);
-    expect(strcmp(lines, "one/loader HEAD a.c - frameregister -\ntwo/chat next b.c - frameregister -\n") == 0,
-           "the users of a way through, by the function they call");
+    expect(strcmp(lines, "one/loader HEAD main.c - program/frame.h - through.txt\ntwo/chat HEAD main.c - program/frame.h - through.txt\n"
+                         "one/loader HEAD a.c - frameregister - through.txt\ntwo/chat next b.c - frameregister - through.txt\n") == 0,
+           "the users of a header and of a way through, by what they name");
     free(lines);
     free(output);
     text_release(&said);
@@ -762,10 +822,10 @@ static void prints_the_users_to_look_for(void) {
         const char *answer;
         const char *wanted;
     } cases[] = {
-        {"used acme/core a_table.get_all one/x:a.c two/y@next:b.c", "one/x HEAD a.c getall atable -\ntwo/y next b.c getall atable -\n"},
-        {"used acme/core words.count one/x:a.c two/y:b.c of a.words", "one/x HEAD a.c count words a.words\n"},
-        {"used acme/core a.words one/x:a.c two/y:b.c", "one/x HEAD a.c - a.words -\n"},
-        {"used acme/core a.facts/facts one/x:a.c two/y:b.c", "one/x HEAD a.c facts a.facts -\n"},
+        {"used acme/core a_table.get_all one/x:a.c two/y@next:b.c", "one/x HEAD a.c getall atable - answers.txt\ntwo/y next b.c getall atable - answers.txt\n"},
+        {"used acme/core words.count one/x:a.c two/y:b.c of a.words", "one/x HEAD a.c count words a.words answers.txt\n"},
+        {"used acme/core a.words one/x:a.c two/y:b.c", "one/x HEAD a.c - a.words - answers.txt\n"},
+        {"used acme/core a.facts/facts one/x:a.c two/y:b.c", "one/x HEAD a.c facts a.facts - answers.txt\n"},
     };
     for (size_t at = 0; at < sizeof cases / sizeof cases[0]; at++) {
         world held = world_begun();
@@ -841,6 +901,9 @@ int main(int argument_count, char **arguments) {
     allows_a_name_in_some_files_only();
     takes_an_offer_two_use_through_a_file_of_the_core();
     refuses_a_way_through_that_is_not_there();
+    looks_for_the_offer_only_where_the_function_comes_to();
+    reads_which_header_gives_a_function();
+    takes_no_header_without_two_who_include_it();
     refuses_users_that_are_not_two_others();
     prints_the_users_of_a_way_through();
     reads_paths_that_look_like_an_answer_of_git();
