@@ -3,7 +3,10 @@
 
 #include <stddef.h>
 
-/** @file How C code is read here: by its words, parentheses and braces, with no preprocessor and no types. */
+/**
+ * @file How C code is read here: by its words, parentheses and braces, with no preprocessor and no types. Lines a
+ * backslash continues are joined first, so a place in the code is none in the source.
+ */
 
 /** The source with its comments blank, and its literals and preprocessor lines too unless `keeps_literals`. */
 char *code_of(const char *source, int keeps_literals);
@@ -41,8 +44,8 @@ typedef enum { USE_NO_BODY, USE_NONE, USE_FOUND } code_use;
 code_use code_uses(const char *source, const char *function, const char *whole, const char *part);
 
 /**
- * The same for a string literal that is exactly the text, which no other literal and no name beside it makes longer. The name
- * of a define counts for its literal where the file defines it once, above the function, and as nothing else.
+ * The same for a string literal that is exactly the text and, alone, an argument of a call. No parentheses around it may
+ * belong to a macro the file defines or to `sizeof` and its like, since those may join it, drop it or never run the call.
  */
 code_use code_uses_text(const char *source, const char *function, const char *wanted);
 

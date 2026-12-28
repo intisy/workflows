@@ -879,6 +879,8 @@ static void looks_for_the_offer_only_where_the_function_comes_to(void) {
         SETTLING "int frame_register(void) {\n#if 0\n    return settled(table());\n#endif\n    return 1;\n}\n",
         SETTLING "int frame_register(void) {\n#if 1\n    return 1;\n#else\n    return settled(table());\n#endif\n}\n",
         SETTLING "int frame_register(void) {\n    return 1; /* settled(table()) */\n}\n",
+        SETTLING "int frame_register(void) {\n    return 1; // \\\n    settled(table());\n}\n",
+        SETTLING "int frame_register(void) {\n%:if 0\n    return settled(table());\n%:endif\n    return 1;\n}\n",
         "static a_table *settle;\n" IDLE,
         "// held->settle() of a_table\n" IDLE,
     };
@@ -1003,8 +1005,7 @@ static void looks_on_a_branch_that_has_not_landed(void) {
 
 #define DRAWN_TEXT "weivel-contracts 1\ncontract a.drawn.0 1\n  answered-by drawn_table\ndefinition drawn 1\noperation drawn run status\nend 4\n"
 #define DRAWN_WAY GIVEN "through acme/core a.drawn.0 " FRAME TWO_USERS
-#define DRAWING_WITH(what) "int frame_register(void) {\n    return drawn(" what ");\n}\n"
-#define DRAWS DRAWING_WITH("DRAWING")
+#define CALLS_BY_ID "int frame_register(void) {\n    return drawn(\"a.drawn.0\");\n}\n"
 
 typedef struct {
     const char *what;
@@ -1012,60 +1013,96 @@ typedef struct {
 } drawing_case;
 
 static const drawing_case DRAWN[] = {
-    {"the id written out", DRAWING_WITH("\"a.drawn.0\"")},
-    {"the id answered", "int frame_register(void) {\n    return\"a.drawn.0\"[0];\n}\n"},
-    {"the id in a function of the file it comes to",
-     "static int step(void) {\n    return drawn(\"a.drawn.0\");\n}\nint frame_register(void) {\n    return step();\n}\n"},
-    {"the id by a define", "#define DRAWING \"a.drawn.0\" /* it draws */\n" DRAWS},
-    {"the id by a define where nobody set another", "#ifndef DRAWING\n#  define DRAWING \"a.drawn.0\"\n#endif\n" DRAWS},
+    {"the id as the argument of a call", "int frame_register(void) {\n    return drawn(\"a.drawn.0\");\n}\n"},
+    {"as the second one", "int frame_register(void) {\n    return drawn(1, \"a.drawn.0\", 2);\n}\n"},
+    {"of a member", "int frame_register(void) {\n    return held->drawn(\"a.drawn.0\");\n}\n"},
+    {"of a call in a condition", "int frame_register(void) {\n    if (!drawn(\"a.drawn.0\")) return 0;\n}\n"},
+    {"of a call that is an argument itself", "int frame_register(void) {\n    return more(1, drawn(\"a.drawn.0\"));\n}\n"},
+    {"beside a comment", "int frame_register(void) {\n    return drawn(/* it */ \"a.drawn.0\");\n}\n"},
+    {"in a function of the file it comes to", "static int step(void) {\n    return drawn(\"a.drawn.0\");\n}\n" "int frame_register(void) {\n    return step();\n}\n"},
+    {"over spliced lines", "int frame_register(void) {\n    return dra\\\nwn(\"a.dra\\\r\nwn.0\");\n}\n"},
+    {"in a body of digraphs", "int frame_register(void) <%\n    return drawn(\"a.drawn.0\");\n%>\n"},
 };
 
 static const drawing_case NOT_DRAWN[] = {
-    {"the start of a longer literal", DRAWING_WITH("\"a.drawn.01\"")},
-    {"the end of a longer literal", DRAWING_WITH("\"b.a.drawn.0\"")},
-    {"a word of a sentence", DRAWING_WITH("\"no a.drawn.0 here\"")},
-    {"another spelling", DRAWING_WITH("\"A.Drawn.0\"")},
-    {"a literal another one follows", DRAWING_WITH("\"a.drawn.0\" /* and */ \"1\"")},
-    {"a literal behind another one", DRAWING_WITH("\"b.\" \"a.drawn.0\"")},
-    {"a literal a name lengthens", DRAWING_WITH("\"a.drawn.0\" MORE")},
-    {"a literal behind a name", DRAWING_WITH("BEFORE \"a.drawn.0\"")},
-    {"a comment", DRAWING_WITH("1 /* \"a.drawn.0\" */")},
-    {"a half never compiled", "int frame_register(void) {\n#if 0\n    drawn(\"a.drawn.0\");\n#endif\n    return 1;\n}\n"},
+    {"the start of a longer literal", "int frame_register(void) {\n    return drawn(\"a.drawn.01\");\n}\n"},
+    {"the end of a longer literal", "int frame_register(void) {\n    return drawn(\"b.a.drawn.0\");\n}\n"},
+    {"a word of a sentence", "int frame_register(void) {\n    return drawn(\"no a.drawn.0 here\");\n}\n"},
+    {"another spelling", "int frame_register(void) {\n    return drawn(\"A.Drawn.0\");\n}\n"},
+    {"a literal another one follows", "int frame_register(void) {\n    return drawn(\"a.drawn.0\" /* and */ \"1\");\n}\n"},
+    {"a literal behind another one", "int frame_register(void) {\n    return drawn(\"b.\" \"a.drawn.0\");\n}\n"},
+    {"a name behind it", "int frame_register(void) {\n    return drawn(\"a.drawn.0\" MORE);\n}\n"},
+    {"a name before it", "int frame_register(void) {\n    return drawn(MORE \"a.drawn.0\");\n}\n"},
+    {"a call of a macro before it", "int frame_register(void) {\n    return drawn(MORE() \"a.drawn.0\");\n}\n"},
+    {"a wide literal", "int frame_register(void) {\n    return drawn(L\"a.drawn.0\");\n}\n"},
+    {"a comment", "int frame_register(void) {\n    return drawn(1 /* \"a.drawn.0\" */);\n}\n"},
+    {"a comment that a splice continues", "int frame_register(void) {\n    // \\\n    drawn(\"a.drawn.0\");\n}\n"},
+    {"the same with a blank behind the splice", "int frame_register(void) {\n    // C:\\ \r\n    drawn(\"a.drawn.0\");\n}\n"},
+    {"a comment a splice begins", "int frame_register(void) {\n    /\\\n/ drawn(\"a.drawn.0\");\n}\n"},
+    {"a comment that begins in a preprocessor line", "int frame_register(void) {\n    \n#pragma once /*\n    drawn(\"a.drawn.0\") */;\n}\n"},
+    {"a half never compiled", "int frame_register(void) {\n    \n#if 0\n    drawn(\"a.drawn.0\");\n#endif\n    return 1;\n}\n"},
+    {"one a digraph begins", "int frame_register(void) {\n    \n%:if 0\n    drawn(\"a.drawn.0\");\n%:endif\n    return 1;\n}\n"},
+    {"one behind a comment", "int frame_register(void) {\n    \n/* no */ #if 0\n    drawn(\"a.drawn.0\");\n#endif\n    return 1;\n}\n"},
+    {"one a splice begins", "int frame_register(void) {\n    \n#i\\\nf 0\n    drawn(\"a.drawn.0\");\n#endif\n    return 1;\n}\n"},
     {"a function it never comes to", IDLE "int other(void) {\n    return drawn(\"a.drawn.0\");\n}\n"},
-    {"beside every function", "static const char *const drawing = \"a.drawn.0\";\n" IDLE},
-    {"a preprocessor line in the function", "int frame_register(void) {\n#pragma message(\"a.drawn.0\")\n    return 1;\n}\n"},
-    {"the same words as code", DRAWING_WITH("a.drawn")},
-    {"a define nobody names there", "#define DRAWING \"a.drawn.0\"\n" IDLE},
-    {"a define of a longer literal", "#define DRAWING \"a.drawn.01\"\n" DRAWS},
-    {"a define of two literals", "#define DRAWING \"a.drawn.0\" \"1\"\n" DRAWS},
-    {"a define that takes something", "#define DRAWING(x) \"a.drawn.0\"\n" DRAWS},
-    {"a define never compiled", "#if 0\n#define DRAWING \"a.drawn.0\"\n#endif\n" DRAWS},
-    {"a define in a comment", "/*\n#define DRAWING \"a.drawn.0\"\n*/\n" DRAWS},
-    {"a define below", DRAWS "#define DRAWING \"a.drawn.0\"\n"},
-    {"a define taken back", "#define DRAWING \"a.drawn.0\"\n#undef DRAWING\n" DRAWS},
-    {"a define with a second meaning", "#define DRAWING \"a.drawn.0\"\n#undef DRAWING\n#define DRAWING \"b.other\"\n" DRAWS},
-    {"a define a literal follows", "#define DRAWING \"a.drawn.0\"\n" DRAWING_WITH("DRAWING \"1\"")},
-    {"a define of a longer name", "#define DRAWING_MORE \"a.drawn.0\"\n" DRAWS},
-    {"a member called like the define", "#define DRAWING \"a.drawn.0\"\n" DRAWING_WITH("held.DRAWING")},
+    {"the same behind a brace that is a digraph", "int frame_register(void) {\n    return 1;\n%>\nint other(void) <%\n    return drawn(\"a.drawn.0\");\n}\n"},
+    {"a constant of the file", "static const char drawing[] = \"a.drawn.0\";\n" "int frame_register(void) {\n    return drawn(drawing);\n}\n"},
+    {"a table of the file", "static const char *const drawings[] = {\"a.drawn.0\"};\n" "int frame_register(void) {\n    return drawn(drawings[0]);\n}\n"},
+    {"a constant of the function", "int frame_register(void) {\n    const char *drawing = \"a.drawn.0\";\n}\n"},
+    {"a preprocessor line in the function", "int frame_register(void) {\n    \n#pragma message(\"a.drawn.0\")\n    return 1;\n}\n"},
+    {"the same words as code", "int frame_register(void) {\n    return drawn(a.drawn);\n}\n"},
+    {"a define", "#define DRAWING \"a.drawn.0\"\n" "int frame_register(void) {\n    return drawn(DRAWING);\n}\n"},
+    {"a macro that drops it", "#define drawn(x) 0\n" "int frame_register(void) {\n    return drawn(\"a.drawn.0\");\n}\n"},
+    {"a macro without parentheses", "#define drawn (void)\n" "int frame_register(void) {\n    return drawn(\"a.drawn.0\");\n}\n"},
+    {"a macro a splice defines", "#def\\\nine drawn(x) 0\n" "int frame_register(void) {\n    return drawn(\"a.drawn.0\");\n}\n"},
+    {"a macro a digraph defines", "%:define drawn(x) 0\n" "int frame_register(void) {\n    return drawn(\"a.drawn.0\");\n}\n"},
+    {"a macro defined behind a comment", "/* no */ # /* no */ define /* no */ drawn(x) 0\n" "int frame_register(void) {\n    return drawn(\"a.drawn.0\");\n}\n"},
+    {"a macro that joins it", "#define drawn(x) other(\"b.\" x)\n" "int frame_register(void) {\n    return drawn(\"a.drawn.0\");\n}\n"},
+    {"a macro that writes it out", "#define drawn(x) other(#x)\n" "int frame_register(void) {\n    return drawn(\"a.drawn.0\");\n}\n"},
+    {"a macro that makes it wide", "#define drawn(x) other(L##x)\n" "int frame_register(void) {\n    return drawn(\"a.drawn.0\");\n}\n"},
+    {"a macro around the call", "#define LEAVE(x)\n" "int frame_register(void) {\n    LEAVE(drawn(\"a.drawn.0\"));\n}\n"},
+    {"a macro around the call as a member", "#define drawn(x) 0\n" "int frame_register(void) {\n    return held->drawn(\"a.drawn.0\");\n}\n"},
+    {"its size", "int frame_register(void) {\n    return sizeof(\"a.drawn.0\");\n}\n"},
+    {"its size without parentheses", "int frame_register(void) {\n    return sizeof \"a.drawn.0\";\n}\n"},
+    {"the size of what a call answers", "int frame_register(void) {\n    return sizeof(drawn(\"a.drawn.0\"));\n}\n"},
+    {"the same without parentheses", "int frame_register(void) {\n    return sizeof drawn(\"a.drawn.0\");\n}\n"},
+    {"an assertion of the compiler", "int frame_register(void) {\n    _Static_assert(1, \"a.drawn.0\");\n}\n"},
+    {"the same in its other spelling", "int frame_register(void) {\n    static_assert(1, \"a.drawn.0\");\n}\n"},
+    {"a value nobody takes", "int frame_register(void) {\n    (void)\"a.drawn.0\";\n}\n"},
+    {"a statement of its own", "int frame_register(void) {\n    \"a.drawn.0\";\n}\n"},
+    {"an answer", "int frame_register(void) {\n    return(\"a.drawn.0\");\n}\n"},
+    {"a condition", "int frame_register(void) {\n    if (\"a.drawn.0\") return 1;\n}\n"},
+    {"one of its letters", "int frame_register(void) {\n    return drawn(\"a.drawn.0\"[0]);\n}\n"},
+    {"a choice", "int frame_register(void) {\n    return drawn(1 ? 0 : \"a.drawn.0\");\n}\n"},
+    {"a cast", "int frame_register(void) {\n    return drawn((const char *)\"a.drawn.0\");\n}\n"},
+    {"parentheses of its own", "int frame_register(void) {\n    return drawn((\"a.drawn.0\"));\n}\n"},
+    {"a list", "int frame_register(void) {\n    return drawn((const char *[]){\"a.drawn.0\"});\n}\n"},
+    {"an index", "int frame_register(void) {\n    return drawn(held[\"a.drawn.0\"]);\n}\n"},
+    {"a call through a pointer", "int frame_register(void) {\n    return (*drawn)(\"a.drawn.0\");\n}\n"},
 };
 
-static void takes_a_contract_by_its_id_in_a_literal(void) {
+static void takes_a_contract_only_by_its_id_in_a_call(void) {
+    for (size_t at = 0; at < sizeof DRAWN / sizeof DRAWN[0]; at++) {
+        expect(code_uses_text(DRAWN[at].source, "frame_register", "a.drawn.0") == USE_FOUND, DRAWN[at].what);
+    }
+    for (size_t at = 0; at < sizeof NOT_DRAWN / sizeof NOT_DRAWN[0]; at++) {
+        expect(code_uses_text(NOT_DRAWN[at].source, "frame_register", "a.drawn.0") == USE_NONE, NOT_DRAWN[at].what);
+    }
+}
+
+static void takes_a_contract_two_use_through_a_file(void) {
     world held = framed_world();
     git(&held, "checkout -q -- include/table.h");
     put(&held, "drawn.contracts", DRAWN_TEXT);
-    for (size_t at = 0; at < sizeof DRAWN / sizeof DRAWN[0]; at++) {
-        put(&held, "program/frame.c", DRAWN[at].source);
-        judged_through(&held, DRAWN_WAY, NULL, DRAWN[at].what);
-    }
+    put(&held, "program/frame.c", CALLS_BY_ID);
+    judged_through(&held, DRAWN_WAY, NULL, "a contract the function names by its id");
     pushed(&held, "development");
-    searched(&held, DRAWN_WAY, NULL, "a way through to a contract development holds");
-    for (size_t at = 0; at < sizeof NOT_DRAWN / sizeof NOT_DRAWN[0]; at++) {
-        put(&held, "program/frame.c", NOT_DRAWN[at].source);
-        judged_through(&held, DRAWN_WAY, "comes to names the offer", NOT_DRAWN[at].what);
-    }
+    searched(&held, DRAWN_WAY, NULL, "and development holds");
+    put(&held, "program/frame.c", IDLE);
+    judged_through(&held, DRAWN_WAY, "comes to names the offer", "one it does not name");
     world_end(&held);
     held = framed_world();
-    put(&held, "program/frame.c", DRAWING_WITH("\"a_table.settle\""));
+    put(&held, "program/frame.c", "int frame_register(void) {\n    return drawn(\"a_table.settle\");\n}\n");
     judged_through(&held, GIVEN THROUGH FRAME TWO_USERS, "comes to names the offer",
                    "an operation is no contract, so no literal names it");
     world_end(&held);
@@ -1103,7 +1140,7 @@ static void takes_the_getter_of_a_contract_used_through_a_file(void) {
     git(&held, "checkout -q -- include/table.h");
     put(&held, "drawn.contracts", DRAWN_TEXT);
     put(&held, "include/core.h", "int core_read(void);\nconst void *drawn_table(void);\n");
-    put(&held, "program/frame.c", DRAWN[0].source);
+    put(&held, "program/frame.c", CALLS_BY_ID);
     judged_through(&held, DRAWN_WAY, NULL, "the getter of a contract used through a function");
     put(&held, "program/frame.c", IDLE);
     judged_through(&held, DRAWN_WAY, "offers 'drawn_table'", "but not where that way is not there");
@@ -1322,7 +1359,8 @@ int main(int argument_count, char **arguments) {
     finds_an_answer_that_outlived_its_offer();
     finds_a_way_through_nothing_needs();
     looks_on_a_branch_that_has_not_landed();
-    takes_a_contract_by_its_id_in_a_literal();
+    takes_a_contract_only_by_its_id_in_a_call();
+    takes_a_contract_two_use_through_a_file();
     takes_the_getter_a_used_contract_names();
     takes_the_getter_of_a_contract_used_through_a_file();
     refuses_a_line_for_a_repo_that_is_no_core_repo();

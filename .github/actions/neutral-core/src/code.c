@@ -34,10 +34,7 @@ static size_t comment_end(const char *source, size_t at) {
 }
 
 static size_t directive_end(const char *source, size_t at) {
-    while (source[at] != '\0' && source[at] != '\n') {
-        at += source[at] == '\\' && source[at + 1] != '\0' ? 2 : 1;
-    }
-    return at;
+    return at + strcspn(source + at, "\n");
 }
 
 void code_blank(char *source, size_t start, size_t end) {
@@ -62,38 +59,78 @@ static char condition_mark(const char *directive) {
     return starts_with(word, "endif") ? MARK_ENDIF : ' ';
 }
 
-static char *without_marks(const char *source) {
-    char *code = text_copy(source, strlen(source));
-    for (char *at = code; *at != '\0'; at++) {
-        *at = *at == MARK_IF || *at == MARK_ELSE || *at == MARK_ENDIF ? ' ' : *at;
+/** The source with every line joined that a backslash continues, also where blanks stand behind that. */
+static char *joined_lines(const char *source) {
+    char *joined = text_copy(source, strlen(source));
+    size_t end = 0;
+    for (size_t at = 0; source[at] != '\0'; at++) {
+        size_t blanks = source[at] == '\\' ? strspn(source + at + 1, " \t\r\f\v") : 0;
+        if (source[at] == '\\' && source[at + 1 + blanks] == '\n') {
+            at += blanks + 1;
+        } else {
+            joined[end++] = source[at];
+        }
     }
-    return code;
+    joined[end] = '\0';
+    return joined;
 }
 
-static char *code_with(const char *source, int keeps_literals, int keeps_directives) {
-    char *code = without_marks(source);
-    int begins_line = 1;
-    for (size_t at = 0; source[at] != '\0';) {
-        size_t end = at + 1;
-        if (source[at] == '/' && (source[at + 1] == '/' || source[at + 1] == '*')) {
-            end = comment_end(source, at);
-            code_blank(code, at, end);
-        } else if (source[at] == '"' || source[at] == '\'') {
-            end = code_literal_end(source, at);
-            code_blank(code, at, keeps_literals ? at : end);
-        } else if (source[at] == '#' && begins_line && !keeps_directives) {
-            end = directive_end(source, at);
-            code_blank(code, at, end);
-            code[at] = condition_mark(source + at);
+/** Writes the digraph at `at`, if one stands there, as the character it is another spelling of, and a blank. */
+static void spell_out(char *source, size_t at) {
+    static const char *const DIGRAPHS[] = {"<%{", "%>}", "<:[", ":>]", "%:#"};
+    for (size_t of = 0; of < sizeof DIGRAPHS / sizeof DIGRAPHS[0]; of++) {
+        if (strncmp(source + at, DIGRAPHS[of], 2) == 0) {
+            source[at] = DIGRAPHS[of][2];
+            source[at + 1] = ' ';
         }
-        begins_line = source[at] == '\n' || (begins_line && is_blank(source[at]));
+    }
+}
+
+/** The source as a compiler has it before it looks for preprocessor lines: joined, each comment blank, no digraphs. */
+static char *plain_source(const char *source) {
+    char *plain = joined_lines(source);
+    for (size_t at = 0; plain[at] != '\0';) {
+        size_t end = at + 1;
+        if (plain[at] == '/' && (plain[at + 1] == '/' || plain[at + 1] == '*')) {
+            end = comment_end(plain, at);
+            memset(plain + at, ' ', end - at);
+        } else if (plain[at] == '"' || plain[at] == '\'') {
+            end = code_literal_end(plain, at);
+        } else {
+            spell_out(plain, at);
+        }
+        int is_mark = plain[at] == MARK_IF || plain[at] == MARK_ELSE || plain[at] == MARK_ENDIF;
+        plain[at] = is_mark ? ' ' : plain[at];
+        at = end;
+    }
+    return plain;
+}
+
+/** A plain source with its literals and preprocessor lines blank unless they are kept, as long as that. */
+static char *code_with(const char *plain, int keeps_literals, int keeps_directives) {
+    char *code = text_copy(plain, strlen(plain));
+    int begins_line = 1;
+    for (size_t at = 0; plain[at] != '\0';) {
+        size_t end = at + 1;
+        if (plain[at] == '#' && begins_line) {
+            end = directive_end(plain, at);
+            code_blank(code, at, keeps_directives ? at : end);
+            code[at] = keeps_directives ? '#' : condition_mark(plain + at);
+        } else if (plain[at] == '"' || plain[at] == '\'') {
+            end = code_literal_end(plain, at);
+            code_blank(code, at, keeps_literals ? at : end);
+        }
+        begins_line = plain[at] == '\n' || (begins_line && is_blank(plain[at]));
         at = end;
     }
     return code;
 }
 
 char *code_of(const char *source, int keeps_literals) {
-    return code_with(source, keeps_literals, keeps_literals);
+    char *plain = plain_source(source);
+    char *code = code_with(plain, keeps_literals, keeps_literals);
+    free(plain);
+    return code;
 }
 
 size_t code_after_blanks(const char *code, size_t at) {
@@ -228,20 +265,22 @@ static size_t blank_dead_halves(char *alive, const char *source, const char *cod
     }
 }
 
-/** The source of what is compiled for some system at least, as far as the text tells, the rest of it blank. */
+/** The plain source of what is compiled for some system at least, as far as the text tells, the rest of it blank. */
 static char *living_source(const char *source) {
-    char *alive = text_copy(source, strlen(source));
-    char *whole = code_of(source, 0);
+    char *plain = plain_source(source);
+    char *alive = text_copy(plain, strlen(plain));
+    char *whole = code_with(plain, 0, 0);
     for (size_t at = 0; whole[at] != '\0';) {
-        at = whole[at] == MARK_IF ? blank_dead_halves(alive, source, whole, at) : at + 1;
+        at = whole[at] == MARK_IF ? blank_dead_halves(alive, plain, whole, at) : at + 1;
     }
     free(whole);
+    free(plain);
     return alive;
 }
 
 static char *living_code(const char *source) {
     char *alive = living_source(source);
-    char *code = code_of(alive, 0);
+    char *code = code_with(alive, 0, 0);
     free(alive);
     return code;
 }
@@ -349,64 +388,106 @@ static int is_naming(const char *code, const function_body *body, const sought_u
     return names_both;
 }
 
-/** Whether no literal and no name stands beside it, which could make a longer text of it. */
-static int is_whole_text(const char *literals, size_t start, size_t end) {
-    char following = literals[code_after_blanks(literals, end)];
-    while (start > 0 && is_blank(literals[start - 1])) {
-        start--;
-    }
-    char before = start == 0 ? ' ' : literals[start - 1];
-    int is_answered = start >= 6 && code_is_word_at(literals, start - 6, "return");
-    return following != '"' && !is_name_character(following) && before != '"' &&
-           (is_answered || !is_name_character(before));
-}
-
 /** The place behind `word` where that is what stands behind the blanks at `at`, else 0. */
 static size_t after_word(const char *line, size_t at, const char *word) {
     at += strspn(line + at, " \t");
     return code_is_word_at(line, at, word) ? at + strlen(word) : 0;
 }
 
-/** Whether the lines define the name once, above `before`, as that literal alone, and never turn to it again. */
-static int is_defined_as(const char *directives, const char *name, const char *quoted, size_t before) {
-    size_t mentions = 0;
-    int is_text = 0;
-    for (size_t at = 0; directives[at] != '\0'; at += directives[at] == '\n') {
-        size_t end = directive_end(directives, at);
-        size_t begun = at + strspn(directives + at, " \t");
-        size_t defined = directives[begun] == '#' ? after_word(directives, begun + 1, "define") : 0;
-        size_t undefined = directives[begun] == '#' ? after_word(directives, begun + 1, "undef") : 0;
-        size_t named = defined + undefined == 0 ? 0 : after_word(directives, defined + undefined, name);
-        if (named > 0) {
-            size_t value = code_after_blanks(directives, named);
-            int is_literal = value > named && value < end && starts_with(directives + value, quoted);
-            is_text = is_literal && at < before && code_after_blanks(directives, value + strlen(quoted)) >= end;
-            mentions++;
-        }
-        at = end;
-    }
-    return is_text && mentions == 1;
-}
-
-static int is_text_at(const char *code, size_t start, size_t end, const sought_use *sought) {
-    if (sought->literals[start] == '"') {
-        return end - start == strlen(sought->quoted) && starts_with(sought->literals + start, sought->quoted);
-    }
-    char *name = text_copy(code + start, end - start);
-    int is_text = !is_member(code, start) && is_defined_as(sought->directives, name, sought->quoted, start);
-    free(name);
-    return is_text;
-}
-
-static int is_holding_text(const char *code, const function_body *body, const sought_use *sought) {
-    const char *literals = sought->literals;
-    for (size_t at = body->start; at < body->end;) {
-        int is_literal = literals[at] == '"' || literals[at] == '\'';
-        size_t end = is_literal ? code_literal_end(literals, at) : code_name_end(code, at);
-        if (end > at && is_text_at(code, at, end, sought) && is_whole_text(literals, at, end)) {
+/** Whether a line of the file defines the name as a macro, wherever that stands. */
+static int is_macro(const char *directives, const char *name) {
+    for (const char *line = directives; line != NULL; line = strchr(line, '\n')) {
+        line += strspn(line, " \t\r\n");
+        size_t defined = *line == '#' ? after_word(line, 1, "define") : 0;
+        if (defined > 0 && after_word(line, defined, name) > 0) {
             return 1;
         }
-        at = end > at ? end : at + 1;
+    }
+    return 0;
+}
+
+static size_t before_blanks(const char *code, size_t at) {
+    while (at > 0 && is_blank(code[at - 1])) {
+        at--;
+    }
+    return at;
+}
+
+static size_t name_start(const char *code, size_t end) {
+    while (end > 0 && is_name_character(code[end - 1])) {
+        end--;
+    }
+    return end;
+}
+
+/** Where the parenthesis, bracket or brace opens that `at` stands in, or `start` for none behind that. */
+static size_t opened_before(const char *code, size_t start, size_t at) {
+    size_t depth = 1;
+    while (at > start && depth > 0) {
+        at--;
+        depth += strchr(")]}", code[at]) != NULL;
+        depth -= strchr("([{", code[at]) != NULL;
+    }
+    return at;
+}
+
+/** A word that takes parentheses and hands nothing in them to a function. */
+static int is_no_call(const char *name) {
+    static const char *const WORDS[] = {"if",     "for",     "while",   "switch", "return",        "else", "do",
+                                        "case",   "sizeof",  "alignof", "alignas", "static_assert", "asm",  "typeof",
+                                        "typeof_unqual"};
+    int is_word = name[0] == '\0' || name[0] == '_';
+    for (size_t at = 0; at < sizeof WORDS / sizeof WORDS[0]; at++) {
+        is_word = is_word || strcmp(name, WORDS[at]) == 0;
+    }
+    return is_word;
+}
+
+/** Whether nothing the parentheses around `at` belong to keeps it from being run: no macro of the file and no `sizeof`. */
+static int is_run(const char *code, const char *directives, size_t start, size_t at) {
+    int is_kept = 1;
+    for (size_t opened = opened_before(code, start, at); opened > start && is_kept;
+         opened = opened_before(code, start, opened)) {
+        size_t end = before_blanks(code, opened);
+        size_t begun = name_start(code, end);
+        size_t before = before_blanks(code, begun);
+        char *name = text_copy(code + begun, end - begun);
+        char *word = text_copy(code + name_start(code, before), before - name_start(code, before));
+        int is_size = strcmp(name, "sizeof") == 0 || strcmp(word, "sizeof") == 0 || name[0] == '_';
+        is_kept = code[opened] != '(' || (!is_size && !is_macro(directives, name));
+        free(word);
+        free(name);
+    }
+    return is_kept;
+}
+
+/** Whether what reaches from `at` to `end` is all of an argument a function is called with. */
+static int is_argument(const char *code, const char *literals, size_t start, size_t at, size_t end) {
+    size_t before = before_blanks(literals, at);
+    char following = literals[code_after_blanks(literals, end)];
+    size_t opened = opened_before(code, start, at);
+    if (strchr("(,", literals[before - 1]) == NULL || (following != ')' && following != ',') || code[opened] != '(') {
+        return 0;
+    }
+    size_t name_end = before_blanks(code, opened);
+    size_t begun = name_start(code, name_end);
+    char *name = text_copy(code + begun, name_end - begun);
+    int is_call = !is_no_call(name);
+    free(name);
+    return is_call;
+}
+
+static int is_handing_text(const char *code, const function_body *body, const sought_use *sought) {
+    const char *literals = sought->literals;
+    size_t length = strlen(sought->quoted);
+    for (size_t at = body->start; at < body->end;) {
+        int is_literal = literals[at] == '"' || literals[at] == '\'';
+        size_t end = is_literal ? code_literal_end(literals, at) : at + 1;
+        if (end - at == length && strncmp(literals + at, sought->quoted, length) == 0 &&
+            is_argument(code, literals, body->start, at, end) && is_run(code, sought->directives, body->start, at)) {
+            return 1;
+        }
+        at = end;
     }
     return 0;
 }
@@ -422,7 +503,7 @@ static function_body *next_reached(body_list *bodies) {
 
 static code_use use_of(const char *code, const char *function, const sought_use *sought) {
     int (*is_used)(const char *, const function_body *, const sought_use *) =
-        sought->quoted == NULL ? is_naming : is_holding_text;
+        sought->quoted == NULL ? is_naming : is_handing_text;
     body_list bodies = bodies_of(code, function);
     code_use use = USE_NO_BODY;
     for (function_body *body = next_reached(&bodies); body != NULL && use != USE_FOUND; body = next_reached(&bodies)) {
@@ -442,9 +523,9 @@ code_use code_uses(const char *source, const char *function, const char *whole, 
 
 code_use code_uses_text(const char *source, const char *function, const char *wanted) {
     char *alive = living_source(source);
-    char *code = code_of(alive, 0);
+    char *code = code_with(alive, 0, 0);
     char *literals = code_with(alive, 1, 0);
-    char *directives = code_of(alive, 1);
+    char *directives = code_with(alive, 1, 1);
     char *begun = text_joined("\"", "", wanted);
     char *quoted = text_joined(begun, "\"", "");
     code_use use = use_of(code, function,

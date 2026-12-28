@@ -252,11 +252,11 @@ offers:
   `through.txt`: the offer, that `.c` file, the function, and two files that name the function, in two other repos that
   serve different things. The check looks in the checkout whether the file, which is none of a test, holds the function's
   body, whether the function or one of the file it comes to names the offer, and whether a header `through.txt` calls
-  `given` declares it. Comments and `#if 0` do not count, and literals only for a contract of a text: C names one by a
-  string literal that is exactly its id, with no other literal and no name beside it that would make it longer. The
-  name of a `#define` counts for its literal when the file defines it once, above the function, and as nothing else. It
-  says which of these is not so, and refuses the offer then. It is one step only: a user in the core repo itself is
-  refused.
+  `given` declares it. Comments and `#if 0` do not count. It says which of these is not so, and refuses the offer then.
+  It is one step only: a user in the core repo itself is refused.
+- A contract of a text is named there by a string literal that is exactly its id and, alone, an argument of a call. The
+  called name and those of the calls around it are no macro the file defines. Refused though right are an id in a
+  constant, a table or a `#define` of the file, and one put together of two literals: write it out in the call.
 - Two users count as two only when `users.txt` says of both repos what they serve and that is not the same. The names in
   their own names count beside it, and one application goes by several, its vendor's included. A repo that stands in no
   line there is refused as a user until somebody writes one, and `nothing` needs its reason as `allow` does.
@@ -275,6 +275,8 @@ offers:
   there a line that names another function, or the same loader twice, is refused.
 - A mention that does nothing, such as `(void)helper;` or a call under `if (0)`. It counts as a use, in the core repo's
   own file as in that of a user.
+- A contract whose id a function only hands to an error text or to a macro of a header, or in a call that never runs, as
+  behind `if (0)`. It counts as a use too.
 - What `users.txt` says wrongly of a repo.
 
 Texts in folders named `test`, `tests`, `testing`, `vectors` or `proof` offer nothing.
