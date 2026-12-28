@@ -231,6 +231,17 @@ static char *origin_of(const line_list *lines, size_t definition) {
     return is_copy ? lines->items[definition + 1].items[1] : NULL;
 }
 
+/** What the operation at `at` frees, NULL where it answers something or is no release. */
+static char *freed_by(const line_list *lines, size_t at) {
+    const text_list *line = &lines->items[at];
+    size_t end = at + 1;
+    while (end < lines->count && is_kind(&lines->items[end], "parameter", 8)) {
+        end++;
+    }
+    int is_nothing = line->count > 3 && strcmp(line->items[3], "nothing") == 0;
+    return is_nothing ? release_described(line->items[2], line + 1, end - at - 1) : NULL;
+}
+
 /** Appends what the line at `at` offers. `within` tells what the lines before it stand for, and is moved on. */
 static void take_contracts_line(const line_list *lines, size_t at, offer *within, offer_set *into) {
     const text_list *line = &lines->items[at];
@@ -252,11 +263,14 @@ static void take_contracts_line(const line_list *lines, size_t at, offer *within
         append_part(into, added, "/", line->items[1]);
     } else if (is_kind(line, "operation", 3)) {
         added.parent = line->items[1];
-        added.frees = line->count > 3 && strcmp(line->items[3], "nothing") == 0 ? line->items[2] : NULL;
+        added.frees = freed_by(lines, at);
         append_part(into, added, ".", line->items[2]);
+        free(added.frees);
     } else if (is_kind(line, "parameter", 8) && strcmp(line->items[3], "answer") == 0 && into->count > 0) {
         offer *operation = &into->items[into->count - 1];
-        char *handed = text_joined(operation->hands_out, line->items[7], " ");
+        char *told = release_told(line->items[7], line);
+        char *handed = text_joined(operation->hands_out, told, " ");
+        free(told);
         free(operation->hands_out);
         operation->hands_out = handed;
     } else if (is_kind(line, "struct", 3) || is_kind(line, "enum", 3)) {

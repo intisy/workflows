@@ -696,7 +696,8 @@ static void asks_who_uses_what_a_text_offers(void) {
 #define OPENS "  int (*open)(void *c, a_box **box);\n"
 #define FREES "  void (*release_box)(void *c, a_box *box);\n"
 #define TEXT_OPENS "operation a_t open status\n  parameter box handle answer none a_box - release_box\n"
-#define TEXT_TAKES "\n  parameter box handle input none a_box - -\n"
+#define TEXT_CONTEXT "\n  parameter context context input none - - -\n"
+#define TEXT_TAKES TEXT_CONTEXT "  parameter box handle input none a_box - -\n"
 
 typedef struct {
     const char *what;
@@ -729,6 +730,23 @@ static const release_case RELEASES[] = {
     {"a struct the used one only reads", 0, "  int (*open)(void *c, const a_set *set);\n  void (*release_set)(void *c, a_set *set);\n", "release_set"},
     {"the same in a text", 1, TEXT_OPENS "operation a_t release_box nothing" TEXT_TAKES, NULL},
     {"one the text does not name", 1, TEXT_OPENS "operation a_t release_all nothing" TEXT_TAKES, "release_all"},
+    {"a struct in a text", 1,
+     "operation a_t open status\n  parameter set pointer answer struct a_set - release_set\noperation a_t release_set nothing" TEXT_CONTEXT
+     "  parameter set pointer answer struct a_set - -\n", NULL},
+    {"one of the text with a parameter more", 1, TEXT_OPENS "operation a_t release_box nothing" TEXT_TAKES "  parameter why value input none int - -\n",
+     "release_box"},
+    {"one of the text without the context", 1, TEXT_OPENS "operation a_t release_box nothing\n  parameter box handle input none a_box - -\n", "release_box"},
+    {"one of the text with the context alone", 1, TEXT_OPENS "operation a_t release_box nothing" TEXT_CONTEXT, "release_box"},
+    {"one of the text with something for the context", 1,
+     TEXT_OPENS "operation a_t release_box nothing\n  parameter why value input none int - -\n  parameter box handle input none a_box - -\n", "release_box"},
+    {"one of the text of another type", 1, TEXT_OPENS "operation a_t release_box nothing" TEXT_CONTEXT "  parameter set handle input none a_set - -\n",
+     "release_box"},
+    {"one of the text that takes a struct for the handle", 1,
+     TEXT_OPENS "operation a_t release_box nothing" TEXT_CONTEXT "  parameter box pointer input struct a_box - -\n", "release_box"},
+    {"another name in the text", 1,
+     "operation a_t open status\n  parameter box handle answer none a_box - shut\noperation a_t shut nothing" TEXT_TAKES, "shut"},
+    {"no name behind the word in the text", 1,
+     "operation a_t open status\n  parameter box handle answer none a_box - release_\noperation a_t release_ nothing" TEXT_TAKES, "release_"},
     {"one of the text that answers", 1, TEXT_OPENS "operation a_t release_box status" TEXT_TAKES, "release_box"},
     {"one the text names for what is handed in", 1,
      "operation a_t open status\n  parameter box handle input none a_box - release_box\noperation a_t release_box nothing" TEXT_TAKES, "release_box"},
