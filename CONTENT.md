@@ -278,8 +278,9 @@ offers:
   there a line that names another function, or the same loader twice, is refused.
 - A mention that does nothing, such as `(void)helper;` or a call under `if (0)`. It counts as a use, in the core repo's
   own file as in that of a user.
-- A contract whose id a function only hands to an error text or to a macro of a header, or in a call that never runs, as
-  behind `if (0)`. It counts as a use too.
+- A contract whose id a function only hands to an error text or to a macro of a header, or in a call that never runs:
+  behind `if (0)`, in `sizeof *call("id")`, in an attribute, or behind a macro of the file that takes no parentheses and
+  does not stand right in front of the call. It counts as a use too.
 - What `users.txt` says wrongly of a repo.
 
 Texts in folders named `test`, `tests`, `testing`, `vectors` or `proof` offer nothing.

@@ -5,7 +5,8 @@
 
 /**
  * @file How C code is read here: by its words, parentheses and braces, with no preprocessor and no types. Lines a
- * backslash continues are joined first, so a place in the code is none in the source.
+ * backslash continues are joined first, so a place in the code is none in the source. Compilers differ on one with blanks
+ * behind it: what is offered is read without that, and a use or a declaration somebody relies on has to stand either way.
  */
 
 /** The source with its comments blank, and its literals and preprocessor lines too unless `keeps_literals`. */

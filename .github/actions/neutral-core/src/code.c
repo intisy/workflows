@@ -59,12 +59,16 @@ static char condition_mark(const char *directive) {
     return starts_with(word, "endif") ? MARK_ENDIF : ' ';
 }
 
-/** The source with every line joined that a backslash continues, also where blanks stand behind that. */
-static char *joined_lines(const char *source) {
+/** Where compilers differ: whether a backslash with blanks behind it continues its line, which MSVC denies and gcc does. */
+typedef enum { JOINS_AT_LINE_END, JOINS_OVER_BLANKS } line_reading;
+
+/** The source with every line joined that a backslash continues. */
+static char *joined_lines(const char *source, line_reading reading) {
+    const char *passed = reading == JOINS_OVER_BLANKS ? " \t\r\f\v" : "\r";
     char *joined = text_copy(source, strlen(source));
     size_t end = 0;
     for (size_t at = 0; source[at] != '\0'; at++) {
-        size_t blanks = source[at] == '\\' ? strspn(source + at + 1, " \t\r\f\v") : 0;
+        size_t blanks = source[at] == '\\' ? strspn(source + at + 1, passed) : 0;
         if (source[at] == '\\' && source[at + 1 + blanks] == '\n') {
             at += blanks + 1;
         } else {
@@ -86,9 +90,24 @@ static void spell_out(char *source, size_t at) {
     }
 }
 
+/** The place behind `word` where that is what stands behind the blanks at `at`, else 0. */
+static size_t after_word(const char *line, size_t at, const char *word) {
+    at += strspn(line + at, " \t");
+    return code_is_word_at(line, at, word) ? at + strlen(word) : 0;
+}
+
+/** Where the name in angle brackets ends that the line at `at` includes, or 0 where it includes none. */
+static size_t included_end(const char *source, size_t at) {
+    size_t begun = source[at] == '#' ? after_word(source, at + 1, "include") : 0;
+    begun += begun == 0 ? 0 : strspn(source + begun, " \t");
+    size_t end = begun + strcspn(source + begun, ">\n");
+    return begun > 0 && source[begun] == '<' && source[end] == '>' ? end + 1 : 0;
+}
+
 /** The source as a compiler has it before it looks for preprocessor lines: joined, each comment blank, no digraphs. */
-static char *plain_source(const char *source) {
-    char *plain = joined_lines(source);
+static char *plain_source(const char *source, line_reading reading) {
+    char *plain = joined_lines(source, reading);
+    int begins_line = 1;
     for (size_t at = 0; plain[at] != '\0';) {
         size_t end = at + 1;
         if (plain[at] == '/' && (plain[at + 1] == '/' || plain[at + 1] == '*')) {
@@ -98,7 +117,10 @@ static char *plain_source(const char *source) {
             end = code_literal_end(plain, at);
         } else {
             spell_out(plain, at);
+            size_t included = begins_line ? included_end(plain, at) : 0;
+            end = included > 0 ? included : end;
         }
+        begins_line = plain[at] == '\n' || (begins_line && is_blank(plain[at]));
         int is_mark = plain[at] == MARK_IF || plain[at] == MARK_ELSE || plain[at] == MARK_ENDIF;
         plain[at] = is_mark ? ' ' : plain[at];
         at = end;
@@ -127,7 +149,7 @@ static char *code_with(const char *plain, int keeps_literals, int keeps_directiv
 }
 
 char *code_of(const char *source, int keeps_literals) {
-    char *plain = plain_source(source);
+    char *plain = plain_source(source, JOINS_AT_LINE_END);
     char *code = code_with(plain, keeps_literals, keeps_literals);
     free(plain);
     return code;
@@ -266,8 +288,8 @@ static size_t blank_dead_halves(char *alive, const char *source, const char *cod
 }
 
 /** The plain source of what is compiled for some system at least, as far as the text tells, the rest of it blank. */
-static char *living_source(const char *source) {
-    char *plain = plain_source(source);
+static char *living_source(const char *source, line_reading reading) {
+    char *plain = plain_source(source, reading);
     char *alive = text_copy(plain, strlen(plain));
     char *whole = code_with(plain, 0, 0);
     for (size_t at = 0; whole[at] != '\0';) {
@@ -278,8 +300,8 @@ static char *living_source(const char *source) {
     return alive;
 }
 
-static char *living_code(const char *source) {
-    char *alive = living_source(source);
+static char *living_code(const char *source, line_reading reading) {
+    char *alive = living_source(source, reading);
     char *code = code_with(alive, 0, 0);
     free(alive);
     return code;
@@ -388,12 +410,6 @@ static int is_naming(const char *code, const function_body *body, const sought_u
     return names_both;
 }
 
-/** The place behind `word` where that is what stands behind the blanks at `at`, else 0. */
-static size_t after_word(const char *line, size_t at, const char *word) {
-    at += strspn(line + at, " \t");
-    return code_is_word_at(line, at, word) ? at + strlen(word) : 0;
-}
-
 /** Whether a line of the file defines the name as a macro, wherever that stands. */
 static int is_macro(const char *directives, const char *name) {
     for (const char *line = directives; line != NULL; line = strchr(line, '\n')) {
@@ -431,19 +447,28 @@ static size_t opened_before(const char *code, size_t start, size_t at) {
     return at;
 }
 
-/** A word that takes parentheses and hands nothing in them to a function. */
-static int is_no_call(const char *name) {
-    static const char *const WORDS[] = {"if",     "for",     "while",   "switch", "return",        "else", "do",
-                                        "case",   "sizeof",  "alignof", "alignas", "static_assert", "asm",  "typeof",
-                                        "typeof_unqual"};
-    int is_word = name[0] == '\0' || name[0] == '_';
-    for (size_t at = 0; at < sizeof WORDS / sizeof WORDS[0]; at++) {
-        is_word = is_word || strcmp(name, WORDS[at]) == 0;
+static int is_one_of(const char *const *words, size_t count, const char *name) {
+    for (size_t at = 0; at < count; at++) {
+        if (strcmp(name, words[at]) == 0) {
+            return 1;
+        }
     }
-    return is_word;
+    return 0;
 }
 
-/** Whether nothing the parentheses around `at` belong to keeps it from being run: no macro of the file and no `sizeof`. */
+/** A word whose parentheses only the compiler reads, so that no call in them is ever run. */
+static int is_never_run(const char *name) {
+    static const char *const WORDS[] = {"sizeof", "alignof", "alignas", "static_assert", "asm", "typeof", "typeof_unqual"};
+    return name[0] == '_' || is_one_of(WORDS, sizeof WORDS / sizeof WORDS[0], name);
+}
+
+/** A word that takes parentheses and hands nothing in them to a function. */
+static int is_no_call(const char *name) {
+    static const char *const WORDS[] = {"", "if", "for", "while", "switch", "return", "else", "do", "case"};
+    return is_never_run(name) || is_one_of(WORDS, sizeof WORDS / sizeof WORDS[0], name);
+}
+
+/** Whether nothing the parentheses around `at` belong to keeps it from being run: no macro of the file, no `sizeof`. */
 static int is_run(const char *code, const char *directives, size_t start, size_t at) {
     int is_kept = 1;
     for (size_t opened = opened_before(code, start, at); opened > start && is_kept;
@@ -453,8 +478,9 @@ static int is_run(const char *code, const char *directives, size_t start, size_t
         size_t before = before_blanks(code, begun);
         char *name = text_copy(code + begun, end - begun);
         char *word = text_copy(code + name_start(code, before), before - name_start(code, before));
-        int is_size = strcmp(name, "sizeof") == 0 || strcmp(word, "sizeof") == 0 || name[0] == '_';
-        is_kept = code[opened] != '(' || (!is_size && !is_macro(directives, name));
+        int is_dropped = is_never_run(name) || strcmp(word, "sizeof") == 0 || is_macro(directives, name) ||
+                         is_macro(directives, word);
+        is_kept = code[opened] != '(' || !is_dropped;
         free(word);
         free(name);
     }
@@ -514,15 +540,25 @@ static code_use use_of(const char *code, const char *function, const sought_use 
     return use;
 }
 
-code_use code_uses(const char *source, const char *function, const char *whole, const char *part) {
-    char *code = living_code(source);
+static code_use lesser(code_use first, code_use second) {
+    return first < second ? first : second;
+}
+
+static code_use name_use(const char *source, line_reading reading, const char *function, const char *whole,
+                         const char *part) {
+    char *code = living_code(source, reading);
     code_use use = use_of(code, function, &(sought_use){.whole = whole, .part = part});
     free(code);
     return use;
 }
 
-code_use code_uses_text(const char *source, const char *function, const char *wanted) {
-    char *alive = living_source(source);
+code_use code_uses(const char *source, const char *function, const char *whole, const char *part) {
+    return lesser(name_use(source, JOINS_AT_LINE_END, function, whole, part),
+                  name_use(source, JOINS_OVER_BLANKS, function, whole, part));
+}
+
+static code_use text_use(const char *source, line_reading reading, const char *function, const char *wanted) {
+    char *alive = living_source(source, reading);
     char *code = code_with(alive, 0, 0);
     char *literals = code_with(alive, 1, 0);
     char *directives = code_with(alive, 1, 1);
@@ -539,6 +575,11 @@ code_use code_uses_text(const char *source, const char *function, const char *wa
     return use;
 }
 
+code_use code_uses_text(const char *source, const char *function, const char *wanted) {
+    return lesser(text_use(source, JOINS_AT_LINE_END, function, wanted),
+                  text_use(source, JOINS_OVER_BLANKS, function, wanted));
+}
+
 static int is_static(const char *code, size_t at) {
     size_t start = at;
     while (start > 0 && strchr(";{}", code[start - 1]) == NULL) {
@@ -552,8 +593,8 @@ static int is_static(const char *code, size_t at) {
     return 0;
 }
 
-int code_declares(const char *source, const char *function) {
-    char *code = living_code(source);
+static int is_declared_in(const char *source, line_reading reading, const char *function) {
+    char *code = living_code(source, reading);
     int is_declared = 0;
     for (size_t at = 0; code[at] != '\0' && !is_declared;) {
         size_t end = code_name_end(code, at);
@@ -564,4 +605,8 @@ int code_declares(const char *source, const char *function) {
     }
     free(code);
     return is_declared;
+}
+
+int code_declares(const char *source, const char *function) {
+    return is_declared_in(source, JOINS_AT_LINE_END, function) && is_declared_in(source, JOINS_OVER_BLANKS, function);
 }

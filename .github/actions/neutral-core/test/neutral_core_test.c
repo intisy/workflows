@@ -138,6 +138,34 @@ static void reads_a_header(void) {
     offers_release(&offered);
 }
 
+typedef struct {
+    const char *what;
+    const char *source;
+    int is_offered;
+} line_case;
+
+static const line_case LINES[] = {
+    {"below a comment that ends in a backslash and a blank", "// see C:\\dir\\ \nint zed(void);\n", 1},
+    {"below one that ends in a backslash and a tab", "// see C:\\dir\\\t\r\nint zed(void);\n", 1},
+    {"below a define that ends so", "#define X 1 \\ \nint zed(void);\n", 1},
+    {"in a comment a backslash continues", "// see \\\nint zed(void);\n", 0},
+    {"in one with the line ends of Windows", "// see \\\r\nint zed(void);\r\n", 0},
+    {"in a define a backslash continues", "#define X \\\r\nint zed(void);\r\n", 0},
+    {"below a header whose name looks like a comment", "#include <a/*b.h>\nint zed(void);\n/* */\n", 1},
+    {"below one with blanks", " # include  <a/*.h>\nint zed(void);\n/* */\n", 1},
+    {"in a comment behind a header", "#include <a.h> /*\nint zed(void);\n*/\n", 0},
+    {"in a comment behind a comparison", "enum { X = 1 < 2 }; /* >\nint zed(void);\n*/\n", 0},
+};
+
+static void reads_a_line_as_far_as_it_goes(void) {
+    for (size_t at = 0; at < sizeof LINES / sizeof LINES[0]; at++) {
+        offer_set offered = {0};
+        offers_of_header(LINES[at].source, "z.h", &offered);
+        expect(is_offered(&offered, OFFER_FUNCTION, "zed", 1) == LINES[at].is_offered, LINES[at].what);
+        offers_release(&offered);
+    }
+}
+
 static void reads_a_header_with_conditions(void) {
     const char *const halves[] = {
         "static inline int a(void) {\n#ifdef X\n  if (x) {\n#else\n  if (y) {\n#endif\n  }\n}\nint after(void);\n",
@@ -900,6 +928,7 @@ static void reads_which_header_gives_a_function(void) {
     static const char *const headers[] = {"static int frame_register(void);\n",
                                           "static inline int frame_register(void) {\n    return 1;\n}\n",
                                           "#if 0\nint frame_register(void);\n#endif\n",
+                                          "// C:\\ \nint frame_register(void);\n",
                                           "/* int frame_register(void); */\n"};
     for (size_t at = 0; at < sizeof headers / sizeof headers[0]; at++) {
         expect(!code_declares(headers[at], "frame_register"), headers[at]);
@@ -1044,6 +1073,11 @@ static const drawing_case NOT_DRAWN[] = {
     {"one a digraph begins", "int frame_register(void) {\n    \n%:if 0\n    drawn(\"a.drawn.0\");\n%:endif\n    return 1;\n}\n"},
     {"one behind a comment", "int frame_register(void) {\n    \n/* no */ #if 0\n    drawn(\"a.drawn.0\");\n#endif\n    return 1;\n}\n"},
     {"one a splice begins", "int frame_register(void) {\n    \n#i\\\nf 0\n    drawn(\"a.drawn.0\");\n#endif\n    return 1;\n}\n"},
+    {"a half never compiled below a backslash and a blank", "int frame_register(void) {\n    // C:\\ \n#if 0\n    drawn(\"a.drawn.0\");\n#endif\n    return 1;\n}\n"},
+    {"an assertion of what a call answers", "int frame_register(void) {\n    static_assert(1, drawn(\"a.drawn.0\"));\n}\n"},
+    {"the type of what a call answers", "int frame_register(void) {\n    typeof(drawn(\"a.drawn.0\")) held;\n}\n"},
+    {"the alignment of what a call answers", "int frame_register(void) {\n    return alignof(drawn(\"a.drawn.0\"));\n}\n"},
+    {"a macro right in front of the call", "#define LEAVE (void)sizeof\n" "int frame_register(void) {\n    LEAVE drawn(\"a.drawn.0\");\n}\n"},
     {"a function it never comes to", IDLE "int other(void) {\n    return drawn(\"a.drawn.0\");\n}\n"},
     {"the same behind a brace that is a digraph", "int frame_register(void) {\n    return 1;\n%>\nint other(void) <%\n    return drawn(\"a.drawn.0\");\n}\n"},
     {"a constant of the file", "static const char drawing[] = \"a.drawn.0\";\n" "int frame_register(void) {\n    return drawn(drawing);\n}\n"},
@@ -1382,6 +1416,7 @@ int main(int argument_count, char **arguments) {
     layers_release(&layers);
     reads_a_header();
     reads_a_header_with_conditions();
+    reads_a_line_as_far_as_it_goes();
     reads_a_reader();
     reads_a_text_of_contracts();
     reads_a_declaration();
