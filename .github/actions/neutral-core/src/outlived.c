@@ -61,7 +61,7 @@ static int is_way_true_in(const search *in, size_t at, const void *asked) {
     const through_answer *answer = asked;
     source_tree tree = tree_of(in, at);
     return is_offered(&in->states[at].offered, answer->offered) &&
-           through_what_is_untrue(&in->lists->through, &tree, answer) == NULL;
+           through_what_is_untrue(&in->lists->through, &tree, &in->states[at].offered, answer) == NULL;
 }
 
 static int is_header_needed_in(const search *in, size_t at, const void *asked) {

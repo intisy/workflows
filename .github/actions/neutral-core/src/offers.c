@@ -295,6 +295,15 @@ void offers_of_contracts(const char *bytes, const char *place, offer_set *into) 
     free(file);
 }
 
+int offers_describe(const offer_set *offers, const char *id) {
+    for (size_t at = 0; at < offers->count; at++) {
+        if (offers->items[at].kind == OFFER_CONTRACT && strcmp(offers->items[at].key, id) == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 /** Where the text begins that a member of an object has as its value; NULL where the member has none there. */
 static const char *json_text(const char *member, const char *name) {
     size_t length = strlen(name);

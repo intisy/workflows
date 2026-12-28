@@ -40,6 +40,12 @@ typedef enum { USE_NO_BODY, USE_NONE, USE_FOUND } code_use;
  */
 code_use code_uses(const char *source, const char *function, const char *whole, const char *part);
 
+/**
+ * The same for a string literal that is exactly the text, which no other literal and no name beside it makes longer. The name
+ * of a define counts for its literal where the file defines it once, above the function, and as nothing else.
+ */
+code_use code_uses_text(const char *source, const char *function, const char *wanted);
+
 /** Whether a header declares the function for others: with no body, not static, and where it can be compiled. */
 int code_declares(const char *source, const char *function);
 

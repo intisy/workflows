@@ -1001,6 +1001,76 @@ static void looks_on_a_branch_that_has_not_landed(void) {
     world_end(&held);
 }
 
+#define DRAWN_TEXT "weivel-contracts 1\ncontract a.drawn.0 1\n  answered-by drawn_table\ndefinition drawn 1\noperation drawn run status\nend 4\n"
+#define DRAWN_WAY GIVEN "through acme/core a.drawn.0 " FRAME TWO_USERS
+#define DRAWING_WITH(what) "int frame_register(void) {\n    return drawn(" what ");\n}\n"
+#define DRAWS DRAWING_WITH("DRAWING")
+
+typedef struct {
+    const char *what;
+    const char *source;
+} drawing_case;
+
+static const drawing_case DRAWN[] = {
+    {"the id written out", DRAWING_WITH("\"a.drawn.0\"")},
+    {"the id answered", "int frame_register(void) {\n    return\"a.drawn.0\"[0];\n}\n"},
+    {"the id in a function of the file it comes to",
+     "static int step(void) {\n    return drawn(\"a.drawn.0\");\n}\nint frame_register(void) {\n    return step();\n}\n"},
+    {"the id by a define", "#define DRAWING \"a.drawn.0\" /* it draws */\n" DRAWS},
+    {"the id by a define where nobody set another", "#ifndef DRAWING\n#  define DRAWING \"a.drawn.0\"\n#endif\n" DRAWS},
+};
+
+static const drawing_case NOT_DRAWN[] = {
+    {"the start of a longer literal", DRAWING_WITH("\"a.drawn.01\"")},
+    {"the end of a longer literal", DRAWING_WITH("\"b.a.drawn.0\"")},
+    {"a word of a sentence", DRAWING_WITH("\"no a.drawn.0 here\"")},
+    {"another spelling", DRAWING_WITH("\"A.Drawn.0\"")},
+    {"a literal another one follows", DRAWING_WITH("\"a.drawn.0\" /* and */ \"1\"")},
+    {"a literal behind another one", DRAWING_WITH("\"b.\" \"a.drawn.0\"")},
+    {"a literal a name lengthens", DRAWING_WITH("\"a.drawn.0\" MORE")},
+    {"a literal behind a name", DRAWING_WITH("BEFORE \"a.drawn.0\"")},
+    {"a comment", DRAWING_WITH("1 /* \"a.drawn.0\" */")},
+    {"a half never compiled", "int frame_register(void) {\n#if 0\n    drawn(\"a.drawn.0\");\n#endif\n    return 1;\n}\n"},
+    {"a function it never comes to", IDLE "int other(void) {\n    return drawn(\"a.drawn.0\");\n}\n"},
+    {"beside every function", "static const char *const drawing = \"a.drawn.0\";\n" IDLE},
+    {"a preprocessor line in the function", "int frame_register(void) {\n#pragma message(\"a.drawn.0\")\n    return 1;\n}\n"},
+    {"the same words as code", DRAWING_WITH("a.drawn")},
+    {"a define nobody names there", "#define DRAWING \"a.drawn.0\"\n" IDLE},
+    {"a define of a longer literal", "#define DRAWING \"a.drawn.01\"\n" DRAWS},
+    {"a define of two literals", "#define DRAWING \"a.drawn.0\" \"1\"\n" DRAWS},
+    {"a define that takes something", "#define DRAWING(x) \"a.drawn.0\"\n" DRAWS},
+    {"a define never compiled", "#if 0\n#define DRAWING \"a.drawn.0\"\n#endif\n" DRAWS},
+    {"a define in a comment", "/*\n#define DRAWING \"a.drawn.0\"\n*/\n" DRAWS},
+    {"a define below", DRAWS "#define DRAWING \"a.drawn.0\"\n"},
+    {"a define taken back", "#define DRAWING \"a.drawn.0\"\n#undef DRAWING\n" DRAWS},
+    {"a define with a second meaning", "#define DRAWING \"a.drawn.0\"\n#undef DRAWING\n#define DRAWING \"b.other\"\n" DRAWS},
+    {"a define a literal follows", "#define DRAWING \"a.drawn.0\"\n" DRAWING_WITH("DRAWING \"1\"")},
+    {"a define of a longer name", "#define DRAWING_MORE \"a.drawn.0\"\n" DRAWS},
+    {"a member called like the define", "#define DRAWING \"a.drawn.0\"\n" DRAWING_WITH("held.DRAWING")},
+};
+
+static void takes_a_contract_by_its_id_in_a_literal(void) {
+    world held = framed_world();
+    git(&held, "checkout -q -- include/table.h");
+    put(&held, "drawn.contracts", DRAWN_TEXT);
+    for (size_t at = 0; at < sizeof DRAWN / sizeof DRAWN[0]; at++) {
+        put(&held, "program/frame.c", DRAWN[at].source);
+        judged_through(&held, DRAWN_WAY, NULL, DRAWN[at].what);
+    }
+    pushed(&held, "development");
+    searched(&held, DRAWN_WAY, NULL, "a way through to a contract development holds");
+    for (size_t at = 0; at < sizeof NOT_DRAWN / sizeof NOT_DRAWN[0]; at++) {
+        put(&held, "program/frame.c", NOT_DRAWN[at].source);
+        judged_through(&held, DRAWN_WAY, "comes to names the offer", NOT_DRAWN[at].what);
+    }
+    world_end(&held);
+    held = framed_world();
+    put(&held, "program/frame.c", DRAWING_WITH("\"a_table.settle\""));
+    judged_through(&held, GIVEN THROUGH FRAME TWO_USERS, "comes to names the offer",
+                   "an operation is no contract, so no literal names it");
+    world_end(&held);
+}
+
 static void refuses_a_line_for_a_repo_that_is_no_core_repo(void) {
     static const struct {
         const char *answers;
@@ -1213,6 +1283,7 @@ int main(int argument_count, char **arguments) {
     finds_an_answer_that_outlived_its_offer();
     finds_a_way_through_nothing_needs();
     looks_on_a_branch_that_has_not_landed();
+    takes_a_contract_by_its_id_in_a_literal();
     refuses_a_line_for_a_repo_that_is_no_core_repo();
     hands_no_branch_to_a_shell();
     refuses_users_that_are_not_two_others();

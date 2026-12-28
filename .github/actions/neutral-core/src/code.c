@@ -70,7 +70,7 @@ static char *without_marks(const char *source) {
     return code;
 }
 
-char *code_of(const char *source, int keeps_literals) {
+static char *code_with(const char *source, int keeps_literals, int keeps_directives) {
     char *code = without_marks(source);
     int begins_line = 1;
     for (size_t at = 0; source[at] != '\0';) {
@@ -81,7 +81,7 @@ char *code_of(const char *source, int keeps_literals) {
         } else if (source[at] == '"' || source[at] == '\'') {
             end = code_literal_end(source, at);
             code_blank(code, at, keeps_literals ? at : end);
-        } else if (source[at] == '#' && begins_line && !keeps_literals) {
+        } else if (source[at] == '#' && begins_line && !keeps_directives) {
             end = directive_end(source, at);
             code_blank(code, at, end);
             code[at] = condition_mark(source + at);
@@ -90,6 +90,10 @@ char *code_of(const char *source, int keeps_literals) {
         at = end;
     }
     return code;
+}
+
+char *code_of(const char *source, int keeps_literals) {
+    return code_with(source, keeps_literals, keeps_literals);
 }
 
 size_t code_after_blanks(const char *code, size_t at) {
@@ -224,15 +228,20 @@ static size_t blank_dead_halves(char *alive, const char *source, const char *cod
     }
 }
 
-/** The code of what is compiled for some system at least, as far as the text tells. */
-static char *living_code(const char *source) {
+/** The source of what is compiled for some system at least, as far as the text tells, the rest of it blank. */
+static char *living_source(const char *source) {
     char *alive = text_copy(source, strlen(source));
     char *whole = code_of(source, 0);
     for (size_t at = 0; whole[at] != '\0';) {
         at = whole[at] == MARK_IF ? blank_dead_halves(alive, source, whole, at) : at + 1;
     }
-    char *code = code_of(alive, 0);
     free(whole);
+    return alive;
+}
+
+static char *living_code(const char *source) {
+    char *alive = living_source(source);
+    char *code = code_of(alive, 0);
     free(alive);
     return code;
 }
@@ -322,11 +331,84 @@ static void reach_from(body_list *bodies, const char *code, function_body *body)
     }
 }
 
-static int is_naming(const char *code, const function_body *body, const char *whole, const char *part) {
+/** What a function is asked for: a name with its part, or a text where `quoted` is one, and the source to find that in. */
+typedef struct {
+    const char *whole;
+    const char *part;
+    /** The text as a literal, its quotes included. */
+    const char *quoted;
+    /** The code with its literals, and with its preprocessor lines too; both as long as the code. */
+    const char *literals;
+    const char *directives;
+} sought_use;
+
+static int is_naming(const char *code, const function_body *body, const sought_use *sought) {
     char *plain = plain_text(code + body->start, body->end - body->start);
-    int names_both = holds_name(plain, whole) && (part == NULL || holds_name(plain, part));
+    int names_both = holds_name(plain, sought->whole) && (sought->part == NULL || holds_name(plain, sought->part));
     free(plain);
     return names_both;
+}
+
+/** Whether no literal and no name stands beside it, which could make a longer text of it. */
+static int is_whole_text(const char *literals, size_t start, size_t end) {
+    char following = literals[code_after_blanks(literals, end)];
+    while (start > 0 && is_blank(literals[start - 1])) {
+        start--;
+    }
+    char before = start == 0 ? ' ' : literals[start - 1];
+    int is_answered = start >= 6 && code_is_word_at(literals, start - 6, "return");
+    return following != '"' && !is_name_character(following) && before != '"' &&
+           (is_answered || !is_name_character(before));
+}
+
+/** The place behind `word` where that is what stands behind the blanks at `at`, else 0. */
+static size_t after_word(const char *line, size_t at, const char *word) {
+    at += strspn(line + at, " \t");
+    return code_is_word_at(line, at, word) ? at + strlen(word) : 0;
+}
+
+/** Whether the lines define the name once, above `before`, as that literal alone, and never turn to it again. */
+static int is_defined_as(const char *directives, const char *name, const char *quoted, size_t before) {
+    size_t mentions = 0;
+    int is_text = 0;
+    for (size_t at = 0; directives[at] != '\0'; at += directives[at] == '\n') {
+        size_t end = directive_end(directives, at);
+        size_t begun = at + strspn(directives + at, " \t");
+        size_t defined = directives[begun] == '#' ? after_word(directives, begun + 1, "define") : 0;
+        size_t undefined = directives[begun] == '#' ? after_word(directives, begun + 1, "undef") : 0;
+        size_t named = defined + undefined == 0 ? 0 : after_word(directives, defined + undefined, name);
+        if (named > 0) {
+            size_t value = code_after_blanks(directives, named);
+            int is_literal = value > named && value < end && starts_with(directives + value, quoted);
+            is_text = is_literal && at < before && code_after_blanks(directives, value + strlen(quoted)) >= end;
+            mentions++;
+        }
+        at = end;
+    }
+    return is_text && mentions == 1;
+}
+
+static int is_text_at(const char *code, size_t start, size_t end, const sought_use *sought) {
+    if (sought->literals[start] == '"') {
+        return end - start == strlen(sought->quoted) && starts_with(sought->literals + start, sought->quoted);
+    }
+    char *name = text_copy(code + start, end - start);
+    int is_text = !is_member(code, start) && is_defined_as(sought->directives, name, sought->quoted, start);
+    free(name);
+    return is_text;
+}
+
+static int is_holding_text(const char *code, const function_body *body, const sought_use *sought) {
+    const char *literals = sought->literals;
+    for (size_t at = body->start; at < body->end;) {
+        int is_literal = literals[at] == '"' || literals[at] == '\'';
+        size_t end = is_literal ? code_literal_end(literals, at) : code_name_end(code, at);
+        if (end > at && is_text_at(code, at, end, sought) && is_whole_text(literals, at, end)) {
+            return 1;
+        }
+        at = end > at ? end : at + 1;
+    }
+    return 0;
 }
 
 static function_body *next_reached(body_list *bodies) {
@@ -338,16 +420,41 @@ static function_body *next_reached(body_list *bodies) {
     return NULL;
 }
 
-code_use code_uses(const char *source, const char *function, const char *whole, const char *part) {
-    char *code = living_code(source);
+static code_use use_of(const char *code, const char *function, const sought_use *sought) {
+    int (*is_used)(const char *, const function_body *, const sought_use *) =
+        sought->quoted == NULL ? is_naming : is_holding_text;
     body_list bodies = bodies_of(code, function);
     code_use use = USE_NO_BODY;
     for (function_body *body = next_reached(&bodies); body != NULL && use != USE_FOUND; body = next_reached(&bodies)) {
         reach_from(&bodies, code, body);
-        use = is_naming(code, body, whole, part) ? USE_FOUND : USE_NONE;
+        use = is_used(code, body, sought) ? USE_FOUND : USE_NONE;
     }
     free(bodies.items);
+    return use;
+}
+
+code_use code_uses(const char *source, const char *function, const char *whole, const char *part) {
+    char *code = living_code(source);
+    code_use use = use_of(code, function, &(sought_use){.whole = whole, .part = part});
     free(code);
+    return use;
+}
+
+code_use code_uses_text(const char *source, const char *function, const char *wanted) {
+    char *alive = living_source(source);
+    char *code = code_of(alive, 0);
+    char *literals = code_with(alive, 1, 0);
+    char *directives = code_of(alive, 1);
+    char *begun = text_joined("\"", "", wanted);
+    char *quoted = text_joined(begun, "\"", "");
+    code_use use = use_of(code, function,
+                          &(sought_use){.quoted = quoted, .literals = literals, .directives = directives});
+    free(quoted);
+    free(begun);
+    free(directives);
+    free(literals);
+    free(code);
+    free(alive);
     return use;
 }
 

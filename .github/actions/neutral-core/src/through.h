@@ -2,6 +2,7 @@
 #define NEUTRAL_CORE_THROUGH_H
 
 #include "answers.h"
+#include "offers.h"
 #include "text.h"
 #include "tree.h"
 #include "users.h"
@@ -45,18 +46,20 @@ int through_read(const char *path, const user_map *known, through_list *into);
 void through_release(through_list *released);
 
 /**
- * What an answer says of the offer that is not so in that state of the repo: that the file is one of its own sources and
- * holds the function's body, that this or a function of the file it comes to names the offer, and that a given header
- * declares the function. NULL when all of it is so.
+ * What an answer says of the offer that is not so in that state of the repo, which offers `offered`: that the file is
+ * one of its own sources and holds the function's body, that this or a function of the file it comes to names the
+ * offer, and that a given header declares the function. NULL when all of it is so. A contract is named by a literal that is its id.
  *
  * @implNote One step only: a user in the core repo is refused as the list is read, so no answer leads to another.
  */
-const char *through_what_is_untrue(const through_list *list, const source_tree *tree, const through_answer *answer);
+const char *through_what_is_untrue(const through_list *list, const source_tree *tree, const offer_set *offered,
+                                   const through_answer *answer);
 
 /** Whether the header stands in that state of the repo and declares the function for others. */
 int through_declares(const source_tree *tree, const char *header, const char *function);
 
 /** Whether a true answer names two users for what is offered; prints what is not so of one that is untrue. */
-int through_names_users(const through_list *list, const source_tree *tree, const char *place, const char *offered);
+int through_names_users(const through_list *list, const source_tree *tree, const offer_set *offered, const char *place,
+                        const char *key);
 
 #endif

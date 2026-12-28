@@ -69,6 +69,9 @@ int is_contracts_text(const char *path, const char *bytes);
  */
 void offers_of_contracts(const char *bytes, const char *place, offer_set *into);
 
+/** Whether a text of contracts tells of the contract. */
+int offers_describe(const offer_set *offers, const char *id);
+
 void offers_of_declaration(const char *json, offer_set *into);
 
 #endif

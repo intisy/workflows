@@ -124,7 +124,10 @@ static int is_given(const through_list *list, const source_tree *tree, const thr
     return is_declared;
 }
 
-static code_use use_in(const char *source, const through_answer *answer) {
+static code_use use_in(const char *source, const offer_set *offered, const through_answer *answer) {
+    if (offers_describe(offered, answer->offered)) {
+        return code_uses_text(source, answer->function, answer->offered);
+    }
     const char *part = answers_part_of(answer->offered);
     size_t length = part == NULL ? strlen(answer->offered) : (size_t)(part - answer->offered) - 1;
     char *whole = text_copy(answer->offered, length);
@@ -133,11 +136,12 @@ static code_use use_in(const char *source, const through_answer *answer) {
     return use;
 }
 
-const char *through_what_is_untrue(const through_list *list, const source_tree *tree, const through_answer *answer) {
+const char *through_what_is_untrue(const through_list *list, const source_tree *tree, const offer_set *offered,
+                                   const through_answer *answer) {
     text source = {0};
     const char *untrue = NULL;
     int is_source = read_source(tree, answer->file, &source);
-    code_use use = is_source ? use_in(source.bytes, answer) : USE_NO_BODY;
+    code_use use = is_source ? use_in(source.bytes, offered, answer) : USE_NO_BODY;
     if (!is_source) {
         untrue = "it is no source of the repo";
     } else if (use == USE_NO_BODY) {
@@ -151,12 +155,13 @@ const char *through_what_is_untrue(const through_list *list, const source_tree *
     return untrue;
 }
 
-int through_names_users(const through_list *list, const source_tree *tree, const char *place, const char *offered) {
+int through_names_users(const through_list *list, const source_tree *tree, const offer_set *offered, const char *place,
+                        const char *key) {
     int is_named = 0;
     for (size_t at = 0; at < list->count && !is_named; at++) {
         const through_answer *answer = &list->answers[at];
-        if (strcmp(answer->place, place) == 0 && strcmp(answer->offered, offered) == 0) {
-            const char *untrue = through_what_is_untrue(list, tree, answer);
+        if (strcmp(answer->place, place) == 0 && strcmp(answer->offered, key) == 0) {
+            const char *untrue = through_what_is_untrue(list, tree, offered, answer);
             is_named = untrue == NULL;
             if (!is_named) {
                 fprintf(stderr, "%s: through.txt says it uses '%s' for '%s', but %s\n", answer->file, answer->offered,
