@@ -621,7 +621,7 @@ total weivel/typescript 0 metric-dashboard
 total weivel/typescript 0 wakatime
 total weivel/typescript 0 forebay
 total weivel/typescript 0 spisor
-total spisor/library 493 claude
+total spisor/library 492 claude
 total spisor/library 36 anthropic
 total spisor/library 0 openai
 total spisor/library 0 chatgpt

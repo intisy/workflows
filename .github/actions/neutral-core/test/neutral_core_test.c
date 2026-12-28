@@ -692,6 +692,87 @@ static void asks_who_uses_what_a_text_offers(void) {
     world_end(&held);
 }
 
+#define OWN_TYPES "typedef struct a_box a_box;\ntypedef struct a_set {\n  int size;\n} a_set;\n"
+#define OPENS "  int (*open)(void *c, a_box **box);\n"
+#define FREES "  void (*release_box)(void *c, a_box *box);\n"
+#define TEXT_OPENS "operation a_t open status\n  parameter box handle answer none a_box - release_box\n"
+#define TEXT_CONTEXT "\n  parameter context context input none - - -\n"
+#define TEXT_TAKES TEXT_CONTEXT "  parameter box handle input none a_box - -\n"
+
+typedef struct {
+    const char *what;
+    int is_text;
+    /** What a table of main's gets, of which `open` alone has users. */
+    const char *more;
+    /** The release that is asked for, NULL for none. */
+    const char *wanted;
+} release_case;
+
+static const release_case RELEASES[] = {
+    {"what a used operation opens", 0, OPENS FREES, NULL},
+    {"the struct it fills", 0, "  int (*open)(void *c, const a_set *from, a_set *set);\n  void (*release_set)(void *c, a_set *set);\n", NULL},
+    {"what it answers", 0, "  a_box *(*open)(void *c);\n" FREES, NULL},
+    {"an operation that is no release", 0, OPENS "  void (*shut)(void *c, a_box *box);\n", "shut"},
+    {"what no used operation opens", 0, OPENS "  int (*sort)(void *c, a_set *set);\n  void (*release_set)(void *c, a_set *set);\n", "release_set"},
+    {"a basic type", 0, "  int (*open)(void *c, char **name);\n  void (*release_name)(void *c, char *name);\n", "release_name"},
+    {"a type of another library", 0, "  int (*open)(void *c, b_box **box);\n  void (*release_box)(void *c, b_box *box);\n", "release_box"},
+    {"a parameter more", 0, OPENS "  void (*release_box)(void *c, a_box *box, int why);\n", "release_box"},
+    {"a pointer more", 0, OPENS "  void (*release_box)(void *c, a_box *box, a_set *set);\n", "release_box"},
+    {"a parameter between", 0, OPENS "  void (*release_box)(void *c, int why, a_box *box);\n", "release_box"},
+    {"no context", 0, OPENS "  void (*release_box)(a_box *box);\n", "release_box"},
+    {"an answer", 0, OPENS "  int (*release_box)(void *c, a_box *box);\n", "release_box"},
+    {"a pointer as its answer", 0, OPENS "  void *(*release_box)(void *c, a_box *box);\n", "release_box"},
+    {"a second one for the type", 0, OPENS FREES "  void (*release_all)(void *c, a_box *box);\n", "release_all"},
+    {"a value", 0, OPENS "  void (*release_box)(void *c, a_box box);\n", "release_box"},
+    {"a pointer it may only read through", 0, OPENS "  void (*release_box)(void *c, const a_box *box);\n", "release_box"},
+    {"no name behind the word", 0, OPENS "  void (*release_)(void *c, a_box *box);\n", "release_"},
+    {"a handle the used one only takes", 0, "  int (*open)(void *c, a_box *box);\n" FREES, "release_box"},
+    {"a struct the used one only reads", 0, "  int (*open)(void *c, const a_set *set);\n  void (*release_set)(void *c, a_set *set);\n", "release_set"},
+    {"the same in a text", 1, TEXT_OPENS "operation a_t release_box nothing" TEXT_TAKES, NULL},
+    {"one the text does not name", 1, TEXT_OPENS "operation a_t release_all nothing" TEXT_TAKES, "release_all"},
+    {"a struct in a text", 1,
+     "operation a_t open status\n  parameter set pointer answer struct a_set - release_set\noperation a_t release_set nothing" TEXT_CONTEXT
+     "  parameter set pointer answer struct a_set - -\n", NULL},
+    {"one of the text with a parameter more", 1, TEXT_OPENS "operation a_t release_box nothing" TEXT_TAKES "  parameter why value input none int - -\n",
+     "release_box"},
+    {"one of the text without the context", 1, TEXT_OPENS "operation a_t release_box nothing\n  parameter box handle input none a_box - -\n", "release_box"},
+    {"one of the text with the context alone", 1, TEXT_OPENS "operation a_t release_box nothing" TEXT_CONTEXT, "release_box"},
+    {"one of the text with something for the context", 1,
+     TEXT_OPENS "operation a_t release_box nothing\n  parameter why value input none int - -\n  parameter box handle input none a_box - -\n", "release_box"},
+    {"one of the text of another type", 1, TEXT_OPENS "operation a_t release_box nothing" TEXT_CONTEXT "  parameter set handle input none a_set - -\n",
+     "release_box"},
+    {"one of the text that takes a struct for the handle", 1,
+     TEXT_OPENS "operation a_t release_box nothing" TEXT_CONTEXT "  parameter box pointer input struct a_box - -\n", "release_box"},
+    {"another name in the text", 1,
+     "operation a_t open status\n  parameter box handle answer none a_box - shut\noperation a_t shut nothing" TEXT_TAKES, "shut"},
+    {"no name behind the word in the text", 1,
+     "operation a_t open status\n  parameter box handle answer none a_box - release_\noperation a_t release_ nothing" TEXT_TAKES, "release_"},
+    {"one of the text that answers", 1, TEXT_OPENS "operation a_t release_box status" TEXT_TAKES, "release_box"},
+    {"one the text names for what is handed in", 1,
+     "operation a_t open status\n  parameter box handle input none a_box - release_box\noperation a_t release_box nothing" TEXT_TAKES, "release_box"},
+};
+
+static void judge_release(const release_case *judged_case) {
+    world held = world_begun();
+    const char *file = judged_case->is_text ? "a.contracts" : "include/core.h";
+    const char *form = judged_case->is_text
+                           ? "weivel-contracts 1\ncontract a.t 1\ndefinition a_t 1\noperation a_t read status\n%send 1\n"
+                           : OWN_TYPES "typedef struct a_t {\n  int (*read)(void *c, int size);\n%s} a_t;\n";
+    put(&held, file, formatted(form, ""));
+    promote(&held);
+    put(&held, file, formatted(form, judged_case->more));
+    write_lists(&held, "", "used acme/core a_t.open one/loader:a.c two/chat:b.c\n");
+    const char *wanted = judged_case->wanted == NULL ? NULL : formatted("offers 'a_t.%s'", judged_case->wanted);
+    judged(&held, wanted, judged_case->what);
+    world_end(&held);
+}
+
+static void takes_the_one_release_of_what_a_used_operation_hands_out(void) {
+    for (size_t at = 0; at < sizeof RELEASES / sizeof RELEASES[0]; at++) {
+        judge_release(&RELEASES[at]);
+    }
+}
+
 static void allows_a_name_in_some_files_only(void) {
     world held = world_begun();
     char *tests = text_joined(held.repository, "/", "test");
@@ -1121,6 +1202,7 @@ int main(int argument_count, char **arguments) {
     counts_users_by_what_they_serve();
     asks_what_the_users_of_an_offer_serve();
     asks_who_uses_what_a_text_offers();
+    takes_the_one_release_of_what_a_used_operation_hands_out();
     allows_a_name_in_some_files_only();
     takes_an_offer_two_use_through_a_file_of_the_core();
     refuses_a_way_through_that_is_not_there();

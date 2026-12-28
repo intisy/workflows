@@ -36,9 +36,12 @@ runs:
         while read -r repo ref path part whole contract list; do
           [ -n "$repo" ] || continue
           ! has_landed "$repo" "$ref" "$list" || missing=1
-          place="repos/$repo/contents/$path"
-          [ "$ref" = HEAD ] || place="$place?ref=$ref"
-          held=$(gh api -H 'Accept: application/vnd.github.raw' "$place" | tr -d '_') || held=
+          held=
+          while read -r -d + file; do
+            place="repos/$repo/contents/$file"
+            [ "$ref" = HEAD ] || place="$place?ref=$ref"
+            held+=$'\n'$(gh api -H 'Accept: application/vnd.github.raw' "$place" < /dev/null | tr -d '_') || { held=; break; }
+          done <<< "$path+"
           if { [ "$part" = - ] || names "$part"; } && { names "$whole" || { [ "$contract" != - ] && names "$contract"; }; }; then
             continue
           fi

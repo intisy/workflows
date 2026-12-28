@@ -5,10 +5,12 @@
 #include <string.h>
 
 #include "code.h"
+#include "releases.h"
 
 /** Appends the offer with copies of its texts, a NULL among them as an empty one. */
 static void append_offer(offer_set *into, offer added) {
-    char **const texts[] = {&added.key, &added.parent, &added.table, &added.contract, &added.origin, &added.place};
+    char **const texts[] = {&added.key,    &added.parent, &added.table,     &added.contract,
+                            &added.origin, &added.frees,  &added.hands_out, &added.place};
     for (size_t at = 0; at < sizeof texts / sizeof texts[0]; at++) {
         const char *held = *texts[at] == NULL ? "" : *texts[at];
         *texts[at] = text_copy(held, strlen(held));
@@ -33,11 +35,15 @@ void offers_release(offer_set *released) {
         free(held->table);
         free(held->contract);
         free(held->origin);
+        free(held->frees);
+        free(held->hands_out);
         free(held->place);
     }
     free(released->items);
     list_release(&released->declared);
     list_release(&released->declared_symbols);
+    list_release(&released->types);
+    list_release(&released->filled);
     memset(released, 0, sizeof *released);
 }
 
@@ -75,6 +81,7 @@ static int ends_a_member(char following) {
 /** Takes what stands in a struct's body, and answers whether it is a table: whether it holds an operation. */
 static int take_struct_body(const char *code, size_t at, size_t end, char *name, char *place, offer_set *into) {
     int is_table = 0;
+    size_t start = at;
     while (at < end) {
         size_t after = at + 1;
         char *operation = pointer_name(code, at, &after);
@@ -82,7 +89,10 @@ static int take_struct_body(const char *code, size_t at, size_t end, char *name,
         offer part = {.parent = name, .place = place};
         if (operation != NULL) {
             part.is_asked = 1;
+            release_read(code, start, at, after, operation, &part);
             append_part(into, part, ".", operation);
+            free(part.frees);
+            free(part.hands_out);
             is_table = 1;
         } else if (stop > at) {
             char *member = text_copy(code + at, stop - at);
@@ -138,6 +148,7 @@ static void take_functions(const char *code, char *place, offer_set *into) {
 void offers_of_header(const char *source, const char *place, offer_set *into) {
     char *code = code_of(source, 0);
     char *file = text_copy(place, strlen(place));
+    release_types(code, into);
     for (size_t at = 0; code[at] != '\0';) {
         at = code_is_word_at(code, at, "struct") ? take_struct(code, at, file, into) : at + 1;
     }
@@ -220,12 +231,23 @@ static char *origin_of(const line_list *lines, size_t definition) {
     return is_copy ? lines->items[definition + 1].items[1] : NULL;
 }
 
+/** What the operation at `at` frees, NULL where it answers something or is no release. */
+static char *freed_by(const line_list *lines, size_t at) {
+    const text_list *line = &lines->items[at];
+    size_t end = at + 1;
+    while (end < lines->count && is_kind(&lines->items[end], "parameter", 8)) {
+        end++;
+    }
+    int is_nothing = line->count > 3 && strcmp(line->items[3], "nothing") == 0;
+    return is_nothing ? release_described(line->items[2], line + 1, end - at - 1) : NULL;
+}
+
 /** Appends what the line at `at` offers. `within` tells what the lines before it stand for, and is moved on. */
 static void take_contracts_line(const line_list *lines, size_t at, offer *within, offer_set *into) {
     const text_list *line = &lines->items[at];
     offer added = *within;
     if (is_kind(line, "contract", 2)) {
-        *within = (offer){.contract = line->items[1], .place = within->place, .is_asked = 1};
+        *within = (offer){.contract = line->items[1], .place = within->place, .is_asked = 1, .is_described = 1};
         append_offer(into, (offer){.kind = OFFER_CONTRACT, .key = line->items[1], .table = own_table(lines, at),
                                    .place = within->place, .is_asked = 1});
     } else if (is_kind(line, "definition", 2)) {
@@ -241,7 +263,16 @@ static void take_contracts_line(const line_list *lines, size_t at, offer *within
         append_part(into, added, "/", line->items[1]);
     } else if (is_kind(line, "operation", 3)) {
         added.parent = line->items[1];
+        added.frees = freed_by(lines, at);
         append_part(into, added, ".", line->items[2]);
+        free(added.frees);
+    } else if (is_kind(line, "parameter", 8) && strcmp(line->items[3], "answer") == 0 && into->count > 0) {
+        offer *operation = &into->items[into->count - 1];
+        char *told = release_told(line->items[7], line);
+        char *handed = text_joined(operation->hands_out, told, " ");
+        free(told);
+        free(operation->hands_out);
+        operation->hands_out = handed;
     } else if (is_kind(line, "struct", 3) || is_kind(line, "enum", 3)) {
         within->parent = line->items[2];
         added.kind = OFFER_SHAPE;
@@ -255,7 +286,7 @@ static void take_contracts_line(const line_list *lines, size_t at, offer *within
 
 void offers_of_contracts(const char *bytes, const char *place, offer_set *into) {
     char *file = text_copy(place, strlen(place));
-    offer within = {.place = file, .is_asked = 1};
+    offer within = {.place = file, .is_asked = 1, .is_described = 1};
     line_list lines = lines_of(bytes);
     for (size_t at = 0; at < lines.count; at++) {
         take_contracts_line(&lines, at, &within, into);
