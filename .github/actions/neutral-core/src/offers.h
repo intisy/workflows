@@ -24,6 +24,8 @@ typedef struct {
     char *table;
     /** The contract it is described in. */
     char *contract;
+    /** For a contract the function its text says answers its table, empty where it names none. */
+    char *getter;
     /** The contract its table is said to be copied from. */
     char *origin;
     /** The type a release frees, in a text what `release_described` answers; empty for what frees nothing, or more than that. */

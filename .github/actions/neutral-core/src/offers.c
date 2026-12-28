@@ -9,7 +9,7 @@
 
 /** Appends the offer with copies of its texts, a NULL among them as an empty one. */
 static void append_offer(offer_set *into, offer added) {
-    char **const texts[] = {&added.key,    &added.parent, &added.table,     &added.contract,
+    char **const texts[] = {&added.key,    &added.parent, &added.table,     &added.contract, &added.getter,
                             &added.origin, &added.frees,  &added.hands_out, &added.place};
     for (size_t at = 0; at < sizeof texts / sizeof texts[0]; at++) {
         const char *held = *texts[at] == NULL ? "" : *texts[at];
@@ -34,6 +34,7 @@ void offers_release(offer_set *released) {
         free(held->parent);
         free(held->table);
         free(held->contract);
+        free(held->getter);
         free(held->origin);
         free(held->frees);
         free(held->hands_out);
@@ -225,6 +226,12 @@ static char *own_table(const line_list *lines, size_t contract) {
     return NULL;
 }
 
+/** The function that answers the table of the contract at `contract`, which stands right below it; NULL for none. */
+static char *getter_of(const line_list *lines, size_t contract) {
+    int is_named = contract + 1 < lines->count && is_kind(&lines->items[contract + 1], "answered-by", 2);
+    return is_named ? lines->items[contract + 1].items[1] : NULL;
+}
+
 /** The contract the table defined at `definition` is said to be copied from, or NULL. */
 static char *origin_of(const line_list *lines, size_t definition) {
     int is_copy = definition + 1 < lines->count && is_kind(&lines->items[definition + 1], "of", 2);
@@ -249,7 +256,7 @@ static void take_contracts_line(const line_list *lines, size_t at, offer *within
     if (is_kind(line, "contract", 2)) {
         *within = (offer){.contract = line->items[1], .place = within->place, .is_asked = 1, .is_described = 1};
         append_offer(into, (offer){.kind = OFFER_CONTRACT, .key = line->items[1], .table = own_table(lines, at),
-                                   .place = within->place, .is_asked = 1});
+                                   .getter = getter_of(lines, at), .place = within->place, .is_asked = 1});
     } else if (is_kind(line, "definition", 2)) {
         within->table = line->items[1];
         within->origin = origin_of(lines, at);

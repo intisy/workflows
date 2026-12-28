@@ -1071,6 +1071,45 @@ static void takes_a_contract_by_its_id_in_a_literal(void) {
     world_end(&held);
 }
 
+#define OTHER_TEXT "weivel-contracts 1\ncontract a.other 1\n  answered-by other_table\ndefinition other 1\noperation other run status\nend 4\n"
+
+static void takes_the_getter_a_used_contract_names(void) {
+    world held = world_begun();
+    put(&held, "drawn.contracts", DRAWN_TEXT);
+    put(&held, "other.contracts", OTHER_TEXT);
+    put(&held, "include/core.h", "int core_read(void);\nconst void *drawn_table(void);\n");
+    judged(&held, "offers 'drawn_table'", "the getter of a contract without users");
+    write_lists(&held, "", "used acme/core a.other one/loader:a.c two/chat:b.c\n");
+    judged(&held, "offers 'drawn_table'", "the getter another contract than the used one names");
+    write_lists(&held, "", "used acme/core a.other one/loader:a.c two/chat:b.c\nused acme/core a.drawn.0 one/loader:a.c two/chat:b.c\n");
+    judged(&held, NULL, "the getter of a contract two different ones use");
+    put(&held, "include/core.h", "int core_read(void);\nconst void *drawn_table(void);\nconst void *drawn_table_of(void);\nconst void *a_drawn_0(void);\n");
+    judged(&held, "offers 'drawn_table_of'", "a function whose name only begins like it");
+    judged(&held, "offers 'a_drawn_0'", "a function called like the contract");
+    judged(&held, "2 findings", "and the getter itself is none of them");
+    put(&held, "include/core.h", "int core_read(void);\nconst void *drawn_table(void);\n");
+    put(&held, "drawn.contracts", "weivel-contracts 1\ncontract a.drawn.0 1\n  provided-by-plugins\ndefinition drawn 1\noperation drawn run status\nend 4\n");
+    judged(&held, "offers 'drawn_table'", "a contract that names no getter");
+    put(&held, "drawn.contracts", "weivel-contracts 1\ncontract a.drawn.0 1\n  provided-by-plugins\ndefinition drawn 1\n  answered-by drawn_table\noperation drawn run status\nend 5\n");
+    judged(&held, "offers 'drawn_table'", "a getter named elsewhere than right below the contract");
+    make_folder(formatted("%s/test", held.repository));
+    put(&held, "test/made_up.contracts", DRAWN_TEXT);
+    judged(&held, "offers 'drawn_table'", "a getter only a text made up for a test names");
+    world_end(&held);
+}
+
+static void takes_the_getter_of_a_contract_used_through_a_file(void) {
+    world held = framed_world();
+    git(&held, "checkout -q -- include/table.h");
+    put(&held, "drawn.contracts", DRAWN_TEXT);
+    put(&held, "include/core.h", "int core_read(void);\nconst void *drawn_table(void);\n");
+    put(&held, "program/frame.c", DRAWN[0].source);
+    judged_through(&held, DRAWN_WAY, NULL, "the getter of a contract used through a function");
+    put(&held, "program/frame.c", IDLE);
+    judged_through(&held, DRAWN_WAY, "offers 'drawn_table'", "but not where that way is not there");
+    world_end(&held);
+}
+
 static void refuses_a_line_for_a_repo_that_is_no_core_repo(void) {
     static const struct {
         const char *answers;
@@ -1284,6 +1323,8 @@ int main(int argument_count, char **arguments) {
     finds_a_way_through_nothing_needs();
     looks_on_a_branch_that_has_not_landed();
     takes_a_contract_by_its_id_in_a_literal();
+    takes_the_getter_a_used_contract_names();
+    takes_the_getter_of_a_contract_used_through_a_file();
     refuses_a_line_for_a_repo_that_is_no_core_repo();
     hands_no_branch_to_a_shell();
     refuses_users_that_are_not_two_others();

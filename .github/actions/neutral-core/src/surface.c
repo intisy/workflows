@@ -159,6 +159,28 @@ static int is_release_of_answered(const char *repository, const char *key, const
     return 0;
 }
 
+static int is_function(const offer_set *offers, const char *key) {
+    for (size_t at = 0; at < offers->count; at++) {
+        if (offers->items[at].kind == OFFER_FUNCTION && strcmp(offers->items[at].key, key) == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/** Whether it is the function the text of a contract names for its table, and that contract is answered itself. */
+static int is_getter_of_answered(const char *repository, const char *key, const offer_set *now,
+                                 const decision_lists *lists, const layered_repo *self) {
+    for (size_t at = 0; at < now->count && is_function(now, key); at++) {
+        const offer *contract = &now->items[at];
+        if (contract->kind == OFFER_CONTRACT && strcmp(contract->getter, key) == 0 &&
+            is_answered(repository, contract->key, now, lists, self)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static long judge_offers(const char *repository, const offer_set *before, const offer_set *now,
                          const decision_lists *lists, const layered_repo *self) {
     long findings = 0;
@@ -166,7 +188,8 @@ static long judge_offers(const char *repository, const offer_set *before, const 
     for (size_t at = 0; at < found.count; at++) {
         const char *key = found.items[at].key;
         if (!is_answered(repository, key, now, lists, self) &&
-            !is_release_of_answered(repository, key, now, lists, self)) {
+            !is_release_of_answered(repository, key, now, lists, self) &&
+            !is_getter_of_answered(repository, key, now, lists, self)) {
             report(found.items[at].place, key, self);
             findings++;
         }

@@ -245,6 +245,9 @@ offers:
   fills in. In a text of contracts it answers nothing and takes the context and the very thing that operation names it for.
   **What this lets in**: a header does not say whether a struct behind a pointer that is not `const` is filled in or only
   read, so a new release of a struct passes also where a used operation merely takes that struct so.
+- The function a contract's text names right below it as `answered-by` needs no answer of its own when that contract has
+  one, in `answers.txt` or in `through.txt`: a host finds the function by that line, so no file of a user names it. No
+  other contract answers for it, and no name that only looks like it counts.
 - An offer that only a file of the core repo itself calls, on behalf of a function others call, is answered in
   `through.txt`: the offer, that `.c` file, the function, and two files that name the function, in two other repos that
   serve different things. The check looks in the checkout whether the file, which is none of a test, holds the function's
