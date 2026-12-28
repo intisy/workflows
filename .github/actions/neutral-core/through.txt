@@ -26,3 +26,7 @@ through spisor/library runtime_hosts_register_argument.cache program/register.c 
 through spisor/library runtime_changes_settle_argument program/register.c spisor_program_register forebay/opencode-loader@feature/loader-as-program:src/register.c forebay/claude-code-loader@feature/loader-as-program:src/register.c
 through spisor/library runtime_changes_settle_answer program/register.c spisor_program_register forebay/opencode-loader@feature/loader-as-program:src/register.c forebay/claude-code-loader@feature/loader-as-program:src/register.c
 through spisor/library runtime_change_left program/register.c spisor_program_register forebay/opencode-loader@feature/loader-as-program:src/register.c forebay/claude-code-loader@feature/loader-as-program:src/register.c
+# The frame of a program shows its pages: the library that draws is found and called by program/pages.c alone.
+given spisor/library program/pages.h forebay/claude-code-loader@feature/pages-drawn:src/open_pages.c forebay/opencode-loader@feature/pages:src/open_pages.c
+through spisor/library terminal.pages.0 program/pages.c spisor_program_show_pages forebay/claude-code-loader@feature/pages-drawn:src/open_pages.c forebay/opencode-loader@feature/pages:src/open_pages.c
+awaited spisor/library feature/show-pages-2
