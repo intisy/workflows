@@ -249,12 +249,21 @@ offers:
   fills in. In a text of contracts it answers nothing and takes the context and the very thing that operation names it for.
   **What this lets in**: a header does not say whether a struct behind a pointer that is not `const` is filled in or only
   read, so a new release of a struct passes also where a used operation merely takes that struct so.
+- The function a contract's text names right below it as `answered-by` needs no answer of its own when that contract has
+  one, in `answers.txt` or in `through.txt`: a host finds the function by that line, so no file of a user names it. It is
+  declared as `const void *name(void);`, a macro in capitals before it or none, and in no other way. A contract that
+  names two, or that two texts tell with different ones, answers for neither.
+  **What this lets in**: the check does not look at what the function answers, so an unrelated one of that very shape
+  passes when the text of a used contract names it.
 - An offer that only a file of the core repo itself calls, on behalf of a function others call, is answered in
   `through.txt`: the offer, that `.c` file, the function, and two files that name the function, in two other repos that
   serve different things. The check looks in the checkout whether the file, which is none of a test, holds the function's
   body, whether the function or one of the file it comes to names the offer, and whether a header `through.txt` calls
-  `given` declares it. Comments and `#if 0` do not count. It says which of these is not so, and refuses the offer then. It
-  is one step only: a user in the core repo itself is refused.
+  `given` declares it. Comments and `#if 0` do not count. It says which of these is not so, and refuses the offer then.
+  It is one step only: a user in the core repo itself is refused.
+- A contract of a text is named there by a string literal that is exactly its id and, alone, an argument of a call. The
+  called name and those of the calls around it are no macro the file defines. Refused though right are an id in a
+  constant, a table or a `#define` of the file, and one put together of two literals: write it out in the call.
 - Two users count as two only when `users.txt` says of both repos what they serve and that is not the same. The names in
   their own names count beside it, and one application goes by several, its vendor's included. A repo that stands in no
   line there is refused as a user until somebody writes one, and `nothing` needs its reason as `allow` does.
@@ -273,6 +282,9 @@ offers:
   there a line that names another function, or the same loader twice, is refused.
 - A mention that does nothing, such as `(void)helper;` or a call under `if (0)`. It counts as a use, in the core repo's
   own file as in that of a user.
+- A contract whose id a function only hands to an error text or to a macro of a header, or in a call that never runs:
+  behind `if (0)`, in `sizeof *call("id")`, in an attribute, or behind a macro of the file that takes no parentheses and
+  does not stand right in front of the call. It counts as a use too.
 - What `users.txt` says wrongly of a repo.
 
 Texts in folders named `test`, `tests`, `testing`, `vectors` or `proof` offer nothing.
