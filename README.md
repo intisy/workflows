@@ -241,7 +241,14 @@ offers:
   answers for the table its `description` is named after. What a known table, struct, enum or contract gets more is
   asked for one by one.
 - An answer for an operation, member or entry names files that hold its own name and that of what it stands in, or of
-  the contract the answer tells with `of`, in any spelling of capitals and underscores.
+  the contract the answer tells with `of`, in any spelling of capitals and underscores. Where two files of a user hold one
+  of the two each, the line names both, `<file>+<file>`.
+- A new `release_...` of a table needs no answer of its own when it is the one release of what an operation beside it hands
+  out that has an answer: a binding calls it for whoever uses that one, so no file of theirs names it. In a header it
+  answers nothing and takes the context and one pointer to a type the library declares, which that operation answers or
+  fills in. In a text of contracts it answers nothing and takes the context and the very thing that operation names it for.
+  **What this lets in**: a header does not say whether a struct behind a pointer that is not `const` is filled in or only
+  read, so a new release of a struct passes also where a used operation merely takes that struct so.
 - An offer that only a file of the core repo itself calls, on behalf of a function others call, is answered in
   `through.txt`: the offer, that `.c` file, the function, and two files that name the function, in two other repos that
   serve different things. The check looks in the checkout whether the file, which is none of a test, holds the function's
