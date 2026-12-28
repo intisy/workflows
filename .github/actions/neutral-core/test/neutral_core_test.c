@@ -138,6 +138,34 @@ static void reads_a_header(void) {
     offers_release(&offered);
 }
 
+typedef struct {
+    const char *what;
+    const char *source;
+    int is_offered;
+} line_case;
+
+static const line_case LINES[] = {
+    {"below a comment that ends in a backslash and a blank", "// see C:\\dir\\ \nint zed(void);\n", 1},
+    {"below one that ends in a backslash and a tab", "// see C:\\dir\\\t\r\nint zed(void);\n", 1},
+    {"below a define that ends so", "#define X 1 \\ \nint zed(void);\n", 1},
+    {"in a comment a backslash continues", "// see \\\nint zed(void);\n", 0},
+    {"in one with the line ends of Windows", "// see \\\r\nint zed(void);\r\n", 0},
+    {"in a define a backslash continues", "#define X \\\r\nint zed(void);\r\n", 0},
+    {"below a header whose name looks like a comment", "#include <a/*b.h>\nint zed(void);\n/* */\n", 1},
+    {"below one with blanks", " # include  <a/*.h>\nint zed(void);\n/* */\n", 1},
+    {"in a comment behind a header", "#include <a.h> /*\nint zed(void);\n*/\n", 0},
+    {"in a comment behind a comparison", "enum { X = 1 < 2 }; /* >\nint zed(void);\n*/\n", 0},
+};
+
+static void reads_a_line_as_far_as_it_goes(void) {
+    for (size_t at = 0; at < sizeof LINES / sizeof LINES[0]; at++) {
+        offer_set offered = {0};
+        offers_of_header(LINES[at].source, "z.h", &offered);
+        expect(is_offered(&offered, OFFER_FUNCTION, "zed", 1) == LINES[at].is_offered, LINES[at].what);
+        offers_release(&offered);
+    }
+}
+
 static void reads_a_header_with_conditions(void) {
     const char *const halves[] = {
         "static inline int a(void) {\n#ifdef X\n  if (x) {\n#else\n  if (y) {\n#endif\n  }\n}\nint after(void);\n",
@@ -879,6 +907,8 @@ static void looks_for_the_offer_only_where_the_function_comes_to(void) {
         SETTLING "int frame_register(void) {\n#if 0\n    return settled(table());\n#endif\n    return 1;\n}\n",
         SETTLING "int frame_register(void) {\n#if 1\n    return 1;\n#else\n    return settled(table());\n#endif\n}\n",
         SETTLING "int frame_register(void) {\n    return 1; /* settled(table()) */\n}\n",
+        SETTLING "int frame_register(void) {\n    return 1; // \\\n    settled(table());\n}\n",
+        SETTLING "int frame_register(void) {\n%:if 0\n    return settled(table());\n%:endif\n    return 1;\n}\n",
         "static a_table *settle;\n" IDLE,
         "// held->settle() of a_table\n" IDLE,
     };
@@ -898,6 +928,7 @@ static void reads_which_header_gives_a_function(void) {
     static const char *const headers[] = {"static int frame_register(void);\n",
                                           "static inline int frame_register(void) {\n    return 1;\n}\n",
                                           "#if 0\nint frame_register(void);\n#endif\n",
+                                          "// C:\\ \nint frame_register(void);\n",
                                           "/* int frame_register(void); */\n"};
     for (size_t at = 0; at < sizeof headers / sizeof headers[0]; at++) {
         expect(!code_declares(headers[at], "frame_register"), headers[at]);
@@ -998,6 +1029,202 @@ static void looks_on_a_branch_that_has_not_landed(void) {
     searched(&held, WAYS "awaited acme/core feature/frame\n",
              "no answer needs feature/frame of acme/core, as each is true", "a branch awaited after it landed");
     searched(&held, "awaited acme/core\n", "through.txt:1: neither", "an awaited line without a branch");
+    world_end(&held);
+}
+
+#define DRAWN_TEXT "weivel-contracts 1\ncontract a.drawn.0 1\n  answered-by drawn_table\ndefinition drawn 1\noperation drawn run status\nend 4\n"
+#define DRAWN_WAY GIVEN "through acme/core a.drawn.0 " FRAME TWO_USERS
+#define CALLS_BY_ID "int frame_register(void) {\n    return drawn(\"a.drawn.0\");\n}\n"
+
+typedef struct {
+    const char *what;
+    const char *source;
+} drawing_case;
+
+static const drawing_case DRAWN[] = {
+    {"the id as the argument of a call", "int frame_register(void) {\n    return drawn(\"a.drawn.0\");\n}\n"},
+    {"as the second one", "int frame_register(void) {\n    return drawn(1, \"a.drawn.0\", 2);\n}\n"},
+    {"of a member", "int frame_register(void) {\n    return held->drawn(\"a.drawn.0\");\n}\n"},
+    {"of a call in a condition", "int frame_register(void) {\n    if (!drawn(\"a.drawn.0\")) return 0;\n}\n"},
+    {"of a call that is an argument itself", "int frame_register(void) {\n    return more(1, drawn(\"a.drawn.0\"));\n}\n"},
+    {"beside a comment", "int frame_register(void) {\n    return drawn(/* it */ \"a.drawn.0\");\n}\n"},
+    {"in a function of the file it comes to", "static int step(void) {\n    return drawn(\"a.drawn.0\");\n}\n" "int frame_register(void) {\n    return step();\n}\n"},
+    {"over spliced lines", "int frame_register(void) {\n    return dra\\\nwn(\"a.dra\\\r\nwn.0\");\n}\n"},
+    {"in a body of digraphs", "int frame_register(void) <%\n    return drawn(\"a.drawn.0\");\n%>\n"},
+};
+
+static const drawing_case NOT_DRAWN[] = {
+    {"the start of a longer literal", "int frame_register(void) {\n    return drawn(\"a.drawn.01\");\n}\n"},
+    {"the end of a longer literal", "int frame_register(void) {\n    return drawn(\"b.a.drawn.0\");\n}\n"},
+    {"a word of a sentence", "int frame_register(void) {\n    return drawn(\"no a.drawn.0 here\");\n}\n"},
+    {"another spelling", "int frame_register(void) {\n    return drawn(\"A.Drawn.0\");\n}\n"},
+    {"a literal another one follows", "int frame_register(void) {\n    return drawn(\"a.drawn.0\" /* and */ \"1\");\n}\n"},
+    {"a literal behind another one", "int frame_register(void) {\n    return drawn(\"b.\" \"a.drawn.0\");\n}\n"},
+    {"a name behind it", "int frame_register(void) {\n    return drawn(\"a.drawn.0\" MORE);\n}\n"},
+    {"a name before it", "int frame_register(void) {\n    return drawn(MORE \"a.drawn.0\");\n}\n"},
+    {"a call of a macro before it", "int frame_register(void) {\n    return drawn(MORE() \"a.drawn.0\");\n}\n"},
+    {"a wide literal", "int frame_register(void) {\n    return drawn(L\"a.drawn.0\");\n}\n"},
+    {"a comment", "int frame_register(void) {\n    return drawn(1 /* \"a.drawn.0\" */);\n}\n"},
+    {"a comment that a splice continues", "int frame_register(void) {\n    // \\\n    drawn(\"a.drawn.0\");\n}\n"},
+    {"the same with a blank behind the splice", "int frame_register(void) {\n    // C:\\ \r\n    drawn(\"a.drawn.0\");\n}\n"},
+    {"a comment a splice begins", "int frame_register(void) {\n    /\\\n/ drawn(\"a.drawn.0\");\n}\n"},
+    {"a comment that begins in a preprocessor line", "int frame_register(void) {\n    \n#pragma once /*\n    drawn(\"a.drawn.0\") */;\n}\n"},
+    {"a half never compiled", "int frame_register(void) {\n    \n#if 0\n    drawn(\"a.drawn.0\");\n#endif\n    return 1;\n}\n"},
+    {"one a digraph begins", "int frame_register(void) {\n    \n%:if 0\n    drawn(\"a.drawn.0\");\n%:endif\n    return 1;\n}\n"},
+    {"one behind a comment", "int frame_register(void) {\n    \n/* no */ #if 0\n    drawn(\"a.drawn.0\");\n#endif\n    return 1;\n}\n"},
+    {"one a splice begins", "int frame_register(void) {\n    \n#i\\\nf 0\n    drawn(\"a.drawn.0\");\n#endif\n    return 1;\n}\n"},
+    {"a half never compiled below a backslash and a blank", "int frame_register(void) {\n    // C:\\ \n#if 0\n    drawn(\"a.drawn.0\");\n#endif\n    return 1;\n}\n"},
+    {"an assertion of what a call answers", "int frame_register(void) {\n    static_assert(1, drawn(\"a.drawn.0\"));\n}\n"},
+    {"the type of what a call answers", "int frame_register(void) {\n    typeof(drawn(\"a.drawn.0\")) held;\n}\n"},
+    {"the alignment of what a call answers", "int frame_register(void) {\n    return alignof(drawn(\"a.drawn.0\"));\n}\n"},
+    {"a macro right in front of the call", "#define LEAVE (void)sizeof\n" "int frame_register(void) {\n    LEAVE drawn(\"a.drawn.0\");\n}\n"},
+    {"a function it never comes to", IDLE "int other(void) {\n    return drawn(\"a.drawn.0\");\n}\n"},
+    {"the same behind a brace that is a digraph", "int frame_register(void) {\n    return 1;\n%>\nint other(void) <%\n    return drawn(\"a.drawn.0\");\n}\n"},
+    {"a constant of the file", "static const char drawing[] = \"a.drawn.0\";\n" "int frame_register(void) {\n    return drawn(drawing);\n}\n"},
+    {"a table of the file", "static const char *const drawings[] = {\"a.drawn.0\"};\n" "int frame_register(void) {\n    return drawn(drawings[0]);\n}\n"},
+    {"a constant of the function", "int frame_register(void) {\n    const char *drawing = \"a.drawn.0\";\n}\n"},
+    {"a preprocessor line in the function", "int frame_register(void) {\n    \n#pragma message(\"a.drawn.0\")\n    return 1;\n}\n"},
+    {"the same words as code", "int frame_register(void) {\n    return drawn(a.drawn);\n}\n"},
+    {"a define", "#define DRAWING \"a.drawn.0\"\n" "int frame_register(void) {\n    return drawn(DRAWING);\n}\n"},
+    {"a macro that drops it", "#define drawn(x) 0\n" "int frame_register(void) {\n    return drawn(\"a.drawn.0\");\n}\n"},
+    {"a macro without parentheses", "#define drawn (void)\n" "int frame_register(void) {\n    return drawn(\"a.drawn.0\");\n}\n"},
+    {"a macro a splice defines", "#def\\\nine drawn(x) 0\n" "int frame_register(void) {\n    return drawn(\"a.drawn.0\");\n}\n"},
+    {"a macro a digraph defines", "%:define drawn(x) 0\n" "int frame_register(void) {\n    return drawn(\"a.drawn.0\");\n}\n"},
+    {"a macro defined behind a comment", "/* no */ # /* no */ define /* no */ drawn(x) 0\n" "int frame_register(void) {\n    return drawn(\"a.drawn.0\");\n}\n"},
+    {"a macro that joins it", "#define drawn(x) other(\"b.\" x)\n" "int frame_register(void) {\n    return drawn(\"a.drawn.0\");\n}\n"},
+    {"a macro that writes it out", "#define drawn(x) other(#x)\n" "int frame_register(void) {\n    return drawn(\"a.drawn.0\");\n}\n"},
+    {"a macro that makes it wide", "#define drawn(x) other(L##x)\n" "int frame_register(void) {\n    return drawn(\"a.drawn.0\");\n}\n"},
+    {"a macro around the call", "#define LEAVE(x)\n" "int frame_register(void) {\n    LEAVE(drawn(\"a.drawn.0\"));\n}\n"},
+    {"a macro around the call as a member", "#define drawn(x) 0\n" "int frame_register(void) {\n    return held->drawn(\"a.drawn.0\");\n}\n"},
+    {"its size", "int frame_register(void) {\n    return sizeof(\"a.drawn.0\");\n}\n"},
+    {"its size without parentheses", "int frame_register(void) {\n    return sizeof \"a.drawn.0\";\n}\n"},
+    {"the size of what a call answers", "int frame_register(void) {\n    return sizeof(drawn(\"a.drawn.0\"));\n}\n"},
+    {"the same without parentheses", "int frame_register(void) {\n    return sizeof drawn(\"a.drawn.0\");\n}\n"},
+    {"an assertion of the compiler", "int frame_register(void) {\n    _Static_assert(1, \"a.drawn.0\");\n}\n"},
+    {"the same in its other spelling", "int frame_register(void) {\n    static_assert(1, \"a.drawn.0\");\n}\n"},
+    {"a value nobody takes", "int frame_register(void) {\n    (void)\"a.drawn.0\";\n}\n"},
+    {"a statement of its own", "int frame_register(void) {\n    \"a.drawn.0\";\n}\n"},
+    {"an answer", "int frame_register(void) {\n    return(\"a.drawn.0\");\n}\n"},
+    {"a condition", "int frame_register(void) {\n    if (\"a.drawn.0\") return 1;\n}\n"},
+    {"one of its letters", "int frame_register(void) {\n    return drawn(\"a.drawn.0\"[0]);\n}\n"},
+    {"a choice", "int frame_register(void) {\n    return drawn(1 ? 0 : \"a.drawn.0\");\n}\n"},
+    {"a cast", "int frame_register(void) {\n    return drawn((const char *)\"a.drawn.0\");\n}\n"},
+    {"parentheses of its own", "int frame_register(void) {\n    return drawn((\"a.drawn.0\"));\n}\n"},
+    {"a list", "int frame_register(void) {\n    return drawn((const char *[]){\"a.drawn.0\"});\n}\n"},
+    {"an index", "int frame_register(void) {\n    return drawn(held[\"a.drawn.0\"]);\n}\n"},
+    {"a call through a pointer", "int frame_register(void) {\n    return (*drawn)(\"a.drawn.0\");\n}\n"},
+};
+
+static void takes_a_contract_only_by_its_id_in_a_call(void) {
+    for (size_t at = 0; at < sizeof DRAWN / sizeof DRAWN[0]; at++) {
+        expect(code_uses_text(DRAWN[at].source, "frame_register", "a.drawn.0") == USE_FOUND, DRAWN[at].what);
+    }
+    for (size_t at = 0; at < sizeof NOT_DRAWN / sizeof NOT_DRAWN[0]; at++) {
+        expect(code_uses_text(NOT_DRAWN[at].source, "frame_register", "a.drawn.0") == USE_NONE, NOT_DRAWN[at].what);
+    }
+}
+
+static void takes_a_contract_two_use_through_a_file(void) {
+    world held = framed_world();
+    git(&held, "checkout -q -- include/table.h");
+    put(&held, "drawn.contracts", DRAWN_TEXT);
+    put(&held, "program/frame.c", CALLS_BY_ID);
+    judged_through(&held, DRAWN_WAY, NULL, "a contract the function names by its id");
+    pushed(&held, "development");
+    searched(&held, DRAWN_WAY, NULL, "and development holds");
+    put(&held, "program/frame.c", IDLE);
+    judged_through(&held, DRAWN_WAY, "comes to names the offer", "one it does not name");
+    world_end(&held);
+    held = framed_world();
+    put(&held, "program/frame.c", "int frame_register(void) {\n    return drawn(\"a_table.settle\");\n}\n");
+    judged_through(&held, GIVEN THROUGH FRAME TWO_USERS, "comes to names the offer",
+                   "an operation is no contract, so no literal names it");
+    world_end(&held);
+}
+
+#define OTHER_TEXT "weivel-contracts 1\ncontract a.other 1\n  answered-by other_table\ndefinition other 1\noperation other run status\nend 4\n"
+
+static void takes_the_getter_a_used_contract_names(void) {
+    world held = world_begun();
+    put(&held, "drawn.contracts", DRAWN_TEXT);
+    put(&held, "other.contracts", OTHER_TEXT);
+    put(&held, "include/core.h", "int core_read(void);\nconst void *drawn_table(void);\n");
+    judged(&held, "offers 'drawn_table'", "the getter of a contract without users");
+    write_lists(&held, "", "used acme/core a.other one/loader:a.c two/chat:b.c\n");
+    judged(&held, "offers 'drawn_table'", "the getter another contract than the used one names");
+    write_lists(&held, "", "used acme/core a.other one/loader:a.c two/chat:b.c\nused acme/core a.drawn.0 one/loader:a.c two/chat:b.c\n");
+    judged(&held, NULL, "the getter of a contract two different ones use");
+    put(&held, "include/core.h", "int core_read(void);\nconst void *drawn_table(void);\nconst void *drawn_table_of(void);\nconst void *a_drawn_0(void);\n");
+    judged(&held, "offers 'drawn_table_of'", "a function whose name only begins like it");
+    judged(&held, "offers 'a_drawn_0'", "a function called like the contract");
+    judged(&held, "2 findings", "and the getter itself is none of them");
+    put(&held, "include/core.h", "int core_read(void);\nconst void *drawn_table(void);\n");
+    put(&held, "drawn.contracts", "weivel-contracts 1\ncontract a.drawn.0 1\n  provided-by-plugins\ndefinition drawn 1\noperation drawn run status\nend 4\n");
+    judged(&held, "offers 'drawn_table'", "a contract that names no getter");
+    put(&held, "drawn.contracts", "weivel-contracts 1\ncontract a.drawn.0 1\n  provided-by-plugins\ndefinition drawn 1\n  answered-by drawn_table\noperation drawn run status\nend 5\n");
+    judged(&held, "offers 'drawn_table'", "a getter named elsewhere than right below the contract");
+    make_folder(formatted("%s/test", held.repository));
+    put(&held, "test/made_up.contracts", DRAWN_TEXT);
+    judged(&held, "offers 'drawn_table'", "a getter only a text made up for a test names");
+    world_end(&held);
+}
+
+typedef struct {
+    const char *what;
+    const char *header;
+    int is_getter;
+} getter_case;
+
+static const getter_case GETTERS[] = {
+    {"a prototype", "const void *drawn_table(void);\n", 1},
+    {"one a macro exports", "#if defined(X)\n#define AN_API\n#endif\nAN_API const void *drawn_table(void);\n", 1},
+    {"one among others in braces", "extern \"C\" {\nconst void * drawn_table ( void ) ;\n}\n", 1},
+    {"a function that takes and answers something else", "int drawn_table(const char *key, int seat);\n", 0},
+    {"one that takes something", "const void *drawn_table(int seat);\n", 0},
+    {"one that takes something without a name", "const void *drawn_table(void *);\n", 0},
+    {"one that does not say what it takes", "const void *drawn_table();\n", 0},
+    {"one that answers what may be written", "void *drawn_table(void);\n", 0},
+    {"one that answers a type", "const drawn *drawn_table(void);\n", 0},
+    {"one that answers a pointer more", "const void **drawn_table(void);\n", 0},
+    {"one that answers nothing", "void drawn_table(void);\n", 0},
+    {"a pointer to a function", "const void *(*drawn_table)(void);\n", 0},
+    {"one of the file alone", "static const void *drawn_table(void);\n", 0},
+    {"one with a body", "inline const void *drawn_table(void) {\n    return 0;\n}\n", 0},
+    {"a second declaration of another shape", "const void *drawn_table(void);\nint drawn_table(int seat);\n", 0},
+};
+
+static void takes_only_a_function_with_the_shape_of_a_getter(void) {
+    world held = world_begun();
+    put(&held, "drawn.contracts", DRAWN_TEXT);
+    write_lists(&held, "", "used acme/core a.drawn.0 one/loader:a.c two/chat:b.c\n");
+    for (size_t at = 0; at < sizeof GETTERS / sizeof GETTERS[0]; at++) {
+        put(&held, "include/getter.h", GETTERS[at].header);
+        judged(&held, GETTERS[at].is_getter ? NULL : "offers 'drawn_table'", GETTERS[at].what);
+    }
+    put(&held, "include/getter.h", GETTERS[0].header);
+    put(&held, "again.contracts", DRAWN_TEXT);
+    judged(&held, NULL, "a contract told in two texts alike");
+    put(&held, "again.contracts", "weivel-contracts 1\ncontract a.drawn.0 1\n  answered-by other_table\ndefinition drawn 1\nend 4\n");
+    judged(&held, "offers 'drawn_table'", "a contract told in two texts with different getters");
+    put(&held, "again.contracts", "weivel-contracts 1\ncontract a.drawn.0 1\n  provided-by-plugins\ndefinition drawn 1\nend 4\n");
+    judged(&held, "offers 'drawn_table'", "one the other text gives no getter");
+    remove(formatted("%s/again.contracts", held.repository));
+    put(&held, "drawn.contracts", "weivel-contracts 1\ncontract a.drawn.0 1\n  answered-by drawn_table\n  answered-by other_table\ndefinition drawn 1\nend 5\n");
+    judged(&held, "offers 'drawn_table'", "a contract with two getters");
+    put(&held, "drawn.contracts", "weivel-contracts 1\ncontract a.drawn.0 1\n  answered-by drawn_table other_table\ndefinition drawn 1\nend 4\n");
+    judged(&held, "offers 'drawn_table'", "a line that names two");
+    world_end(&held);
+}
+
+static void takes_the_getter_of_a_contract_used_through_a_file(void) {
+    world held = framed_world();
+    git(&held, "checkout -q -- include/table.h");
+    put(&held, "drawn.contracts", DRAWN_TEXT);
+    put(&held, "include/core.h", "int core_read(void);\nconst void *drawn_table(void);\n");
+    put(&held, "program/frame.c", CALLS_BY_ID);
+    judged_through(&held, DRAWN_WAY, NULL, "the getter of a contract used through a function");
+    put(&held, "program/frame.c", IDLE);
+    judged_through(&held, DRAWN_WAY, "offers 'drawn_table'", "but not where that way is not there");
     world_end(&held);
 }
 
@@ -1189,6 +1416,7 @@ int main(int argument_count, char **arguments) {
     layers_release(&layers);
     reads_a_header();
     reads_a_header_with_conditions();
+    reads_a_line_as_far_as_it_goes();
     reads_a_reader();
     reads_a_text_of_contracts();
     reads_a_declaration();
@@ -1213,6 +1441,11 @@ int main(int argument_count, char **arguments) {
     finds_an_answer_that_outlived_its_offer();
     finds_a_way_through_nothing_needs();
     looks_on_a_branch_that_has_not_landed();
+    takes_a_contract_only_by_its_id_in_a_call();
+    takes_a_contract_two_use_through_a_file();
+    takes_the_getter_a_used_contract_names();
+    takes_only_a_function_with_the_shape_of_a_getter();
+    takes_the_getter_of_a_contract_used_through_a_file();
     refuses_a_line_for_a_repo_that_is_no_core_repo();
     hands_no_branch_to_a_shell();
     refuses_users_that_are_not_two_others();

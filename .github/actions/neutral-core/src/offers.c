@@ -9,7 +9,7 @@
 
 /** Appends the offer with copies of its texts, a NULL among them as an empty one. */
 static void append_offer(offer_set *into, offer added) {
-    char **const texts[] = {&added.key,    &added.parent, &added.table,     &added.contract,
+    char **const texts[] = {&added.key,    &added.parent, &added.table,     &added.contract, &added.getter,
                             &added.origin, &added.frees,  &added.hands_out, &added.place};
     for (size_t at = 0; at < sizeof texts / sizeof texts[0]; at++) {
         const char *held = *texts[at] == NULL ? "" : *texts[at];
@@ -34,6 +34,7 @@ void offers_release(offer_set *released) {
         free(held->parent);
         free(held->table);
         free(held->contract);
+        free(held->getter);
         free(held->origin);
         free(held->frees);
         free(held->hands_out);
@@ -128,17 +129,52 @@ static size_t take_struct(char *code, size_t at, char *place, offer_set *into) {
     return end;
 }
 
+/** Behind the words, each after blanks, or 0 where something else stands there. */
+static size_t after_words(const char *code, size_t at, const char *const *words, size_t count) {
+    for (size_t word = 0; word < count; word++) {
+        at = code_after_blanks(code, at);
+        int is_name = isalpha((unsigned char)words[word][0]);
+        if (is_name ? !code_is_word_at(code, at, words[word]) : !starts_with(code + at, words[word])) {
+            return 0;
+        }
+        at += strlen(words[word]);
+    }
+    return at;
+}
+
+/** Behind the macro in capitals a library exports a function with, or `at` where none stands there. */
+static size_t after_export(const char *code, size_t at) {
+    size_t start = code_after_blanks(code, at);
+    size_t length = strspn(code + start, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_");
+    return code_name_end(code, start) == start + length ? start + length : at;
+}
+
+static int is_getter(const char *code, size_t at, size_t end) {
+    static const char *const ANSWER[] = {"const", "void", "*"};
+    static const char *const TAKEN[] = {"(", "void", ")", ";"};
+    size_t start = at;
+    while (start > 0 && strchr(";{}", code[start - 1]) == NULL) {
+        start--;
+    }
+    size_t answered = after_words(code, after_export(code, start), ANSWER, sizeof ANSWER / sizeof ANSWER[0]);
+    return answered > 0 && code_after_blanks(code, answered) == at &&
+           after_words(code, end, TAKEN, sizeof TAKEN / sizeof TAKEN[0]) > 0;
+}
+
 static void take_functions(const char *code, char *place, offer_set *into) {
     for (size_t at = 0; code[at] != '\0';) {
         size_t end = code_name_end(code, at);
         size_t after = end > at ? end : at + 1;
         char *name = end > at ? NULL : pointer_name(code, at, &after);
+        int answers_table = 0;
         if (end > at && code_is_function(code, at, end)) {
             name = text_copy(code + at, end - at);
+            answers_table = is_getter(code, at, end);
             after = code_function_end(code, code_after_parentheses(code, code_after_blanks(code, end)));
         }
         if (name != NULL) {
-            append_offer(into, (offer){.kind = OFFER_FUNCTION, .key = name, .place = place, .is_asked = 1});
+            append_offer(into, (offer){.kind = OFFER_FUNCTION, .key = name, .place = place,
+                                       .is_getter = answers_table, .is_asked = 1});
         }
         free(name);
         at = after;
@@ -225,6 +261,17 @@ static char *own_table(const line_list *lines, size_t contract) {
     return NULL;
 }
 
+/** The one function that answers the table of the contract at `contract`, right below it; NULL for none or several. */
+static char *getter_of(const line_list *lines, size_t contract) {
+    size_t named = 0;
+    for (size_t at = contract + 1; at < lines->count && !is_kind(&lines->items[at], "contract", 1); at++) {
+        named += is_kind(&lines->items[at], "answered-by", 1);
+    }
+    int is_one = named == 1 && is_kind(&lines->items[contract + 1], "answered-by", 2) &&
+                 lines->items[contract + 1].count == 2;
+    return is_one ? lines->items[contract + 1].items[1] : NULL;
+}
+
 /** The contract the table defined at `definition` is said to be copied from, or NULL. */
 static char *origin_of(const line_list *lines, size_t definition) {
     int is_copy = definition + 1 < lines->count && is_kind(&lines->items[definition + 1], "of", 2);
@@ -249,7 +296,7 @@ static void take_contracts_line(const line_list *lines, size_t at, offer *within
     if (is_kind(line, "contract", 2)) {
         *within = (offer){.contract = line->items[1], .place = within->place, .is_asked = 1, .is_described = 1};
         append_offer(into, (offer){.kind = OFFER_CONTRACT, .key = line->items[1], .table = own_table(lines, at),
-                                   .place = within->place, .is_asked = 1});
+                                   .getter = getter_of(lines, at), .place = within->place, .is_asked = 1});
     } else if (is_kind(line, "definition", 2)) {
         within->table = line->items[1];
         within->origin = origin_of(lines, at);
@@ -293,6 +340,15 @@ void offers_of_contracts(const char *bytes, const char *place, offer_set *into) 
     }
     lines_release(&lines);
     free(file);
+}
+
+int offers_describe(const offer_set *offers, const char *id) {
+    for (size_t at = 0; at < offers->count; at++) {
+        if (offers->items[at].kind == OFFER_CONTRACT && strcmp(offers->items[at].key, id) == 0) {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 /** Where the text begins that a member of an object has as its value; NULL where the member has none there. */

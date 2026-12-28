@@ -3,7 +3,11 @@
 
 #include <stddef.h>
 
-/** @file How C code is read here: by its words, parentheses and braces, with no preprocessor and no types. */
+/**
+ * @file How C code is read here: by its words, parentheses and braces, with no preprocessor and no types. Lines a
+ * backslash continues are joined first, so a place in the code is none in the source. Compilers differ on one with blanks
+ * behind it: what is offered is read without that, and a use or a declaration somebody relies on has to stand either way.
+ */
 
 /** The source with its comments blank, and its literals and preprocessor lines too unless `keeps_literals`. */
 char *code_of(const char *source, int keeps_literals);
@@ -39,6 +43,12 @@ typedef enum { USE_NO_BODY, USE_NONE, USE_FOUND } code_use;
  * @implNote It comes to a function by the name alone, also where that is handed on, but not by a member of that name.
  */
 code_use code_uses(const char *source, const char *function, const char *whole, const char *part);
+
+/**
+ * The same for a string literal that is exactly the text and, alone, an argument of a call. No parentheses around it may
+ * belong to a macro the file defines or to `sizeof` and its like, since those may join it, drop it or never run the call.
+ */
+code_use code_uses_text(const char *source, const char *function, const char *wanted);
 
 /** Whether a header declares the function for others: with no body, not static, and where it can be compiled. */
 int code_declares(const char *source, const char *function);

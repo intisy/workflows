@@ -25,7 +25,9 @@ used weivel/c weivel_c_standard_contracts_reader spisor/library@development:runt
 used spisor/library weivel_standard_host weivel/c:src/program/run.c weivel/rust:src/program/run.rs of weivel.host
 used spisor/library weivel_standard_scopes weivel/c:src/program/run.c weivel/rust:src/program/run.rs of weivel.scope
 used spisor/library runtime_settled_change forebay/opencode-loader@feature/loader-as-program:src/register.c forebay/claude-code-loader@feature/loader-as-program:src/settled_changes.h
+used spisor/library pages.0 forebay/claude-code-loader@feature/pages-drawn:src/open_pages.c forebay/opencode-loader@feature/pages:src/shared_pages.c
+used spisor/library spisor_joined_text forebay/claude-code-loader@feature/pages-drawn:src/address_text.c forebay/opencode-loader@feature/pages:src/home.c
 used forebay/forebay-library forebay.connector forebay/claude-code-proxy:src/plugin.ts forebay/opencode-proxy:src/plugin.ts
-used forebay/forebay-library forebay_routing_definition.servers_open forebay/claude-code-proxy@feature/model-ids:src/served-record.ts+src/plugin.ts forebay/opencode-proxy@feature/model-ids:src/served-record.ts+src/plugin.ts of forebay.flow.0
-used forebay/forebay-library forebay_routing_definition.keep_servers forebay/claude-code-proxy@feature/model-ids:src/served-record.ts+src/plugin.ts forebay/opencode-proxy@feature/model-ids:src/served-record.ts+src/plugin.ts of forebay.flow.0
+used forebay/forebay-library forebay_routing_definition.servers_open forebay/claude-code-proxy@development:src/served-record.ts+src/plugin.ts forebay/opencode-proxy@development:src/served-record.ts+src/plugin.ts of forebay.flow.0
+used forebay/forebay-library forebay_routing_definition.keep_servers forebay/claude-code-proxy@development:src/served-record.ts+src/plugin.ts forebay/opencode-proxy@development:src/served-record.ts+src/plugin.ts of forebay.flow.0
 allow forebay/forebay-library 928 anthropic in test/anthropic_ because test of a format that leaves with S-192
