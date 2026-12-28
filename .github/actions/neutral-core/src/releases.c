@@ -95,6 +95,20 @@ void release_read(const char *code, size_t start, size_t opened, size_t end, con
     text_release(&handed);
 }
 
+char *release_told(const char *release, const text_list *parameter) {
+    char *shape = words_joined(parameter, 4, 7, ":");
+    char *kind = text_joined(parameter->items[2], ":", shape);
+    char *told = text_joined(release, ":", kind);
+    free(kind);
+    free(shape);
+    return told;
+}
+
+char *release_described(const char *name, const text_list *parameters, size_t count) {
+    int is_release = is_release_name(name) && count == 2 && strcmp(parameters[0].items[2], "context") == 0;
+    return is_release ? release_told(name, &parameters[1]) : NULL;
+}
+
 void release_types(const char *code, offer_set *into) {
     for (size_t at = 0; code[at] != '\0'; at++) {
         int is_there = 0;

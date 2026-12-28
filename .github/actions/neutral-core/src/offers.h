@@ -26,9 +26,9 @@ typedef struct {
     char *contract;
     /** The contract its table is said to be copied from. */
     char *origin;
-    /** The type a release frees, in a text its own name; empty for what frees nothing, or more than that. */
+    /** The type a release frees, in a text what `release_described` answers; empty for what frees nothing, or more than that. */
     char *frees;
-    /** What an operation hands out, each with a blank behind it: `type*` and `type**`, in a text the names of their releases. */
+    /** What an operation hands out, each with a blank behind it: `type*` and `type**`, in a text what `release_told` answers. */
     char *hands_out;
     /** Whether a text of contracts tells it, and no header. */
     int is_described;
