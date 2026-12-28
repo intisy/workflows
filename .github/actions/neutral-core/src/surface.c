@@ -159,21 +159,38 @@ static int is_release_of_answered(const char *repository, const char *key, const
     return 0;
 }
 
-static int is_function(const offer_set *offers, const char *key) {
+/** Whether headers declare the function, and always as one that answers a table. */
+static int is_getter(const offer_set *offers, const char *key) {
+    size_t declared = 0;
     for (size_t at = 0; at < offers->count; at++) {
-        if (offers->items[at].kind == OFFER_FUNCTION && strcmp(offers->items[at].key, key) == 0) {
-            return 1;
+        const offer *held = &offers->items[at];
+        if (held->kind == OFFER_FUNCTION && strcmp(held->key, key) == 0) {
+            if (!held->is_getter) {
+                return 0;
+            }
+            declared++;
         }
     }
-    return 0;
+    return declared > 0;
 }
 
-/** Whether it is the function the text of a contract names for its table, and that contract is answered itself. */
+/** Whether every text that tells of the contract names that function for it. */
+static int is_named_alike(const offer_set *offers, const char *contract, const char *getter) {
+    for (size_t at = 0; at < offers->count; at++) {
+        const offer *held = &offers->items[at];
+        if (held->kind == OFFER_CONTRACT && strcmp(held->key, contract) == 0 && strcmp(held->getter, getter) != 0) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+/** Whether it is the function the texts of a contract name for its table, and that contract is answered itself. */
 static int is_getter_of_answered(const char *repository, const char *key, const offer_set *now,
                                  const decision_lists *lists, const layered_repo *self) {
-    for (size_t at = 0; at < now->count && is_function(now, key); at++) {
+    for (size_t at = 0; at < now->count && is_getter(now, key); at++) {
         const offer *contract = &now->items[at];
-        if (contract->kind == OFFER_CONTRACT && strcmp(contract->getter, key) == 0 &&
+        if (contract->kind == OFFER_CONTRACT && is_named_alike(now, contract->key, key) &&
             is_answered(repository, contract->key, now, lists, self)) {
             return 1;
         }

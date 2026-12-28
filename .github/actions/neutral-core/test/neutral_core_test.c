@@ -1135,6 +1135,53 @@ static void takes_the_getter_a_used_contract_names(void) {
     world_end(&held);
 }
 
+typedef struct {
+    const char *what;
+    const char *header;
+    int is_getter;
+} getter_case;
+
+static const getter_case GETTERS[] = {
+    {"a prototype", "const void *drawn_table(void);\n", 1},
+    {"one a macro exports", "#if defined(X)\n#define AN_API\n#endif\nAN_API const void *drawn_table(void);\n", 1},
+    {"one among others in braces", "extern \"C\" {\nconst void * drawn_table ( void ) ;\n}\n", 1},
+    {"a function that takes and answers something else", "int drawn_table(const char *key, int seat);\n", 0},
+    {"one that takes something", "const void *drawn_table(int seat);\n", 0},
+    {"one that takes something without a name", "const void *drawn_table(void *);\n", 0},
+    {"one that does not say what it takes", "const void *drawn_table();\n", 0},
+    {"one that answers what may be written", "void *drawn_table(void);\n", 0},
+    {"one that answers a type", "const drawn *drawn_table(void);\n", 0},
+    {"one that answers a pointer more", "const void **drawn_table(void);\n", 0},
+    {"one that answers nothing", "void drawn_table(void);\n", 0},
+    {"a pointer to a function", "const void *(*drawn_table)(void);\n", 0},
+    {"one of the file alone", "static const void *drawn_table(void);\n", 0},
+    {"one with a body", "inline const void *drawn_table(void) {\n    return 0;\n}\n", 0},
+    {"a second declaration of another shape", "const void *drawn_table(void);\nint drawn_table(int seat);\n", 0},
+};
+
+static void takes_only_a_function_with_the_shape_of_a_getter(void) {
+    world held = world_begun();
+    put(&held, "drawn.contracts", DRAWN_TEXT);
+    write_lists(&held, "", "used acme/core a.drawn.0 one/loader:a.c two/chat:b.c\n");
+    for (size_t at = 0; at < sizeof GETTERS / sizeof GETTERS[0]; at++) {
+        put(&held, "include/getter.h", GETTERS[at].header);
+        judged(&held, GETTERS[at].is_getter ? NULL : "offers 'drawn_table'", GETTERS[at].what);
+    }
+    put(&held, "include/getter.h", GETTERS[0].header);
+    put(&held, "again.contracts", DRAWN_TEXT);
+    judged(&held, NULL, "a contract told in two texts alike");
+    put(&held, "again.contracts", "weivel-contracts 1\ncontract a.drawn.0 1\n  answered-by other_table\ndefinition drawn 1\nend 4\n");
+    judged(&held, "offers 'drawn_table'", "a contract told in two texts with different getters");
+    put(&held, "again.contracts", "weivel-contracts 1\ncontract a.drawn.0 1\n  provided-by-plugins\ndefinition drawn 1\nend 4\n");
+    judged(&held, "offers 'drawn_table'", "one the other text gives no getter");
+    remove(formatted("%s/again.contracts", held.repository));
+    put(&held, "drawn.contracts", "weivel-contracts 1\ncontract a.drawn.0 1\n  answered-by drawn_table\n  answered-by other_table\ndefinition drawn 1\nend 5\n");
+    judged(&held, "offers 'drawn_table'", "a contract with two getters");
+    put(&held, "drawn.contracts", "weivel-contracts 1\ncontract a.drawn.0 1\n  answered-by drawn_table other_table\ndefinition drawn 1\nend 4\n");
+    judged(&held, "offers 'drawn_table'", "a line that names two");
+    world_end(&held);
+}
+
 static void takes_the_getter_of_a_contract_used_through_a_file(void) {
     world held = framed_world();
     git(&held, "checkout -q -- include/table.h");
@@ -1362,6 +1409,7 @@ int main(int argument_count, char **arguments) {
     takes_a_contract_only_by_its_id_in_a_call();
     takes_a_contract_two_use_through_a_file();
     takes_the_getter_a_used_contract_names();
+    takes_only_a_function_with_the_shape_of_a_getter();
     takes_the_getter_of_a_contract_used_through_a_file();
     refuses_a_line_for_a_repo_that_is_no_core_repo();
     hands_no_branch_to_a_shell();

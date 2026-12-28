@@ -24,7 +24,7 @@ typedef struct {
     char *table;
     /** The contract it is described in. */
     char *contract;
-    /** For a contract the function its text says answers its table, empty where it names none. */
+    /** For a contract the one function its text says answers its table, empty where it names none or several. */
     char *getter;
     /** The contract its table is said to be copied from. */
     char *origin;
@@ -32,6 +32,8 @@ typedef struct {
     char *frees;
     /** What an operation hands out, each with a blank behind it: `type*` and `type**`, in a text what `release_told` answers. */
     char *hands_out;
+    /** Whether it is a prototype `const void *name(void);`, the shape of every function that answers a contract's table. */
+    int is_getter;
     /** Whether a text of contracts tells it, and no header. */
     int is_described;
     char *place;

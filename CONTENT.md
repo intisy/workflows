@@ -246,8 +246,11 @@ offers:
   **What this lets in**: a header does not say whether a struct behind a pointer that is not `const` is filled in or only
   read, so a new release of a struct passes also where a used operation merely takes that struct so.
 - The function a contract's text names right below it as `answered-by` needs no answer of its own when that contract has
-  one, in `answers.txt` or in `through.txt`: a host finds the function by that line, so no file of a user names it. No
-  other contract answers for it, and no name that only looks like it counts.
+  one, in `answers.txt` or in `through.txt`: a host finds the function by that line, so no file of a user names it. It is
+  declared as `const void *name(void);`, a macro in capitals before it or none, and in no other way. A contract that
+  names two, or that two texts tell with different ones, answers for neither.
+  **What this lets in**: the check does not look at what the function answers, so an unrelated one of that very shape
+  passes when the text of a used contract names it.
 - An offer that only a file of the core repo itself calls, on behalf of a function others call, is answered in
   `through.txt`: the offer, that `.c` file, the function, and two files that name the function, in two other repos that
   serve different things. The check looks in the checkout whether the file, which is none of a test, holds the function's

@@ -129,17 +129,52 @@ static size_t take_struct(char *code, size_t at, char *place, offer_set *into) {
     return end;
 }
 
+/** Behind the words, each after blanks, or 0 where something else stands there. */
+static size_t after_words(const char *code, size_t at, const char *const *words, size_t count) {
+    for (size_t word = 0; word < count; word++) {
+        at = code_after_blanks(code, at);
+        int is_name = isalpha((unsigned char)words[word][0]);
+        if (is_name ? !code_is_word_at(code, at, words[word]) : !starts_with(code + at, words[word])) {
+            return 0;
+        }
+        at += strlen(words[word]);
+    }
+    return at;
+}
+
+/** Behind the macro in capitals a library exports a function with, or `at` where none stands there. */
+static size_t after_export(const char *code, size_t at) {
+    size_t start = code_after_blanks(code, at);
+    size_t length = strspn(code + start, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_");
+    return code_name_end(code, start) == start + length ? start + length : at;
+}
+
+static int is_getter(const char *code, size_t at, size_t end) {
+    static const char *const ANSWER[] = {"const", "void", "*"};
+    static const char *const TAKEN[] = {"(", "void", ")", ";"};
+    size_t start = at;
+    while (start > 0 && strchr(";{}", code[start - 1]) == NULL) {
+        start--;
+    }
+    size_t answered = after_words(code, after_export(code, start), ANSWER, sizeof ANSWER / sizeof ANSWER[0]);
+    return answered > 0 && code_after_blanks(code, answered) == at &&
+           after_words(code, end, TAKEN, sizeof TAKEN / sizeof TAKEN[0]) > 0;
+}
+
 static void take_functions(const char *code, char *place, offer_set *into) {
     for (size_t at = 0; code[at] != '\0';) {
         size_t end = code_name_end(code, at);
         size_t after = end > at ? end : at + 1;
         char *name = end > at ? NULL : pointer_name(code, at, &after);
+        int answers_table = 0;
         if (end > at && code_is_function(code, at, end)) {
             name = text_copy(code + at, end - at);
+            answers_table = is_getter(code, at, end);
             after = code_function_end(code, code_after_parentheses(code, code_after_blanks(code, end)));
         }
         if (name != NULL) {
-            append_offer(into, (offer){.kind = OFFER_FUNCTION, .key = name, .place = place, .is_asked = 1});
+            append_offer(into, (offer){.kind = OFFER_FUNCTION, .key = name, .place = place,
+                                       .is_getter = answers_table, .is_asked = 1});
         }
         free(name);
         at = after;
@@ -226,10 +261,15 @@ static char *own_table(const line_list *lines, size_t contract) {
     return NULL;
 }
 
-/** The function that answers the table of the contract at `contract`, which stands right below it; NULL for none. */
+/** The one function that answers the table of the contract at `contract`, right below it; NULL for none or several. */
 static char *getter_of(const line_list *lines, size_t contract) {
-    int is_named = contract + 1 < lines->count && is_kind(&lines->items[contract + 1], "answered-by", 2);
-    return is_named ? lines->items[contract + 1].items[1] : NULL;
+    size_t named = 0;
+    for (size_t at = contract + 1; at < lines->count && !is_kind(&lines->items[at], "contract", 1); at++) {
+        named += is_kind(&lines->items[at], "answered-by", 1);
+    }
+    int is_one = named == 1 && is_kind(&lines->items[contract + 1], "answered-by", 2) &&
+                 lines->items[contract + 1].count == 2;
+    return is_one ? lines->items[contract + 1].items[1] : NULL;
 }
 
 /** The contract the table defined at `definition` is said to be copied from, or NULL. */
