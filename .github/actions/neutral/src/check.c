@@ -209,6 +209,21 @@ static void judge_dependencies(core_check *check) {
     text_release(&held);
 }
 
+/** Refuses files of which git holds what a filter made, since nobody can read here what that stands for; 0 when git refused. */
+static int judge_filters(core_check *check) {
+    text_list paths = {0};
+    text_list filtered = {0};
+    int answered = checkout_paths(check->repository, check->reading, &paths) &&
+                   git_filtered(check->repository, check->reading == READS_CHECKOUT, &paths, &filtered);
+    for (size_t at = 0; at < filtered.count; at++) {
+        find(check, filtered.items[at], "has the attribute `filter`, so git may hold something else than it stands for. Fix: take the "
+                                        "attribute out and commit the file itself");
+    }
+    list_release(&filtered);
+    list_release(&paths);
+    return answered;
+}
+
 /** The commit to compare with; NULL for none, which is never taken for nothing new. */
 static char *base_of(const char *repository, int is_strict) {
     char *main_commit = git_line(repository, "rev-parse --verify refs/remotes/origin/main");
@@ -343,7 +358,7 @@ static void release_check(core_check *released) {
 
 static int judge(core_check *check, const char *base, user_list *users) {
     offers_compared offers = {0};
-    if (!find_changes(check, base) || !count_changes(check, base)) {
+    if (!find_changes(check, base) || !count_changes(check, base) || !judge_filters(check)) {
         say("git does not tell what changed since %s", base);
         return 2;
     }

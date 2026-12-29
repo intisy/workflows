@@ -158,7 +158,8 @@ int git_is_shallow(const char *repository) {
     return shallow;
 }
 
-static FILE *asked_objects(const char *commit, const text_list *paths, char *name, size_t capacity) {
+/** A new file for what git is to read, whose name is written to `name`. */
+static FILE *input_begun(char *name, size_t capacity) {
 #if defined(_WIN32)
     char *made = _tempnam(NULL, "neutral");
     snprintf(name, capacity, "%s", made == NULL ? "" : made);
@@ -169,10 +170,42 @@ static FILE *asked_objects(const char *commit, const text_list *paths, char *nam
     int descriptor = mkstemp(name);
     FILE *file = descriptor < 0 ? NULL : fdopen(descriptor, "wb");
 #endif
-    for (size_t at = 0; file != NULL && at < paths->count; at++) {
-        fprintf(file, "%s:%s\n", commit, paths->items[at]);
-    }
     return file;
+}
+
+/** What git answers to the command that reads the file, which is removed; its exit code, or -1 where the file is not whole. */
+static int input_answered(const char *repository, const char *arguments, FILE *file, const char *name, size_t longest, text *into) {
+    if (file == NULL || fclose(file) != 0) {
+        return -1;
+    }
+    char *input = text_formatted("%s < \"%s\"", arguments, name);
+    int code = git_ended(git_begun(repository, input), longest, into);
+    free(input);
+    remove(name);
+    return code;
+}
+
+int git_filtered(const char *repository, int is_checkout, const text_list *paths, text_list *into) {
+    char name[1024];
+    text answer = {0};
+    text_list told = {0};
+    FILE *file = input_begun(name, sizeof name);
+    for (size_t at = 0; file != NULL && at < paths->count; at++) {
+        fwrite(paths->items[at], 1, strlen(paths->items[at]) + 1, file);
+    }
+    const char *command = is_checkout ? "check-attr --stdin -z filter" : "check-attr --cached --stdin -z filter";
+    int answered = input_answered(repository, command, file, name, SIZE_MAX, &answer) == 0;
+    append_items(&answer, &told);
+    for (size_t at = 0; at + 2 < told.count; at += 3) {
+        const char *value = told.items[at + 2];
+        if (strcmp(value, "unspecified") != 0 && strcmp(value, "unset") != 0) {
+            list_append(into, told.items[at], strlen(told.items[at]));
+        }
+    }
+    answered = answered && told.count == paths->count * 3;
+    list_release(&told);
+    text_release(&answer);
+    return answered;
 }
 
 /** Reads `<id> <type> <size>`, the heading of an object; any other line, which repeats what was asked, names none. */
@@ -229,14 +262,11 @@ static int ask_objects(const char *repository, const char *commit, const text_li
         say("a path holds a line end, which nothing here can ask git for");
         return 0;
     }
-    FILE *asked = asked_objects(commit, paths, name, sizeof name);
-    if (asked == NULL || fclose(asked) != 0) {
-        return 0;
+    FILE *asked = input_begun(name, sizeof name);
+    for (size_t at = 0; asked != NULL && at < paths->count; at++) {
+        fprintf(asked, "%s:%s\n", commit, paths->items[at]);
     }
-    char *input = text_joined("cat-file --batch < \"", name, "\"");
-    int code = git_ended(git_begun(repository, input), longest, answer);
-    free(input);
-    remove(name);
+    int code = input_answered(repository, "cat-file --batch", asked, name, longest, answer);
     return code == 0 || answer->length >= longest;
 }
 

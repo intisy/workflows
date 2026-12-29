@@ -170,13 +170,18 @@ static int read_core_offers(const user_list *users, core_offers *into) {
     return is_read;
 }
 
-/** What the part is to the core repos; 0 for one none of them offers. */
-static unsigned kinds_offered(const core_offers *cores, const char *key) {
-    return passing_kinds(&cores->offers, key) | (header_of(cores, key) != NULL ? PART_HEADER : 0);
+/** What the part of a line is to the core repos; 0 for one none of them offers, or a function the header does not declare. */
+static unsigned kinds_offered(const core_offers *cores, const used_part *part) {
+    if (part->function[0] == '\0') {
+        return passing_kinds(&cores->offers, part->part);
+    }
+    const core_header *header = header_of(cores, part->part);
+    return header != NULL && list_holds(&header->functions, part->function) ? PART_HEADER : 0;
 }
 
 static int refuse_line(const using_repo *user, const used_part *part, const char *why, const char *fix) {
-    say("%s, line %zu of its " USES_FILE ", %s: %s. Fix: %s", user->place, part->line, part->part, why, fix);
+    say("%s, line %zu of its " USES_FILE ", %s%s%s: %s. Fix: %s", user->place, part->line, part->part,
+        part->function[0] == '\0' ? "" : ":", part->function, why, fix);
     return 0;
 }
 
@@ -225,8 +230,7 @@ static int judge_user(using_repo *user, const core_offers *cores) {
     for (size_t at = 0; at < user->uses.count && user->state == USER_READ; at++) {
         const used_part *part = &user->uses.parts[at];
         text_list contracts = passing_contracts(&cores->offers, part->part);
-        const core_header *header = header_of(cores, part->part);
-        asked_use asked = {kinds_offered(cores, part->part), &contracts, header == NULL ? NULL : &header->functions};
+        asked_use asked = {kinds_offered(cores, part), &contracts, NULL};
         is_so &= part->branch[0] == '\0' ? judge_landed_line(user, part, &asked) : judge_waiting_line(user, part, &asked);
         list_release(&contracts);
     }

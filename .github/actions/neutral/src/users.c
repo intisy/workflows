@@ -266,29 +266,18 @@ static int is_used_by_name(const source_files *files, const used_part *part, con
     return is_used;
 }
 
-static int is_any_named(const source_files *files, const text_list *names) {
-    for (size_t at = 0; at < names->count; at++) {
-        if (is_in_any(files, code_names, names->items[at])) {
-            return 1;
-        }
-    }
-    return 0;
-}
-
 static int is_used_in(const source_files *files, const used_part *part, const asked_use *asked) {
-    return ((asked->kinds & PART_HEADER) != 0 && is_in_any(files, code_includes, part->part) &&
-            (asked->functions == NULL || is_any_named(files, asked->functions))) ||
-           ((asked->kinds & PART_CONTRACT) != 0 && is_in_any(files, code_holds_text, part->part)) ||
+    if (part->function[0] != '\0') {
+        return is_in_any(files, code_includes, part->part) && is_in_any(files, code_names, part->function);
+    }
+    return ((asked->kinds & PART_CONTRACT) != 0 && is_in_any(files, code_holds_text, part->part)) ||
            ((asked->kinds & (PART_NAME | PART_SHAPE)) != 0 && is_used_by_name(files, part, asked));
 }
 
 /** What the files do not show, which the caller frees. */
 static char *way_of_use(const used_part *part, const asked_use *asked) {
-    if (asked->kinds == PART_HEADER) {
-        return asked->functions == NULL ? text_formatted("does not include it")
-                                        : text_formatted("does not both include it and name %s in code",
-                                                         asked->functions->count == 1 ? asked->functions->items[0]
-                                                                                      : "a function it declares");
+    if (part->function[0] != '\0') {
+        return text_formatted("does not both include it and name %s in code", part->function);
     }
     if (part->contract[0] != '\0' && !is_contract_of(part, asked)) {
         return text_formatted("does not name it in code, and no text says that %s offers it", part->contract);
@@ -421,8 +410,9 @@ two_users users_of(user_list *users, const char *core, const char *key, const as
     for (size_t at = 0; at < users->count && two.found < 2; at++) {
         using_repo *user = &users->repos[at];
         for (size_t line = 0; line < user->uses.count && user->state == USER_READ && !is_same_name(user->place, core); line++) {
-            if (strcmp(user->uses.parts[line].part, key) == 0) {
-                take_line(users, user, &user->uses.parts[line], asked, &found, &two);
+            const used_part *part = &user->uses.parts[line];
+            if (strcmp(part->part, key) == 0 && (asked->function == NULL || strcmp(part->function, asked->function) == 0)) {
+                take_line(users, user, part, asked, &found, &two);
             }
         }
     }

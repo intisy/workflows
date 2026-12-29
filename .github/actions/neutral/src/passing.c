@@ -95,9 +95,7 @@ static int stand_together(const char *path, const char *other) {
 
 /** Why the function lets the part pass by those that include the header; NULL, with what is missing, where they are too few. */
 static char *reason_by_header(passing *held, const char *file, const char *function, const given_header *given, text_list *short_of) {
-    text_list named = {0};
-    list_append(&named, function, strlen(function));
-    asked_use asked = {PART_HEADER, NULL, &named};
+    asked_use asked = {PART_HEADER, NULL, function};
     two_users two = users_of(held->users, held->self->place, given->path, &asked);
     char *why = NULL;
     if (two.found == 2) {
@@ -112,7 +110,6 @@ static char *reason_by_header(passing *held, const char *file, const char *funct
             list_append(short_of, two.short_of.items[at], strlen(two.short_of.items[at]));
         }
     }
-    list_release(&named);
     two_users_release(&two);
     return why;
 }
@@ -272,8 +269,8 @@ void passing_say_missing(passing *held, const char *place, const char *key) {
     say("  Fix: two repos that serve different things each write in " USES_FILE " on their development:");
     say("    serves <application>...");
     say("    used %s <its file that names it>%s [at <its branch, until that lands>]", key, option);
-    say("  or leave '%s' with the one it serves. Where %s calls it itself for a function two others use, they name the header "
-        "of that function: used <header> <its file that includes it>[+<its file that names the function>]",
+    say("  or leave '%s' with the one it serves. Where %s calls it itself for a function two others use, each names that "
+        "function with its header: used <header>:<function> <its file that includes it>[+<its file that names the function>]",
         key, held->self->place);
     free(option);
 }

@@ -92,17 +92,23 @@ typedef struct {
 /** What a repo says whose `use.c` calls `core_read` on development, and whose `new.c` calls more on the branch `next` alone. */
 static const line_case LINES[] = {
     {"a line that holds", "serves acmebot\nused core_read use.c\n", NULL},
-    {"a header the core repo has", "serves acmebot\nused program/frame.h use.c\n", NULL},
+    {"a header the core repo has", "serves acmebot\nused program/frame.h:frame_register use.c\n", NULL},
     {"a file that uses it no more", "serves acmebot\nused core_read other.c\n", "line 2 of its .github/uses.txt, core_read: other.c does not name it"},
-    {"a header it includes no more", "serves acmebot\nused program/frame.h other.c\n", "other.c does not both include it and name a function it declares in code"},
-    {"a header it includes without a use of what that declares", "serves acmebot\nused program/frame.h bare.c\n",
-     "bare.c does not both include it and name a function it declares in code"},
-    {"a header with a use of what only main declares by it", "serves acmebot\nused program/frame.h former.c\n", NULL},
-    {"a header with a use of what only development declares by it", "serves acmebot\nused program/frame.h coming.c\n", NULL},
-    {"a header that has not landed", "serves acmebot\nused program/later.h later.c at next\n", NULL},
+    {"a header it includes no more", "serves acmebot\nused program/frame.h:frame_register other.c\n", "program/frame.h:frame_register: other.c does not both include it and name frame_register in code"},
+    {"a header whose function it dropped for another one of it", "serves acmebot\nused program/frame.h:frame_register coming.c\n",
+     "coming.c does not both include it and name frame_register in code"},
+    {"a function the header does not declare", "serves acmebot\nused program/frame.h:other bare.c\n",
+     "program/frame.h:other: no core repo offers that"},
+    {"a header it includes without a use of what that declares", "serves acmebot\nused program/frame.h:frame_register bare.c\n",
+     "bare.c does not both include it and name frame_register in code"},
+    {"a header with a use of what only main declares by it", "serves acmebot\nused program/frame.h:frame_former former.c\n", NULL},
+    {"a header with a use of what only development declares by it", "serves acmebot\nused program/frame.h:frame_coming coming.c\n", NULL},
+    {"a header that has not landed", "serves acmebot\nused program/later.h:later_begun later.c at next\n", NULL},
+    {"one that has not landed and is not used", "serves acmebot\nused program/later.h:later_ended later.c at next\n",
+     "later.c does not both include it and name later_ended in code"},
     {"a part no core repo offers", "serves acmebot\nused core_gone use.c\n", "no core repo offers that"},
-    {"a header no core repo has", "serves acmebot\nused program/gone.h use.c\n", "no core repo offers that"},
-    {"a header the core repo offers the functions of", "serves acmebot\nused include/core.h use.c\n", "no core repo offers that"},
+    {"a header no core repo has", "serves acmebot\nused program/gone.h:gone_begun use.c\n", "no core repo offers that"},
+    {"a header the core repo offers the functions of", "serves acmebot\nused include/core.h:core_read use.c\n", "no core repo offers that"},
     {"a part that has not landed, for one that has not either", "serves acmebot\nused core_later new.c at next\n", NULL},
     {"a part that is there, for one that has not landed", "serves acmebot\nused core_read new.c at next\n", NULL},
     {"a branch whose file does not use it", "serves acmebot\nused core_later other.c at next\n", "other.c does not name it"},
@@ -132,7 +138,7 @@ static void judges_what_each_repo_says(void) {
     user_git(&held, "one/loader", "branch landed");
     user_git(&held, "one/loader", "checkout -q -b next");
     user_put(&held, "one/loader", "new.c", CALLS "int more = core_later();\n");
-    user_put(&held, "one/loader", "later.c", "#include \"program/later.h\"\n");
+    user_put(&held, "one/loader", "later.c", "#include \"program/later.h\"\nint begun = later_begun();\n");
     user_put(&held, "one/loader", "empty.c", "open(\"\").later();\n");
     user_git(&held, "one/loader", "checkout -q development");
     for (size_t at = 0; at < sizeof LINES / sizeof LINES[0]; at++) {

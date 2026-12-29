@@ -6,10 +6,16 @@
 
 #define USES_FILE ".github/uses.txt"
 
-/** A line `used <part> <file>[+<file>] [of <contract>] [at <branch>]`. A text the line does not tell is empty. */
+/**
+ * A line `used <part> <file>[+<file>] [of <contract>] [at <branch>]`, or `used <header>:<function> <file>[+<file>] [at <branch>]`.
+ * A text the line does not tell is empty.
+ */
 typedef struct {
     size_t line;
+    /** The part, or the header. */
     char *part;
+    /** The function of the header it is there for, told for every header and for nothing else. */
+    char *function;
     text_list files;
     char *contract;
     char *branch;

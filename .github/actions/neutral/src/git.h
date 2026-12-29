@@ -34,6 +34,12 @@ int git_identities(const char *repository, text_list *into);
 /** Whether a tracked file is one the ignore rules leave out, as a generated README is. */
 int git_ignores(const char *repository, const char *path);
 
+/**
+ * Those of the files that git hands to a filter, by the attributes in its index or, with `is_checkout`, those on the disk; 0 when it
+ * refused.
+ */
+int git_filtered(const char *repository, int is_checkout, const text_list *paths, text_list *into);
+
 int git_is_shallow(const char *repository);
 
 typedef struct {

@@ -446,6 +446,23 @@ static void judges_a_folder_of_the_name_the_program_is_checked_out_as(void) {
     world_end(&held);
 }
 
+static void refuses_what_a_filter_keeps(void) {
+    world held = world_begun();
+    put(&held, "big.bin", "a pointer\n");
+    put(&held, "small.bin", "itself\n");
+    commit(&held);
+    promote(&held);
+    put(&held, ".gitattributes", "*.bin filter=elsewhere\nsmall.bin -filter\n");
+    judged(&held, "big.bin: has the attribute `filter`", "a file of main a new attribute hands to a filter");
+    judged(&held, "1 findings", "and not the one beside it that has none");
+    commit(&held);
+    put(&held, ".gitattributes", "");
+    judged(&held, "big.bin: has the attribute `filter`", "the same where the checkout took the attribute out");
+    commit(&held);
+    judged(&held, NULL, "none with it");
+    world_end(&held);
+}
+
 static void refuses_a_module_its_settings_hide(void) {
     world held = world_begun();
     put(&held, ".gitmodules", "[submodule \"module\"]\n\tpath = module\n\turl = ../module\n\tignore = all\n");
@@ -878,7 +895,7 @@ static world framed_world(void) {
     promote(&held);
     put(&held, "include/table.h", TABLE_OF(SETTLE));
     put(&held, "program/frame.c", SETTLING REGISTERING);
-    two_users_of(&held, "program/frame.h", INCLUDES);
+    two_users_of(&held, "program/frame.h:frame_register", INCLUDES);
     return held;
 }
 
@@ -948,15 +965,21 @@ static void takes_only_what_the_users_come_to(void) {
     put(&held, "program/frame.h", "int frame_register(void);\nint core_tiers(void);\n");
     put(&held, "program/frame.c", IDLE "int core_tiers(void) {\n    return core_tiers();\n}\n");
     judged(&held, "offers 'core_tiers'", "a new function the header declares too");
-    two_users_of(&held, "program/frame.h", INCLUDES "int more = core_tiers();\n");
-    judged(&held, "offers 'core_tiers'", "nor where the users call it and say only that they include the header");
-    two_users_of(&held, "program/frame.h", INCLUDES);
+    two_users_of(&held, "program/frame.h:core_tiers", INCLUDES "int more = core_tiers();\n");
+    judged(&held, "offers 'core_tiers'", "nor where the users call it and say so of the header");
+    two_users_of(&held, "program/frame.h:frame_register", INCLUDES);
     put(&held, "program/frame.h", "int frame_register(void);\nint frame_unused(void);\n");
     put(&held, "program/frame.c", IDLE "int frame_unused(void) {\n    return core_tiers();\n}\n");
     judged(&held, "offers 'core_tiers'", "one called by a function of the header that nobody names");
     judged(&held, "frame_unused of program/frame.c names it, but of two different users of that function by program/frame.h it has none",
            "and it says by which function it would");
-    judged(&held, "use.c does not both include it and name frame_unused in code", "and what each line lacks");
+    two_users_of(&held, "program/frame.h:frame_register", INCLUDES "int more = frame_unused();\n");
+    judged(&held, "offers 'core_tiers'", "the same where they name it and their lines are there for another");
+    two_users_of(&held, "program/frame.h:frame_unused", INCLUDES);
+    judged(&held, "use.c does not both include it and name frame_unused in code", "and what a line for it lacks");
+    two_users_of(&held, "program/frame.h:frame_unused", INCLUDES "int more = frame_unused();\n");
+    judged(&held, NULL, "one with lines for it");
+    two_users_of(&held, "program/frame.h:frame_register", INCLUDES);
     put(&held, "program/frame.c", "int frame_register(void) {\n    return core_tiers();\n}\n");
     judged(&held, NULL, "one called by the function they name");
     world_end(&held);
@@ -978,7 +1001,7 @@ static void takes_no_function_for_the_table_it_is_named_after(void) {
     static const char USING[] = "#include \"program/frame.h\"\nint more = a_table();\n";
     world held = framed_world();
     put(&held, "program/frame.h", "int a_table(void);\n");
-    two_users_of(&held, "program/frame.h", USING);
+    two_users_of(&held, "program/frame.h:a_table", USING);
     put(&held, "program/frame.c", "int a_table(void) {\n    return other()->settle();\n}\n");
     judged(&held, "offers 'a_table.settle'", "a function with the name of the table that calls the operation of another");
     put(&held, "program/frame.c", "int a_table(void) {\n    return held(a_table)->settle();\n}\n");
@@ -989,15 +1012,15 @@ static void takes_no_function_for_the_table_it_is_named_after(void) {
 static void asks_two_users_of_the_header(void) {
     static const user_case CASES[] = {
         {"a header one includes", "serves rival\n", "offers 'a_table.settle'"},
-        {"a header two include that serve one thing", "serves acmebot\nused program/frame.h use.c\n", "offers 'a_table.settle'"},
-        {"a comment in place of the include", "serves rival\nused program/frame.h comment.c\n", "offers 'a_table.settle'"},
-        {"a string in place of the include", "serves rival\nused program/frame.h string.c\n", "offers 'a_table.settle'"},
-        {"another header of the same name", "serves rival\nused program/frame.h other.c\n", "offers 'a_table.settle'"},
+        {"a header two include that serve one thing", "serves acmebot\nused program/frame.h:frame_register use.c\n", "offers 'a_table.settle'"},
+        {"a comment in place of the include", "serves rival\nused program/frame.h:frame_register comment.c\n", "offers 'a_table.settle'"},
+        {"a string in place of the include", "serves rival\nused program/frame.h:frame_register string.c\n", "offers 'a_table.settle'"},
+        {"another header of the same name", "serves rival\nused program/frame.h:frame_register other.c\n", "offers 'a_table.settle'"},
         {"the function in place of the header", "serves rival\nused frame_register use.c\n", "offers 'a_table.settle'"},
-        {"a header included without a use of the function", "serves rival\nused program/frame.h idle.c\n", "offers 'a_table.settle'"},
-        {"a use of the function without the header", "serves rival\nused program/frame.h start.c\n", "offers 'a_table.settle'"},
-        {"the header in one file and the function in the other", "serves rival\nused program/frame.h idle.c+start.c\n", NULL},
-        {"a header two different ones include", "serves rival\nused program/frame.h use.c\n", NULL},
+        {"a header included without a use of the function", "serves rival\nused program/frame.h:frame_register idle.c\n", "offers 'a_table.settle'"},
+        {"a use of the function without the header", "serves rival\nused program/frame.h:frame_register start.c\n", "offers 'a_table.settle'"},
+        {"the header in one file and the function in the other", "serves rival\nused program/frame.h:frame_register idle.c+start.c\n", NULL},
+        {"a header two different ones include", "serves rival\nused program/frame.h:frame_register use.c\n", NULL},
     };
     world held = framed_world();
     user_put(&held, "two/chat", "comment.c", "// #include \"program/frame.h\"\n" STARTS);
@@ -1022,7 +1045,9 @@ static void takes_no_header_of_what_is_offered(void) {
         char *beside = text_joined(HEADERS[at], "", ".frame.c");
         put(&held, HEADERS[at], "int frame_register(void);\n");
         put(&held, beside, SETTLING REGISTERING);
-        two_users_of(&held, HEADERS[at], includes);
+        char *used = text_joined(HEADERS[at], ":", "frame_register");
+        two_users_of(&held, used, includes);
+        free(used);
         judged(&held, "offers 'a_table.settle'", HEADERS[at]);
         taken_out(&held, HEADERS[at]);
         taken_out(&held, beside);
@@ -1059,6 +1084,7 @@ void judging_test(void) {
     judges_what_the_commit_offers();
     reads_the_dependencies_that_are_committed();
     judges_a_folder_of_the_name_the_program_is_checked_out_as();
+    refuses_what_a_filter_keeps();
     refuses_a_module_its_settings_hide();
     refuses_a_rendered_text_somebody_wrote();
     says_what_nobody_is_asked_for();
