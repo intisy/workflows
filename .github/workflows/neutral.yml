@@ -19,12 +19,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - name: Checkout with the whole history
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
       - name: Checkout the program
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -33,10 +27,16 @@ jobs:
           path: .neutral
           persist-credentials: false
 
-      # Every new file in the workspace is judged, so the check itself must not lie there.
-      - name: Move the check out of the workspace
+      # Before the repo is checked out: every file in the workspace is judged, and one of its own may stand at that path.
+      - name: Move the program out of the workspace
         shell: bash
         run: mv .neutral "$RUNNER_TEMP/program"
+
+      - name: Checkout with the whole history
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
 
       - name: Set up the pinned cmake
         uses: intisy/workflows/.github/actions/setup-cmake@main

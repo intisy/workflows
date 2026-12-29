@@ -882,6 +882,30 @@ jobs:
           cmake --build neutral-sanitized
           ctest --test-dir neutral-sanitized --output-on-failure
 
+  # Both rules hold before a commit is pushed or judged, so they are asked of the very text the callers run.
+  neutral-callers:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/setup-node
+        with:
+          version: '24'
+      - name: Take the step land-checked runs
+        shell: bash
+        run: node .github/self-test/step-run.ts .github/actions/land-checked/action.yml steps "Check, mark and push" > "$RUNNER_TEMP/land.sh"
+      - name: Refuse to land with any other check
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: |
+          for check in '' other neutral/../neutral-core; do
+            ! CHECK="$check" COMMIT=none BRANCH=none NAMES='' ACTIONS="$GITHUB_WORKSPACE/.github/actions" bash land.sh > land.log
+            grep -qF 'the check to land with is neutral-core or neutral' land.log
+          done
+      - name: Expect the program out of the workspace before the repo is checked out
+        shell: bash
+        run: |
+          grep -nE 'mv .neutral|fetch-depth: 0' .github/workflows/neutral.yml | cut -d: -f2- | paste -sd'|' | grep -qE 'mv .neutral.*[|].*fetch-depth'
+
   look-for-users:
     runs-on: ubuntu-24.04
     permissions:
@@ -980,6 +1004,7 @@ jobs:
       - node-install
       - neutral-core
       - neutral
+      - neutral-callers
       - released-numbers
       - pins
     permissions:
