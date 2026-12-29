@@ -1,6 +1,6 @@
 name: Land a checked commit
 description: >-
-  Runs the neutral-core check on a commit a job made itself, marks the commit as the check's own job would, and only
+  Runs the check of a core repo on a commit a job made itself, marks the commit as the check's own job would, and only
   then pushes it. A branch whose ruleset asks for that check takes no commit nothing has run on.
 
 inputs:
@@ -13,6 +13,12 @@ inputs:
   token:
     description: The job token, with contents and statuses to write; a status of any other app is not accepted
     required: true
+  check:
+    description: The folder of the check beside this action, neutral-core or neutral
+    default: neutral-core
+  names:
+    description: The repository whose main holds the names, for a check that does not hold them itself
+    default: ''
 
 runs:
   using: composite
@@ -23,12 +29,15 @@ runs:
         GH_TOKEN: ${{ inputs.token }}
         COMMIT: ${{ inputs.commit }}
         BRANCH: ${{ inputs.branch }}
-        CHECK: ${{ github.action_path }}/../neutral-core
+        ACTIONS: ${{ github.action_path }}/..
+        CHECK: ${{ inputs.check }}
+        NAMES: ${{ inputs.names }}
       run: |
         set -euo pipefail
+        case "$CHECK" in neutral-core | neutral) ;; *) echo "::error::the check to land with is neutral-core or neutral, and nothing else"; exit 1 ;; esac
         [ "$(git rev-parse --is-shallow-repository)" = false ] || git fetch --quiet --unshallow origin
         git worktree add --quiet --detach "$RUNNER_TEMP/held" "$COMMIT"
-        cmake -DREPOSITORY="$RUNNER_TEMP/held" -DAGAINST_MAIN=ON -DBUILD="$RUNNER_TEMP/held-check" -P "$CHECK/check.cmake"
+        cmake -DREPOSITORY="$RUNNER_TEMP/held" -DNAMES="$NAMES" -DAGAINST_MAIN=ON -DBUILD="$RUNNER_TEMP/held-check" -P "$ACTIONS/$CHECK/check.cmake"
         # GitHub marks only a commit it has, so it is held under a ref of its own that no branch rule covers.
         git push --quiet origin "$COMMIT:refs/promotion/$COMMIT"
         trap 'git push --quiet origin ":refs/promotion/$COMMIT"' EXIT

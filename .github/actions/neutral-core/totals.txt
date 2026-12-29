@@ -799,11 +799,11 @@ total spisor/interface 0 metric-dashboard
 total spisor/interface 0 wakatime
 total spisor/interface 0 forebay
 total spisor/interface 0 spisor
-total forebay/forebay-library 403 claude
-total forebay/forebay-library 1787 anthropic
+total forebay/forebay-library 398 claude
+total forebay/forebay-library 1784 anthropic
 total forebay/forebay-library 1331 openai
 total forebay/forebay-library 0 chatgpt
-total forebay/forebay-library 39 opencode
+total forebay/forebay-library 37 opencode
 total forebay/forebay-library 0 copilot
 total forebay/forebay-library 16 deepseek
 total forebay/forebay-library 9 openrouter
@@ -865,9 +865,9 @@ total forebay/forebay-library 0 vertex ai
 total forebay/forebay-library 33 "cache_control
 total forebay/forebay-library 23 cache_creation_input
 total forebay/forebay-library 26 cache_read_input
-total forebay/forebay-library 159 content_block_start
-total forebay/forebay-library 54 content_block_delta
-total forebay/forebay-library 130 content_block_stop
+total forebay/forebay-library 157 content_block_start
+total forebay/forebay-library 51 content_block_delta
+total forebay/forebay-library 126 content_block_stop
 total forebay/forebay-library 7 input_json_delta
 total forebay/forebay-library 1 chat/completions
 total forebay/forebay-library 0 chat.completion
