@@ -323,6 +323,107 @@ gh api -X PUT repos/<owner>/<repo>/rulesets/<id> -f enforcement=disabled
 gh api -X PUT repos/<owner>/<repo>/rulesets/<id> -f enforcement=active
 ```
 
+## Asking the users who uses a part of a core repo
+
+`neutral.yml` is the check that takes the place of `neutral-core.yml`. It counts names the same way and asks the same of what
+is offered anew, but it holds no list of its own: the names stand in a repo of yours, and who uses a part stands in the
+repos that use it.
+
+### Setting it up
+
+1. A public repo holds `names.txt` and `layers.txt` on its `main`.
+2. The variable `NEUTRAL_NAMES` of each organization with a core repo names that repo, as `<owner>/<repo>`. The run prints it
+   as a notice. A change from a fork gets no variable and does not pass: a maintainer reads it and pushes its branch.
+3. Each core repo calls the check, and promotes with it:
+
+```yaml
+jobs:
+  neutral:
+    uses: intisy/workflows/.github/workflows/neutral.yml@<commit>
+    with:
+      commit: <the same commit>
+
+  promote:
+    needs: [test, neutral]
+    uses: intisy/workflows/.github/workflows/promote.yml@main
+    with:
+      neutral: true
+      neutral_check: neutral
+    permissions:
+      contents: write
+      statuses: write
+```
+
+A README job takes the same two inputs.
+
+4. The repo of the names calls the run of each day, which judges `development` and
+`main` of the core repos it names and the `uses.txt` of every repo:
+
+```yaml
+on:
+  schedule:
+    - cron: '23 4 * * *'
+
+jobs:
+  neutral:
+    uses: intisy/workflows/.github/workflows/neutral-daily.yml@<commit>
+    with:
+      commit: <the same commit>
+      cores: <owner>/<core repo> <owner>/<another one>
+```
+
+| file | its lines |
+| --- | --- |
+| `names.txt` | `<layer> letters\|words <name> [unless <word>...]`; `same <name> <name>...` for names that mean one application |
+| `layers.txt` | `layer <name>`, the lowest first; `repo <layer> git:<first commit> <owner>/<repo> [core]`; `functions` and `members <core repo> <start of a path>`; `outside <owner>/<repo>`; `look <organization>`, whose public repos are asked what they use, archived ones and forks left out |
+
+There is no other line, so nothing in them allows an exception. A file that is missing or holds a line of another form
+makes every core repo red until it is mended.
+
+### Saying that a repo uses a part
+
+The repo writes `.github/uses.txt` on its `development`, or on its `main` where it has no `development`:
+
+```
+serves <name>...
+used <part> <file>[+<file>] [of <contract>] [at <branch>]
+```
+
+- `serves` stands once and tells whom the repo serves, by names of `names.txt`, a blank in one written as `-`. `serves
+  nothing` is for a core repo.
+- `<part>` is written as the refusal prints it: a function, a contract's id, `table.operation`, `struct.member`.
+- `<file>` names the part in its code, a comment does not count. A function or a table is named in any spelling of
+  capitals and underscores, or by a string that is nothing else; a contract by a string that is exactly its id. An operation or
+  member is named together with its table or struct, in the same file or in the second one, or with the contract `of` tells.
+- `at` tells the branch that uses it until that has landed. The run of each day refuses the line once it has.
+- One line that cannot be read makes the whole file count for nothing, and the refusal says which repo and why.
+
+**A new part passes** when two different repos, neither of them the core repo, use it and serve different things: not one name
+in common, those in a repo's own name and in the path of its file included. Without two users of its own a part passes in
+these cases alone, and the run prints for each new part which one it was:
+
+| part | when |
+| --- | --- |
+| the function that answers a contract's table | the text names it right below the contract as `answered-by`, it is declared as `const void *name(void);`, and the contract passes by its users |
+| a `release_...` | it is the one release of what an operation beside it hands out that passes by its users |
+| the same | it is the one release in its table of a type a struct's member points to, that member passes by its users, and the headers declare the type without telling what is in it |
+| the count of a list | it is a `size_t` right behind a pointer that has its name in the singular with `_count`, or the size a text names as the count, and the list passes by its users |
+| what only the core repo calls | a function in a `.c` file of the core repo names it, itself or through functions of that file, and two different repos include the header that declares the function. That header stands outside of `include/` and of what `functions` lists. A contract is named by its id as the argument of a call |
+
+For the last one the two repos write the header as they include it: `used program/frame.h src/main.c`. Such a line may stand
+as long as the core repo has the header.
+
+**What it does not see**, so a review has to: whether `serves` is true, whether two users really need the part, a use that never
+runs, and which of the functions in such a header only one application needs. The comments are read as those of C, so a file
+of a language with other ones does not count, and where a `//` stands in a pattern or a template the rest of that line is
+passed over, which refuses a use that is there.
+
+One command judges a checkout, uncommitted files included. It needs `git`, `cmake`, a C compiler and `gh` with a login:
+
+```sh
+cmake -DREPOSITORY=<checkout> -DNAMES=<owner>/<repo> -P .github/actions/neutral/check.cmake
+```
+
 ## Running a conformance kit's drift checks
 
 `drift.yml` checks a repository out, checks a conformance kit out OUTSIDE the workspace, builds the
