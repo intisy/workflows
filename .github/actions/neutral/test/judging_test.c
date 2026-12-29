@@ -417,6 +417,8 @@ static void refuses_a_rendered_text_somebody_wrote(void) {
     put(&held, "other.c", "int main(void);\n");
     commit(&held);
     judged_strictly(&held, NULL, "a commit that leaves it alone");
+    promote(&held);
+    put(&held, "other.c", "int main(int count);\n");
     put(&held, "README.md", "acmebot rival\n");
     git(&held, "commit -q -a -m both");
     judged_strictly(&held, "README.md: is committed though the repo ignores it", "one that writes more than it");
@@ -903,6 +905,18 @@ static void takes_only_what_the_users_come_to(void) {
     world_end(&held);
 }
 
+static void takes_no_function_for_the_table_it_is_named_after(void) {
+    static const char USING[] = "#include \"program/frame.h\"\nint more = a_table();\n";
+    world held = framed_world();
+    put(&held, "program/frame.h", "int a_table(void);\n");
+    two_users_of(&held, "program/frame.h", USING);
+    put(&held, "program/frame.c", "int a_table(void) {\n    return other()->settle();\n}\n");
+    judged(&held, "offers 'a_table.settle'", "a function with the name of the table that calls the operation of another");
+    put(&held, "program/frame.c", "int a_table(void) {\n    return held(a_table)->settle();\n}\n");
+    judged(&held, NULL, "one that names the table in its body");
+    world_end(&held);
+}
+
 static void asks_two_users_of_the_header(void) {
     static const user_case CASES[] = {
         {"a header one includes", "serves rival\n", "offers 'a_table.settle'"},
@@ -997,6 +1011,7 @@ void judging_test(void) {
     takes_a_part_two_use_through_the_core_repo();
     refuses_a_way_through_that_is_not_there();
     takes_only_what_the_users_come_to();
+    takes_no_function_for_the_table_it_is_named_after();
     asks_two_users_of_the_header();
     takes_no_header_of_what_is_offered();
     takes_a_contract_and_what_belongs_to_it_through_the_core_repo();
