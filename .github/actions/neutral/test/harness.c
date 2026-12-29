@@ -118,7 +118,7 @@ void write_lists(const world *held, const char *more_names, const char *more_lay
     char *layers = formatted("layer low\nlayer core\nlayer high\nrepo low git:1111 other/low\nrepo high git:2222 other/high\n"
                              "repo core %s acme/core core\nfunctions acme/core include/\nlook one\nlook two\n%s",
                              roots.items[0], more_layers);
-    char *names = text_joined("core letters acmebot\ncore letters rival\n", "", more_names);
+    char *names = text_joined("core letters acmebot\ncore letters rival\ncore letters helper\nsame acmebot helper\nsame rival\n", "", more_names);
     write_to(held->lists, "layers.txt", layers);
     write_to(held->lists, "names.txt", names);
     free(layers);

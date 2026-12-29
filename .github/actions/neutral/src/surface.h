@@ -11,6 +11,9 @@ int surface_offers_at(const char *repository, const char *commit, const decision
 /** What the checkout offers, its uncommitted files included; 0 when git does not tell. */
 int surface_offers_now(const char *repository, const decision_lists *lists, const layered_repo *self, offer_set *into);
 
+/** Whether layers.txt tells any place where the repo offers something. */
+int surface_has_place(const decision_lists *lists, const layered_repo *self);
+
 /** Whether it is a header the repo offers the functions of, or stands in a folder `include` as those do. */
 int surface_is_public(const decision_lists *lists, const layered_repo *self, const char *path);
 

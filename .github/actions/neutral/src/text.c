@@ -177,6 +177,10 @@ int is_plain_path(const char *path) {
     return path[0] != '\0' && path[0] != '/' && path[0] != '-' && strstr(path, "..") == NULL;
 }
 
+int text_holds_nul(const text *held) {
+    return held->length > 0 && memchr(held->bytes, '\0', held->length) != NULL;
+}
+
 int starts_with(const char *whole, const char *start) {
     return strncmp(whole, start, strlen(start)) == 0;
 }

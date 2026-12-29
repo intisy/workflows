@@ -1,3 +1,7 @@
+# The token lists repos and may be one that writes, so only that request gets it.
+set(token "$ENV{GH_TOKEN}")
+unset(ENV{GH_TOKEN})
+
 # Builds the check into BUILD and gives what both entries need: RUN, a new folder for one run, run_neutral() and list_repos().
 if(NOT BUILD)
     set(BUILD ${CMAKE_CURRENT_LIST_DIR}/build)
@@ -38,8 +42,10 @@ function(list_repos)
     endif()
     separate_arguments(organizations UNIX_COMMAND "${organizations}")
     foreach(organization IN LISTS organizations)
+        set(ENV{GH_TOKEN} "${token}")
         execute_process(COMMAND gh api --paginate "orgs/${organization}/repos?type=public&per_page=100"
             --jq ".[] | [.full_name, .archived, .fork] | @tsv" OUTPUT_VARIABLE repos RESULT_VARIABLE answer)
+        unset(ENV{GH_TOKEN})
         if(answer EQUAL 0)
             file(APPEND ${RUN}/listing.txt "${repos}")
         endif()

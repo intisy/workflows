@@ -62,7 +62,7 @@ static int read_serves(const text_list *line, const name_list *names, uses_told 
     into->serves_nothing = line->count == 2 && strcmp(line->items[1], "nothing") == 0;
     int is_sound = 1;
     for (size_t at = 1; at < line->count && !into->serves_nothing && is_sound; at++) {
-        size_t place = names_place(names, line->items[at]);
+        size_t place = names_application(names, line->items[at]);
         is_sound = place < names->count;
         into->served = memory_grown(into->served, into->served_count + 1, sizeof *into->served);
         into->served[into->served_count++] = place;
@@ -70,16 +70,24 @@ static int read_serves(const text_list *line, const name_list *names, uses_told 
     return is_sound;
 }
 
+static char *serves_refused(size_t number, const name_list *names) {
+    char *applications = names_applications(names);
+    char *refused = text_formatted("line %zu is no single `serves <application>...` or `serves nothing`; names.txt knows these "
+                                   "applications: %s. A new one is one `same` line there",
+                                   number, applications);
+    free(applications);
+    return refused;
+}
+
 static char *line_refused(const text_list *line, size_t number, const name_list *names, uses_told *into) {
     if (strcmp(line->items[0], "serves") == 0) {
         return read_serves(line, names, into)
                    ? NULL
-                   : text_formatted("line %zu is no single `serves <name>...`, each a name of names.txt, or `serves nothing`",
-                                    number);
+                   : serves_refused(number, names);
     }
     return strcmp(line->items[0], "used") == 0 && read_used(line, number, into)
                ? NULL
-               : text_formatted("line %zu is neither `serves <name>...` nor `used <part> <file>[+<file>] [of <contract>] "
+               : text_formatted("line %zu is neither `serves <application>...` nor `used <part> <file>[+<file>] [of <contract>] "
                                 "[at <branch>]`",
                                 number);
 }
@@ -99,7 +107,7 @@ char *uses_read(const char *bytes, size_t length, const name_list *names, uses_t
         list_release(&line);
     }
     list_release(&lines);
-    return refused == NULL && !into->says_whom ? text_formatted("it has no line `serves <name>...`") : refused;
+    return refused == NULL && !into->says_whom ? text_formatted("it has no line `serves <application>...`") : refused;
 }
 
 void uses_release(uses_told *released) {

@@ -286,22 +286,13 @@ static int is_shape_new(const comparison *compared, const offer *held) {
            !is_in_new_contract(compared, held->key) && (held->is_table || was_described(compared, held->table));
 }
 
-static int has_functions(const offer_set *before, const char *contract) {
-    for (size_t at = 0; at < before->count; at++) {
-        if (before->items[at].kind == OFFER_PART && is_same(before->items[at].parent, contract)) {
-            return 1;
-        }
-    }
-    return 0;
-}
-
 static int is_part_new(const comparison *compared, const offer *held) {
     if (offers_own(compared->before, OFFER_PART, held->key)) {
         return 0;
     }
     return offers_own(compared->before, OFFER_SHAPE, held->parent) ||
            (found_offer(compared->now, OFFER_CONTRACT, held->parent) != NULL &&
-            has_functions(compared->before, held->parent));
+            found_offer(compared->before, OFFER_CONTRACT, held->parent) != NULL);
 }
 
 static int is_new(const comparison *compared, size_t at) {
@@ -321,7 +312,43 @@ static int is_new(const comparison *compared, size_t at) {
     }
 }
 
-new_offer_list novelty_between(const offer_set *before, const offer_set *now) {
+static int is_asked_for(const new_offer_list *asked, const char *key) {
+    for (size_t at = 0; at < asked->count; at++) {
+        if (is_same(asked->items[at].key, key)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int is_carried(const comparison *compared, const offer *held, const new_offer_list *asked) {
+    int is_inside = held->kind == OFFER_SHAPE || held->kind == OFFER_PART;
+    const char *shape = held->kind == OFFER_PART ? held->parent : held->key;
+    return is_inside && held->is_asked && !is_asked_for(asked, held->key) && !is_copied(compared->now, held) &&
+           !offers_own(compared->before, held->kind, held->key) && known_former(compared, shape) == NULL;
+}
+
+/** The contract whose text tells of the shape, or else the header it stands in. */
+static const char *carrier_of(const offer_set *now, const offer *held) {
+    for (size_t at = 0; at < now->count && held->kind == OFFER_SHAPE; at++) {
+        if (is_same(now->items[at].key, held->key) && now->items[at].contract[0] != '\0') {
+            return now->items[at].contract;
+        }
+    }
+    return held->kind == OFFER_SHAPE ? held->place : held->parent;
+}
+
+static void append_carried(carried_offer_list *into, const offer_set *now, const offer *held) {
+    for (size_t at = 0; at < into->count; at++) {
+        if (is_same(into->items[at].key, held->key)) {
+            return;
+        }
+    }
+    into->items = memory_grown(into->items, into->count + 1, sizeof *into->items);
+    into->items[into->count++] = (carried_offer){held->key, carrier_of(now, held)};
+}
+
+new_offer_list novelty_between(const offer_set *before, const offer_set *now, carried_offer_list *carried) {
     comparison compared = {before, now, calloc(before->count + 1, 1), NULL, calloc(now->count + 1, 1), {0}};
     compared.former = calloc(now->count + 1, sizeof *compared.former);
     new_offer_list found = {0};
@@ -339,6 +366,11 @@ new_offer_list novelty_between(const offer_set *before, const offer_set *now) {
     }
     for (size_t at = 0; at < declared.count; at++) {
         append_new(&found, declared.items[at].place, declared.items[at].key);
+    }
+    for (size_t at = 0; at < now->count && carried != NULL; at++) {
+        if (is_carried(&compared, &now->items[at], &found)) {
+            append_carried(carried, now, &now->items[at]);
+        }
     }
     free(declared.items);
     list_release(&compared.new_symbols);

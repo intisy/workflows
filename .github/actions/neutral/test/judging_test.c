@@ -158,7 +158,8 @@ static const user_case USERS[] = {
     {"two that serve different things", "serves rival\nused core_tiers use.c\n", NULL},
     {"two that serve one thing", "serves acmebot\nused core_tiers use.c\n", "do not serve different things"},
     {"two that share one of several", "serves rival acmebot\nused core_tiers use.c\n", "do not serve different things"},
-    {"two that serve one thing under two names", "serves helper\nused core_tiers use.c\n", "do not serve different things"},
+    {"one that serves another name of an application", "serves helper\nused core_tiers use.c\n", "names.txt knows these applications: acmebot, rival"},
+    {"a file named after another name of what the other serves", "serves rival\nused core_tiers helper.c\n", "do not serve different things"},
     {"one that serves nothing and is no core repo", "serves nothing\nused core_tiers use.c\n", "only a core repo may serve nothing"},
     {"a file that does not name it", "serves rival\nused core_tiers other.c\n", "two/chat, line 2 of its .github/uses.txt: other.c does not name it"},
     {"a file that names it in a comment", "serves rival\nused core_tiers comment.c\n", "comment.c does not name it in code"},
@@ -184,11 +185,11 @@ static char *long_source(void) {
 static void counts_two_users_that_serve_different_things(void) {
     world held = world_with_tiers();
     char *longest = long_source();
-    write_lists(&held, "core letters helper\nsame acmebot helper\n", "");
     two_users_of(&held, "core_tiers", CALLS);
     user_put(&held, "two/chat", "other.c", "int main(void);\n");
     user_put(&held, "two/chat", "comment.c", "// core_tiers()\n");
     user_put(&held, "two/chat", "acmebot.c", CALLS);
+    user_put(&held, "two/chat", "helper.c", CALLS);
     user_put(&held, "two/chat", "use.py", "core_tiers()\n");
     user_put(&held, "two/chat", "long.c", longest);
     for (size_t at = 0; at < sizeof USERS / sizeof USERS[0]; at++) {
@@ -242,15 +243,22 @@ static void counts_neither_the_core_repo_nor_two_that_serve_nothing(void) {
     user_says(&held, "one/core", SAYS);
     user_says(&held, "two/core", SAYS);
     judged(&held, "do not serve different things", "two core repos that serve nothing");
+    user_put(&held, "two/core", "acmebot.c", CALLS);
+    user_says(&held, "two/core", "serves nothing\nused core_tiers acmebot.c\n");
+    judged(&held, "do not serve different things", "though the file of one is named after an application");
     user_says(&held, "two/core", "serves rival\nused core_tiers use.c\n");
     judged(&held, NULL, "one that serves nothing beside one that serves something");
     user_says(&held, "one/core", "serves nothing\n");
-    user_put(&held, "two/core", "acmebot.c", CALLS);
     user_says(&held, "two/core", "serves nothing\nused core_tiers use.c\nused core_tiers acmebot.c\n");
     judged(&held, "it has one, two/core", "one core repo whose two files tell different things");
     user_says(&held, "two/core", "serves rival\nused core_tiers use.c\n");
     user_says(&held, "Acme/Core", "serves acmebot\nused core_tiers use.c\n");
     judged(&held, "it has one, two/core", "the core repo itself, in other capitals");
+    char *whole = held.listing;
+    held.listing = text_joined("one/core\tfalse\tfalse\n", "", "two/core\tfalse\tfalse\nacme/other\tfalse\tfalse\n");
+    judged(&held, "GitHub lists no acme/core, which layers.txt calls a core repo", "a core repo under a name nobody knows here");
+    free(held.listing);
+    held.listing = whole;
     world_end(&held);
 }
 
@@ -318,6 +326,9 @@ static void refuses_lists_it_cannot_read(void) {
         char *path = text_joined(held.lists, "/", FILES[at]);
         remove(path);
         judged(&held, "cannot be read", "a list that is not there");
+        FILE *cut = fopen(path, "wb");
+        expect(cut != NULL && fwrite("# why\n\0", 1, 7, cut) == 7 && fclose(cut) == 0, "written");
+        judged(&held, "holds a NUL byte, behind which nobody would read it", FILES[at]);
         free(path);
         write_lists(&held, "", "");
     }
@@ -335,6 +346,100 @@ static void refuses_lists_it_cannot_read(void) {
     write_lists(&held, "", "");
     git(&held, "update-ref -d refs/remotes/origin/main");
     judged(&held, "knows no origin/main", "a checkout without main");
+    world_end(&held);
+}
+
+/** @implNote IBM037, whose letters are no ASCII, so that only what git keeps shows the name. */
+static void reads_what_is_committed(void) {
+    static const unsigned char HIDDEN[] = {0x61, 0x61, 0x40, 0x81, 0x83, 0x94, 0x85, 0x82, 0x96, 0xA3, 0x25};
+    world held = world_begun();
+    char *path = text_joined(held.repository, "/", "new.c");
+    put(&held, ".gitattributes", "new.c text working-tree-encoding=IBM037\n");
+    FILE *file = fopen(path, "wb");
+    expect(file != NULL && fwrite(HIDDEN, 1, sizeof HIDDEN, file) == sizeof HIDDEN && fclose(file) == 0, "written");
+    commit(&held);
+    judged(&held, "1 more 'acmebot' than on main", "a name the checkout holds in another encoding");
+    free(path);
+    world_end(&held);
+}
+
+static void reads_the_dependencies_that_are_committed(void) {
+    world held = world_begun();
+    char *path = text_joined(held.repository, "/", "repo.json");
+    put(&held, "repo.json", "{\"dependencies\": [\"git:9999\"]}\n");
+    commit(&held);
+    put(&held, ".gitattributes", "repo.json text working-tree-encoding=IBM037\n");
+    git(&held, "add .gitattributes");
+    git(&held, "commit -q -m encoded");
+    expect(remove(path) == 0, "removed");
+    git(&held, "checkout -q -- repo.json");
+    judged(&held, "repo.json: holds git:9999, which layers.txt places nowhere", "one the checkout holds in another encoding");
+    put(&held, ".gitattributes", "");
+    FILE *cut = fopen(path, "wb");
+    expect(cut != NULL && fwrite("{}\0\"git:9999\"", 1, 13, cut) == 13 && fclose(cut) == 0, "written");
+    judged(&held, "repo.json: cannot be read, so nothing says what the repo stands on", "one behind a NUL byte");
+    free(path);
+    world_end(&held);
+}
+
+static void judges_a_folder_of_the_name_the_program_is_checked_out_as(void) {
+    world held = world_begun();
+    put(&held, ".neutral/x.md", "acmebot\n");
+    commit(&held);
+    judged(&held, ".neutral/x.md:1 holds 'acmebot'", "a name in a folder called .neutral");
+    world_end(&held);
+}
+
+static void refuses_a_module_its_settings_hide(void) {
+    world held = world_begun();
+    put(&held, ".gitmodules", "[submodule \"module\"]\n\tpath = module\n\turl = ../module\n\tignore = all\n");
+    commit(&held);
+    git(&held, "update-index --add --cacheinfo 160000,1111111111111111111111111111111111111111,module");
+    git(&held, "commit -q -m module");
+    make_folder_for(held.repository, "module/");
+    judged(&held, "module: cannot be read", "a repo inside the repo that is to be ignored");
+    world_end(&held);
+}
+
+static void refuses_a_rendered_text_somebody_wrote(void) {
+    world held = world_begun();
+    put(&held, ".gitignore", "README.md\n");
+    put(&held, "README.md", "acmebot\n");
+    judged(&held, NULL, "one that is ignored and stays here");
+    commit(&held);
+    git(&held, "add -f README.md");
+    git(&held, "commit -q -m readme");
+    judged(&held, "README.md: is committed though the repo ignores it", "one committed all the same");
+    git(&held, "update-ref refs/remotes/origin/main HEAD~1");
+    judged_strictly(&held, NULL, "the commit that renders it on main");
+    promote(&held);
+    judged_strictly(&held, NULL, "the same once it is main");
+    put(&held, "other.c", "int main(void);\n");
+    commit(&held);
+    judged_strictly(&held, NULL, "a commit that leaves it alone");
+    put(&held, "README.md", "acmebot rival\n");
+    git(&held, "commit -q -a -m both");
+    judged_strictly(&held, "README.md: is committed though the repo ignores it", "one that writes more than it");
+    world_end(&held);
+}
+
+static void says_what_nobody_is_asked_for(void) {
+    static const char NOTICE[] = "::notice title=neutral::layers.txt has no `functions` or `members` line for acme/core";
+    world held = world_begun();
+    two_users_of(&held, "a.words", "open(\"a.words\");\n");
+    judged_saying(&held, "nothing refused", "a repo with a line for what it offers");
+    put(&held, "words.contracts", "made-contracts 1\ncontract a.words 1\ndefinition words 1\noperation words count status\n"
+                                  "struct words word sized 1\nmember text text none - - -\nend 6\n");
+    judged_saying(&held, "new with 'a.words', which nobody is asked for by itself: words, word", "the tables of a new contract");
+    judged_saying(&held, "new with 'word', which nobody is asked for by itself: text", "and what stands in them");
+    char *layers = text_joined(held.lists, "/", "layers.txt");
+    text bytes = {0};
+    file_read(layers, &bytes);
+    memcpy(strstr(bytes.bytes, "functions acme/core"), "functions acme/cor ", 19);
+    write_to(held.lists, "layers.txt", bytes.bytes);
+    judged_saying(&held, NOTICE, "a core repo whose headers nobody reads");
+    text_release(&bytes);
+    free(layers);
     world_end(&held);
 }
 
@@ -359,6 +464,8 @@ static const way_case WAYS[] = {
     {"an operation without its table", "a_table.settle", "", "held.settle();\n", "use.c does not name it"},
     {"a table without the operation", "a_table.settle", "", "held(a_table);\n", "use.c does not name it"},
     {"an operation with the id of its contract", "a_table.settle", " of a.table", "open(\"a.table\").settle();\n", NULL},
+    {"an operation with the id of a contract that does not offer it", "a_table.settle", " of a.words", "open(\"a.words\").settle();\n",
+     "use.c does not name it in code, and no text says that a.words offers it"},
     {"an operation with the id told and not named", "a_table.settle", " of a.table", "open(\"a.tables\").settle();\n", "use.c does not name it"},
     {"an operation beside an empty string", "a_table.settle", "", "open(\"\").settle();\n", "use.c does not name it"},
     {"an operation with the id named and not told", "a_table.settle", "", "open(\"a.table\").settle();\n", "use.c does not name it"},
@@ -367,8 +474,11 @@ static const way_case WAYS[] = {
 static void takes_an_operation_named_with_what_it_stands_in(void) {
     world held = world_begun();
     put(&held, "include/table.h", TABLE_OF(""));
+    put(&held, "table.contracts", TEXT_BEGINS "contract a.table 1\ndefinition a_table 1\noperation a_table get status\nend 4\n");
     promote(&held);
     put(&held, "include/table.h", TABLE_OF(SETTLE));
+    put(&held, "table.contracts", TEXT_BEGINS "contract a.table 1\ndefinition a_table 2\noperation a_table get status\n"
+                                              "operation a_table settle status\nend 5\n");
     for (size_t at = 0; at < sizeof WAYS / sizeof WAYS[0]; at++) {
         two_users_of(&held, WAYS[at].part, WAYS[at].bytes);
         char *one = formatted("serves acmebot\nused %s use.c%s\n", WAYS[at].part, WAYS[at].contract);
@@ -698,7 +808,8 @@ static void takes_a_text_of_some_contracts(void) {
 #define SETTLING "static int settled(const a_table *held) {\n    return held->settle();\n}\n"
 #define REGISTERING "int frame_register(void) {\n    return settled(table());\n}\n"
 #define IDLE "int frame_register(void) {\n    return 1;\n}\n"
-#define INCLUDES "#include \"program/frame.h\"\n"
+#define INCLUDES "#include \"program/frame.h\"\n" STARTS
+#define STARTS "int main(void) {\n    return frame_register();\n}\n"
 
 /** A checkout whose frame alone calls the operation its table has more, and gives a function to whoever links it. */
 static world framed_world(void) {
@@ -714,7 +825,7 @@ static world framed_world(void) {
 
 static void takes_a_part_two_use_through_the_core_repo(void) {
     world held = framed_world();
-    judged_saying(&held, "'a_table.settle' is new and passes: frame_register of program/frame.c names it, and one/loader and two/chat include program/frame.h",
+    judged_saying(&held, "'a_table.settle' is new and passes: frame_register of program/frame.c names it, and one/loader and two/chat include program/frame.h and name that function",
                   "an operation two use through a function of the core repo");
     commit(&held);
     judged(&held, NULL, "and once committed");
@@ -736,6 +847,13 @@ static const core_case BROKEN[] = {
     {"a function that names it in a comment", "program/frame.c", "int frame_register(void) {\n    return 1; /* a_table settle */\n}\n"},
     {"a function of the file alone", "program/frame.c", SETTLING "static " REGISTERING},
     {"a file that has no body of it", "program/frame.c", SETTLING "int frame_register(void);\nint other(void) {\n    return frame_register() + settled(table());\n}\n"},
+    {"a function that asks for the size of it alone", "program/frame.c",
+     "int frame_register(void) {\n    a_table *held = table();\n    return sizeof(held->settle()) + sizeof held->settle;\n}\n"},
+    {"a function with a variable of its name", "program/frame.c",
+     "int frame_register(void) {\n    int a_table = 1;\n    return a_table + held()->settle();\n}\n"},
+    {"a function with a pointer of its name", "program/frame.c",
+     "int frame_register(void) {\n    char *a_table = NULL;\n    return other(a_table)->settle();\n}\n"},
+    {"a function that takes one of its name", "program/frame.c", "int frame_register(int a_table) {\n    return held(a_table)->settle();\n}\n"},
     {"a header that does not declare it", "program/frame.h", "int frame_other(void);\n"},
     {"a header that declares it in a comment", "program/frame.h", "/* int frame_register(void); */\n"},
     {"a header that keeps it to each file", "program/frame.h", "static int frame_register(void);\n"},
@@ -758,6 +876,30 @@ static void refuses_a_way_through_that_is_not_there(void) {
     taken_out(&held, "program/step.c");
     put(&held, "test/frame.c", SETTLING REGISTERING);
     judged(&held, "offers 'a_table.settle'", "a file of the tests");
+    put(&held, "tools/frame.c", SETTLING REGISTERING);
+    judged(&held, "offers 'a_table.settle'", "a second body of it in another folder than the header's");
+    world_end(&held);
+}
+
+/** A function nobody asked for passes neither by itself nor by one beside it that no user of the header names. */
+static void takes_only_what_the_users_come_to(void) {
+    world held = framed_world();
+    git(&held, "checkout -q -- include/table.h");
+    put(&held, "include/core.h", TIERS);
+    put(&held, "program/frame.h", "int frame_register(void);\nint core_tiers(void);\n");
+    put(&held, "program/frame.c", IDLE "int core_tiers(void) {\n    return core_tiers();\n}\n");
+    judged(&held, "offers 'core_tiers'", "a new function the header declares too");
+    two_users_of(&held, "program/frame.h", INCLUDES "int more = core_tiers();\n");
+    judged(&held, "offers 'core_tiers'", "nor where the users call it and say only that they include the header");
+    two_users_of(&held, "program/frame.h", INCLUDES);
+    put(&held, "program/frame.h", "int frame_register(void);\nint frame_unused(void);\n");
+    put(&held, "program/frame.c", IDLE "int frame_unused(void) {\n    return core_tiers();\n}\n");
+    judged(&held, "offers 'core_tiers'", "one called by a function of the header that nobody names");
+    judged(&held, "frame_unused of program/frame.c names it, but of two different users of that function by program/frame.h it has none",
+           "and it says by which function it would");
+    judged(&held, "use.c does not both include it and name frame_unused in code", "and what each line lacks");
+    put(&held, "program/frame.c", "int frame_register(void) {\n    return core_tiers();\n}\n");
+    judged(&held, NULL, "one called by the function they name");
     world_end(&held);
 }
 
@@ -769,12 +911,17 @@ static void asks_two_users_of_the_header(void) {
         {"a string in place of the include", "serves rival\nused program/frame.h string.c\n", "offers 'a_table.settle'"},
         {"another header of the same name", "serves rival\nused program/frame.h other.c\n", "offers 'a_table.settle'"},
         {"the function in place of the header", "serves rival\nused frame_register use.c\n", "offers 'a_table.settle'"},
+        {"a header included without a use of the function", "serves rival\nused program/frame.h idle.c\n", "offers 'a_table.settle'"},
+        {"a use of the function without the header", "serves rival\nused program/frame.h start.c\n", "offers 'a_table.settle'"},
+        {"the header in one file and the function in the other", "serves rival\nused program/frame.h idle.c+start.c\n", NULL},
         {"a header two different ones include", "serves rival\nused program/frame.h use.c\n", NULL},
     };
     world held = framed_world();
-    user_put(&held, "two/chat", "comment.c", "// #include \"program/frame.h\"\nint frame_register(void);\n");
-    user_put(&held, "two/chat", "string.c", "say(\"program/frame.h\");\n");
-    user_put(&held, "two/chat", "other.c", "#include \"other/frame.h\"\n");
+    user_put(&held, "two/chat", "comment.c", "// #include \"program/frame.h\"\n" STARTS);
+    user_put(&held, "two/chat", "string.c", "say(\"program/frame.h\");\n" STARTS);
+    user_put(&held, "two/chat", "other.c", "#include \"other/frame.h\"\n" STARTS);
+    user_put(&held, "two/chat", "idle.c", "#include \"program/frame.h\"\n// frame_register()\n");
+    user_put(&held, "two/chat", "start.c", STARTS);
     for (size_t at = 0; at < sizeof CASES / sizeof CASES[0]; at++) {
         user_says(&held, "two/chat", CASES[at].says);
         judged(&held, CASES[at].wanted, CASES[at].what);
@@ -788,11 +935,15 @@ static void takes_no_header_of_what_is_offered(void) {
     write_lists(&held, "", "functions acme/core offered/\n");
     taken_out(&held, "program/frame.h");
     for (size_t at = 0; at < sizeof HEADERS / sizeof HEADERS[0]; at++) {
-        char *includes = formatted("#include \"%s\"\n", HEADERS[at]);
+        char *includes = formatted("#include \"%s\"\n" STARTS, HEADERS[at]);
+        char *beside = text_joined(HEADERS[at], "", ".frame.c");
         put(&held, HEADERS[at], "int frame_register(void);\n");
+        put(&held, beside, SETTLING REGISTERING);
         two_users_of(&held, HEADERS[at], includes);
         judged(&held, "offers 'a_table.settle'", HEADERS[at]);
         taken_out(&held, HEADERS[at]);
+        taken_out(&held, beside);
+        free(beside);
         free(includes);
     }
     world_end(&held);
@@ -820,6 +971,12 @@ void judging_test(void) {
     reads_paths_that_look_like_an_answer_of_git();
     refuses_what_it_cannot_read();
     refuses_a_dependency_above();
+    reads_what_is_committed();
+    reads_the_dependencies_that_are_committed();
+    judges_a_folder_of_the_name_the_program_is_checked_out_as();
+    refuses_a_module_its_settings_hide();
+    refuses_a_rendered_text_somebody_wrote();
+    says_what_nobody_is_asked_for();
     asks_who_uses_what_is_offered_anew();
     counts_two_users_that_serve_different_things();
     refuses_a_uses_file_longer_than_anybody_writes();
@@ -839,6 +996,7 @@ void judging_test(void) {
     takes_a_text_of_some_contracts();
     takes_a_part_two_use_through_the_core_repo();
     refuses_a_way_through_that_is_not_there();
+    takes_only_what_the_users_come_to();
     asks_two_users_of_the_header();
     takes_no_header_of_what_is_offered();
     takes_a_contract_and_what_belongs_to_it_through_the_core_repo();

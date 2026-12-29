@@ -16,8 +16,11 @@ typedef struct {
     char *shown;
     text_list parts;
     text_list excuses;
-    /** The first name in the list that means the same application, itself for most. */
+    /** The first name of the `same` line it stands in, itself where no line holds it. */
     size_t meaning;
+    int is_joined;
+    /** Whether a `same` line begins with it, which declares an application. */
+    int is_application;
 } name;
 
 typedef struct {
@@ -44,6 +47,12 @@ int names_read(const char *path, const text_list *layers, name_list *into);
  * the name of a layer, which tells no application.
  */
 size_t names_place(const name_list *names, const char *written);
+
+/** The same for a name that a `same` line begins with, which is what declares an application. */
+size_t names_application(const name_list *names, const char *written);
+
+/** All of those, for a message; the caller frees it. */
+char *names_applications(const name_list *names);
 
 void names_release(name_list *released);
 

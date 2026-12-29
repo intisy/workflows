@@ -57,8 +57,17 @@ enum {
 /** Where the name of a part begins in what stands in something, as in `table.operation`; NULL for a part that stands alone. */
 const char *part_within(const char *key);
 
+/** What a line has to show of its part. */
+typedef struct {
+    unsigned kinds;
+    /** The contracts that offer the part, one of which `of <contract>` has to tell; NULL where nobody can know them yet. */
+    const text_list *contracts;
+    /** For a header the function of it the files name too, NULL for any. */
+    const char *function;
+} asked_use;
+
 /** Why the files of a line do not show, at the ref, that they use its part; NULL when they do. The caller frees it. */
-char *users_why_not(const using_repo *user, const used_part *part, const char *reference, unsigned kinds);
+char *users_why_not(const using_repo *user, const used_part *part, const char *reference, const asked_use *asked);
 
 /** Whether any repo says it uses the part, true or not. */
 int users_name(const user_list *users, const char *key);
@@ -71,7 +80,7 @@ typedef struct {
 } two_users;
 
 /** Looks among all but `core`, whose part it is. */
-two_users users_of(user_list *users, const char *core, const char *key, unsigned kinds);
+two_users users_of(user_list *users, const char *core, const char *key, const asked_use *asked);
 void two_users_release(two_users *released);
 
 /** Says of each repo that could not be read why, since it may be one that is missing. */

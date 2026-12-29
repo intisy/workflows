@@ -120,24 +120,25 @@ static int refuse_line(const using_repo *user, const used_part *part, const char
     return 0;
 }
 
-static int judge_landed_line(const using_repo *user, const used_part *part, unsigned kinds) {
-    if (kinds == 0) {
+static int judge_landed_line(const using_repo *user, const used_part *part, const asked_use *asked) {
+    if (asked->kinds == 0) {
         return refuse_line(user, part, "no core repo offers that on its development or its main",
                            "take the line out, or tell `at <branch>` while the part has not landed");
     }
-    char *why = users_why_not(user, part, user->tip, kinds);
+    char *why = users_why_not(user, part, user->tip, asked);
     int is_so = why == NULL || refuse_line(user, part, why, "name the file that uses it now, or take the line out");
     free(why);
     return is_so;
 }
 
-static int judge_waiting_line(using_repo *user, const used_part *part, unsigned kinds) {
+static int judge_waiting_line(using_repo *user, const used_part *part, const asked_use *asked) {
     static const char TAKE_OUT[] = "take `at <branch>` out of the line";
     char *reference = foreign_branch(&user->repo, part->branch);
     if (reference == NULL) {
         return refuse_line(user, part, "its branch is gone or cannot be fetched", TAKE_OUT);
     }
-    unsigned looked_for = kinds == 0 ? PART_ANY : kinds;
+    static const asked_use UNKNOWN = {PART_ANY, NULL, NULL};
+    const asked_use *looked_for = asked->kinds == 0 ? &UNKNOWN : asked;
     char *why = users_why_not(user, part, reference, looked_for);
     char *why_not_before = users_why_not(user, part, user->tip, looked_for);
     landing landed = foreign_landing(&user->repo, part->branch);
@@ -163,8 +164,10 @@ static int judge_user(using_repo *user, const core_offers *cores) {
     }
     for (size_t at = 0; at < user->uses.count && user->state == USER_READ; at++) {
         const used_part *part = &user->uses.parts[at];
-        unsigned kinds = kinds_offered(cores, part->part);
-        is_so &= part->branch[0] == '\0' ? judge_landed_line(user, part, kinds) : judge_waiting_line(user, part, kinds);
+        text_list contracts = passing_contracts(&cores->offers, part->part);
+        asked_use asked = {kinds_offered(cores, part->part), &contracts, NULL};
+        is_so &= part->branch[0] == '\0' ? judge_landed_line(user, part, &asked) : judge_waiting_line(user, part, &asked);
+        list_release(&contracts);
     }
     return is_so;
 }

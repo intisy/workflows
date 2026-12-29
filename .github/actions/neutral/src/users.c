@@ -31,7 +31,7 @@ static void add_repo(user_list *users, const char *place) {
 }
 
 /** Takes a line of the listing, and notes in `is_seen` which organization it is of; 0 for a line that is none. */
-static int take_listed(user_list *users, const text_list *line, char *is_seen) {
+static int take_listed(user_list *users, const text_list *line, char *is_seen, text_list *listed) {
     const text_list *looked = &users->lists->layers.looked;
     if (line->count != 3 || !is_repo_name(line->items[0]) || !is_yes_or_no(line->items[1]) || !is_yes_or_no(line->items[2])) {
         return 0;
@@ -39,6 +39,7 @@ static int take_listed(user_list *users, const text_list *line, char *is_seen) {
     for (size_t at = 0; at < looked->count; at++) {
         if (owner_is(line->items[0], looked->items[at])) {
             is_seen[at] = 1;
+            list_append(listed, line->items[0], strlen(line->items[0]));
             if (strcmp(line->items[1], "false") == 0 && strcmp(line->items[2], "false") == 0) {
                 add_repo(users, line->items[0]);
             }
@@ -48,16 +49,48 @@ static int take_listed(user_list *users, const text_list *line, char *is_seen) {
     return 0;
 }
 
+static int is_listed(const text_list *listed, const char *place) {
+    for (size_t at = 0; at < listed->count; at++) {
+        if (is_same_name(listed->items[at], place)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int is_looked_in(const text_list *looked, const char *place) {
+    for (size_t at = 0; at < looked->count; at++) {
+        if (owner_is(place, looked->items[at])) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/** Whether each core repo still has the name layers.txt gives it, since under another it would pass for a user of itself. */
+static int are_cores_listed(const layer_map *layers, const text_list *listed) {
+    int is_each = 1;
+    for (size_t at = 0; at < layers->repo_count; at++) {
+        const layered_repo *repo = &layers->repos[at];
+        if (repo->is_core && is_looked_in(&layers->looked, repo->place) && !is_listed(listed, repo->place)) {
+            say("GitHub lists no %s, which layers.txt calls a core repo. Fix: give its line the name it has now", repo->place);
+            is_each = 0;
+        }
+    }
+    return is_each;
+}
+
 static int read_listing(user_list *users) {
     const text_list *looked = &users->lists->layers.looked;
     text held = {0};
     int is_sound = file_read(users->listing, &held) == FILE_READ;
     text_list lines = text_lines(held.bytes);
+    text_list listed = {0};
     char *is_seen = memory_grown(NULL, looked->count + 1, 1);
     memset(is_seen, 0, looked->count + 1);
     for (size_t at = 0; at < lines.count && is_sound; at++) {
         text_list line = line_words(lines.items[at]);
-        is_sound = line.count == 0 || take_listed(users, &line, is_seen);
+        is_sound = line.count == 0 || take_listed(users, &line, is_seen, &listed);
         list_release(&line);
     }
     for (size_t at = 0; at < looked->count && is_sound; at++) {
@@ -66,11 +99,13 @@ static int read_listing(user_list *users) {
             is_sound = 0;
         }
     }
+    is_sound = is_sound && are_cores_listed(&users->lists->layers, &listed);
     if (!is_sound) {
         say("nobody can tell which repos may use a part, so nothing new passes. Fix: run this job again; when it stays so, mend "
-            "the `look` lines of layers.txt");
+            "layers.txt");
     }
     free(is_seen);
+    list_release(&listed);
     list_release(&lines);
     text_release(&held);
     return is_sound;
@@ -213,9 +248,14 @@ static int is_whole_named(const source_files *files, const char *whole) {
     return is_in_any(files, code_names, whole) || (strchr(whole, '.') != NULL && is_in_any(files, code_holds_text, whole));
 }
 
-static int is_used_by_name(const source_files *files, const used_part *part, unsigned kinds) {
+/** Whether the contract a line tells is one the part stands in, as far as anybody can know. */
+static int is_contract_of(const used_part *part, const asked_use *asked) {
+    return asked->contracts == NULL || list_holds(asked->contracts, part->contract);
+}
+
+static int is_used_by_name(const source_files *files, const used_part *part, const asked_use *asked) {
     const char *within = part_within(part->part);
-    int is_contract_named = (kinds & PART_SHAPE) != 0 && part->contract[0] != '\0' &&
+    int is_contract_named = (asked->kinds & PART_SHAPE) != 0 && part->contract[0] != '\0' && is_contract_of(part, asked) &&
                             is_in_any(files, code_holds_text, part->contract);
     if (within == NULL) {
         return is_contract_named || is_in_any(files, code_names, part->part);
@@ -226,24 +266,33 @@ static int is_used_by_name(const source_files *files, const used_part *part, uns
     return is_used;
 }
 
-static int is_used_in(const source_files *files, const used_part *part, unsigned kinds) {
-    return ((kinds & PART_HEADER) != 0 && is_in_any(files, code_includes, part->part)) ||
-           ((kinds & PART_CONTRACT) != 0 && is_in_any(files, code_holds_text, part->part)) ||
-           ((kinds & (PART_NAME | PART_SHAPE)) != 0 && is_used_by_name(files, part, kinds));
+static int is_used_in(const source_files *files, const used_part *part, const asked_use *asked) {
+    return ((asked->kinds & PART_HEADER) != 0 && is_in_any(files, code_includes, part->part) &&
+            (asked->function == NULL || is_in_any(files, code_names, asked->function))) ||
+           ((asked->kinds & PART_CONTRACT) != 0 && is_in_any(files, code_holds_text, part->part)) ||
+           ((asked->kinds & (PART_NAME | PART_SHAPE)) != 0 && is_used_by_name(files, part, asked));
 }
 
-static const char *way_of_use(unsigned kinds) {
-    return kinds == PART_HEADER     ? "does not include it"
-           : kinds == PART_CONTRACT ? "does not hold its id as a string"
-                                    : "does not name it in code";
+/** What the files do not show, which the caller frees. */
+static char *way_of_use(const used_part *part, const asked_use *asked) {
+    if (asked->kinds == PART_HEADER) {
+        return asked->function == NULL ? text_formatted("does not include it")
+                                       : text_formatted("does not both include it and name %s in code", asked->function);
+    }
+    if (part->contract[0] != '\0' && !is_contract_of(part, asked)) {
+        return text_formatted("does not name it in code, and no text says that %s offers it", part->contract);
+    }
+    return text_formatted(asked->kinds == PART_CONTRACT ? "does not hold its id as a string" : "does not name it in code");
 }
 
-char *users_why_not(const using_repo *user, const used_part *part, const char *reference, unsigned kinds) {
+char *users_why_not(const using_repo *user, const used_part *part, const char *reference, const asked_use *asked) {
     source_files files = {0};
     char *why = read_sources(user, part, reference, &files);
-    if (why == NULL && !is_used_in(&files, part, kinds)) {
+    if (why == NULL && !is_used_in(&files, part, asked)) {
         char *paths = words_joined(&part->files, 0, part->files.count, "+");
-        why = text_formatted("%s %s", paths, way_of_use(kinds));
+        char *missing = way_of_use(part, asked);
+        why = text_formatted("%s %s", paths, missing);
+        free(missing);
         free(paths);
     }
     sources_release(&files);
@@ -251,13 +300,13 @@ char *users_why_not(const using_repo *user, const used_part *part, const char *r
 }
 
 /** The same for the ref the line tells, its branch or the one its uses.txt stands on. */
-static char *why_not_a_user(using_repo *user, const used_part *part, unsigned kinds) {
+static char *why_not_a_user(using_repo *user, const used_part *part, const asked_use *asked) {
     if (part->branch[0] == '\0') {
-        return users_why_not(user, part, user->tip, kinds);
+        return users_why_not(user, part, user->tip, asked);
     }
     char *reference = foreign_branch(&user->repo, part->branch);
     char *why = reference == NULL ? text_formatted("its branch %s is gone or cannot be fetched", part->branch)
-                                  : users_why_not(user, part, reference, kinds);
+                                  : users_why_not(user, part, reference, asked);
     free(reference);
     return why;
 }
@@ -286,13 +335,12 @@ static text_list things_served(const name_list *names, const using_repo *user, c
     return served;
 }
 
-/** @implNote Two that serve nothing are not known to be different, so one of the two has to serve something. */
 static int are_different(const text_list *one, const text_list *other) {
     int is_any_shared = 0;
     for (size_t at = 0; at < one->count && !is_any_shared; at++) {
         is_any_shared = list_holds(other, one->items[at]);
     }
-    return !is_any_shared && one->count + other->count > 0;
+    return !is_any_shared;
 }
 
 /** The users found so far, each with what it serves. */
@@ -302,10 +350,15 @@ typedef struct {
     size_t count;
 } found_users;
 
+/** @implNote What a file's path of a core repo tells is no vendor it serves, so two that say they serve nothing stay alike. */
+static int serve_both_nothing(const using_repo *one, const using_repo *other) {
+    return one->uses.serves_nothing && other->uses.serves_nothing;
+}
+
 /** Takes the user, and tells whether it and one before it are two different ones. */
 static void take_user(found_users *found, const using_repo *user, text_list served, two_users *into) {
     for (size_t at = 0; at < found->count && into->found < 2; at++) {
-        if (found->repos[at] != user && are_different(&found->served[at], &served)) {
+        if (!serve_both_nothing(found->repos[at], user) && are_different(&found->served[at], &served)) {
             *into = (two_users){2, {found->repos[at], user}, into->short_of};
         }
     }
@@ -325,13 +378,13 @@ static void fall_short(two_users *into, const using_repo *user, size_t line, con
     free(told);
 }
 
-static void take_line(const user_list *users, using_repo *user, const used_part *part, unsigned kinds, found_users *found,
+static void take_line(const user_list *users, using_repo *user, const used_part *part, const asked_use *asked, found_users *found,
                       two_users *into) {
     if (user->uses.serves_nothing && !user->is_core) {
         fall_short(into, user, part->line, "only a core repo may serve nothing and count, so it has to say whom it serves");
         return;
     }
-    char *why = why_not_a_user(user, part, kinds);
+    char *why = why_not_a_user(user, part, asked);
     if (why == NULL) {
         take_user(found, user, things_served(&users->lists->names, user, part), into);
     } else {
@@ -351,14 +404,14 @@ int users_name(const user_list *users, const char *key) {
     return 0;
 }
 
-two_users users_of(user_list *users, const char *core, const char *key, unsigned kinds) {
+two_users users_of(user_list *users, const char *core, const char *key, const asked_use *asked) {
     two_users two = {0};
     found_users found = {0};
     for (size_t at = 0; at < users->count && two.found < 2; at++) {
         using_repo *user = &users->repos[at];
         for (size_t line = 0; line < user->uses.count && user->state == USER_READ && !is_same_name(user->place, core); line++) {
             if (strcmp(user->uses.parts[line].part, key) == 0) {
-                take_line(users, user, &user->uses.parts[line], kinds, &found, &two);
+                take_line(users, user, &user->uses.parts[line], asked, &found, &two);
             }
         }
     }

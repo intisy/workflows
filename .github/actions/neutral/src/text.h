@@ -57,6 +57,9 @@ int is_repo_name(const char *name);
 /** Whether a path is one inside of a repo that can be printed and asked git for: no blank, no quote, no `..`, nothing below a blank. */
 int is_plain_path(const char *path);
 
+/** Whether a byte of it is NUL, which would end it early for whoever reads it as a text. */
+int text_holds_nul(const text *held);
+
 int starts_with(const char *whole, const char *start);
 int ends_with(const char *whole, const char *end);
 

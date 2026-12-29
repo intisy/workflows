@@ -17,7 +17,7 @@
 static const char NAMES[] = "layer letters acmebot unless lantern\nlayer letters wide-ox\nlayer letters plume.dev\n"
                             "layer words zub* unless partition\nlayer words tonal unless codec\nlayer words made model\n"
                             "layer letters layer\nbelow letters below\n"
-                            "same acmebot tonal\nsame tonal made-model\n";
+                            "same acmebot tonal made-model\nsame wide-ox\n";
 
 static name_list names_of(const char *folder, const char *bytes, int *is_read) {
     text_list layers = {0};
@@ -62,8 +62,8 @@ static void finds_names_in_every_spelling(const name_list *names) {
 
 static void joins_names_that_mean_the_same(const name_list *names) {
     size_t first = names_place(names, "acmebot");
-    expect(names->items[names_place(names, "tonal")].meaning == names->items[first].meaning, "two names of one line");
-    expect(names->items[names_place(names, "made-model")].meaning == names->items[first].meaning, "and one more by a second line");
+    expect(names->items[names_place(names, "tonal")].meaning == names->items[first].meaning, "a name of the line");
+    expect(names->items[names_place(names, "made-model")].meaning == names->items[first].meaning, "and one more of it");
     expect(names->items[names_place(names, "wide-ox")].meaning != names->items[first].meaning, "but no other");
     expect(names_place(names, "layer") == names->count && names_place(names, "gone") == names->count,
            "a layer and a word of no line are no application");
@@ -71,8 +71,8 @@ static void joins_names_that_mean_the_same(const name_list *names) {
 
 static void refuses_a_list_with_a_bad_line(const char *folder) {
     static const char *const BAD[] = {"", "# none\n", "layer letters\n", "layer letters acmebot\nother letters rival\n",
-                                      "layer letters acmebot\nallow acme/core 1 acmebot because it is late\n", "layer letters acmebot\nsame acmebot\n",
-                                      "layer letters acmebot\nsame acmebot rival\n", "layer letters acmebot\nlayer letters layer\nsame acmebot layer\n"};
+                                      "layer letters acmebot\nallow acme/core 1 acmebot because it is late\n", "layer letters acmebot\nsame\n",
+                                      "layer letters acmebot\nsame acmebot rival\n", "layer letters acmebot\nlayer letters rival\nsame acmebot\nsame rival acmebot\n", "layer letters acmebot\nlayer letters layer\nsame acmebot layer\n"};
     for (size_t at = 0; at < sizeof BAD / sizeof BAD[0]; at++) {
         int is_read = 1;
         name_list names = names_of(folder, BAD[at], &is_read);
@@ -110,7 +110,7 @@ typedef struct {
 
 static const uses_case USES[] = {
     {"serves acmebot\n", NULL},
-    {"# why\n\nserves acmebot made-model\r\nused a_b src/a.c+src/b.ts of a.words.1 at feature/x-1\r\n", NULL},
+    {"# why\n\nserves acmebot wide-ox\r\nused a_b src/a.c+src/b.ts of a.words.1 at feature/x-1\r\n", NULL},
     {"serves nothing\nused a.words use.c at next\nused a.b use.c of a.words\n", NULL},
     {"", "no line `serves"},
     {"used a_b use.c\n", "no line `serves"},
@@ -118,6 +118,8 @@ static const uses_case USES[] = {
     {"serves acmebot\nserves acmebot\n", "line 2 is no single"},
     {"serves acmebto\n", "line 1 is no single"},
     {"serves layer\n", "line 1 is no single"},
+    {"serves tonal\n", "names.txt knows these applications: acmebot, wide-ox. A new one is one `same` line there"},
+    {"serves plume.dev\n", "names.txt knows these applications"},
     {"serves nothing acmebot\n", "line 1 is no single"},
     {"serves acmebot\nallow a_b use.c\n", "line 2 is neither"},
     {"serves acmebot\nused a_b\n", "line 2 is neither"},
@@ -364,6 +366,7 @@ static const change CHANGES[] = {
      {"", WORDS "definition brain 1\nof a.log 1\noperation brain think status\ncontract a.log 1\ndefinition log 1\noperation log put status\n",
       ""}, "brain "},
     {"the first record of a known id", {"", "", ID("a.facts", "")}, {"", "contract a.facts 1\nfunction facts bytes 0\n", ID("a.facts", "")}, ""},
+    {"the first function of a contract without one", {"", "contract a.facts 1\n", ""}, {"", "contract a.facts 1\nfunction facts bytes 0\n", ""}, "a.facts/facts "},
     {"a function more in a record", {"", "contract a.facts 1\nfunction facts bytes 0\n", ""},
      {"", "contract a.facts 1\nfunction facts bytes 0\nfunction tiers bytes 0\n", ""}, "a.facts/tiers "},
     {"an operation more in a header", {TABLE("words", COUNT), "", ""}, {TABLE("words", COUNT "int (*tier)(void);"), "", ""}, "words.tier "},
@@ -389,7 +392,7 @@ static void tells_what_is_new(void) {
     for (size_t at = 0; at < sizeof CHANGES / sizeof CHANGES[0]; at++) {
         offer_set before = offers_in(&CHANGES[at].before);
         offer_set now = offers_in(&CHANGES[at].now);
-        new_offer_list found = novelty_between(&before, &now);
+        new_offer_list found = novelty_between(&before, &now, NULL);
         text said = {0};
         text_append(&said, "", 0);
         for (size_t item = 0; item < found.count; item++) {

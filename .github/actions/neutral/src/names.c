@@ -341,6 +341,23 @@ static int is_told_by(const char *shown, const char *written) {
     return *shown == '\0' && *written == '\0';
 }
 
+size_t names_application(const name_list *names, const char *written) {
+    size_t at = names_place(names, written);
+    return at < names->count && names->items[at].is_application ? at : names->count;
+}
+
+char *names_applications(const name_list *names) {
+    text_list shown = {0};
+    for (size_t at = 0; at < names->count; at++) {
+        if (names->items[at].is_application) {
+            list_append(&shown, names->items[at].shown, strlen(names->items[at].shown));
+        }
+    }
+    char *joined = words_joined(&shown, 0, shown.count, ", ");
+    list_release(&shown);
+    return joined;
+}
+
 size_t names_place(const name_list *names, const char *written) {
     size_t at = 0;
     while (at < names->count && (names->items[at].is_layer || !is_told_by(names->items[at].shown, written))) {
@@ -353,24 +370,17 @@ static int is_same_line(const text_list *line) {
     return strcmp(line->items[0], "same") == 0;
 }
 
-/** Has every name that means what either of the two does mean one thing from now on. */
-static void join_meanings(name_list *names, size_t one, size_t other) {
-    size_t kept = names->items[one].meaning;
-    size_t left = names->items[other].meaning;
-    for (size_t at = 0; at < names->count; at++) {
-        names->items[at].meaning = names->items[at].meaning == left ? kept : names->items[at].meaning;
-    }
-}
-
-/** Reads `same <name> <name>...`, each a name of the list. */
+/** Reads `same <application> [<name>...]`, each a name of the list that no such line holds yet. */
 static int read_meaning(const text_list *line, name_list *into) {
-    size_t first = line->count < 3 ? into->count : names_place(into, line->items[1]);
+    size_t first = line->count < 2 ? into->count : names_place(into, line->items[1]);
     int is_sound = first < into->count;
-    for (size_t at = 2; at < line->count && is_sound; at++) {
-        size_t other = names_place(into, line->items[at]);
-        is_sound = other < into->count;
+    for (size_t at = 1; at < line->count && is_sound; at++) {
+        size_t place = names_place(into, line->items[at]);
+        is_sound = place < into->count && !into->items[place].is_joined;
         if (is_sound) {
-            join_meanings(into, first, other);
+            into->items[place].is_joined = 1;
+            into->items[place].is_application = place == first;
+            into->items[place].meaning = first;
         }
     }
     return is_sound;
@@ -384,7 +394,7 @@ static int read_meanings(const char *path, const text_list *lines, name_list *in
     for (size_t at = 0; at < lines->count; at++) {
         text_list line = line_words(lines->items[at]);
         if (line.count > 0 && is_same_line(&line) && !read_meaning(&line, into)) {
-            say("%s:%zu: not `same <name> <name>...`, each a name of this list and none that of a layer", path, at + 1);
+            say("%s:%zu: not `same <application> [<name>...]`, each a name of this list, none that of a layer and none told twice", path, at + 1);
             is_sound = 0;
         }
         list_release(&line);
@@ -397,6 +407,10 @@ int names_read(const char *path, const text_list *layers, name_list *into) {
     int is_sound = file_read(path, &held) == FILE_READ;
     if (!is_sound) {
         say("%s cannot be read", path);
+    }
+    if (is_sound && text_holds_nul(&held)) {
+        say("%s: holds a NUL byte, behind which nobody would read it", path);
+        is_sound = 0;
     }
     text_list lines = text_lines(held.bytes);
     for (size_t at = 0; at < lines.count; at++) {

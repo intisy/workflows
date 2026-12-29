@@ -101,6 +101,8 @@ static const line_case LINES[] = {
     {"a part that has not landed, for one that has not either", "serves acmebot\nused core_later new.c at next\n", NULL},
     {"a part that is there, for one that has not landed", "serves acmebot\nused core_read new.c at next\n", NULL},
     {"a branch whose file does not use it", "serves acmebot\nused core_later other.c at next\n", "other.c does not name it"},
+    {"a branch whose file shows an operation beside an empty string", "serves acmebot\nused a_table.later empty.c at next\n",
+     "empty.c does not name it"},
     {"a branch that is gone", "serves acmebot\nused core_read new.c at gone\n", "its branch is gone"},
     {"a branch that has landed", "serves acmebot\nused core_read use.c at landed\n", "its branch has landed"},
     {"a branch told where development uses it already", "serves acmebot\nused core_read use.c at next\n", "uses that without the branch already"},
@@ -119,6 +121,7 @@ static void judges_what_each_repo_says(void) {
     user_git(&held, "one/loader", "branch landed");
     user_git(&held, "one/loader", "checkout -q -b next");
     user_put(&held, "one/loader", "new.c", CALLS "int more = core_later();\n");
+    user_put(&held, "one/loader", "empty.c", "open(\"\").later();\n");
     user_git(&held, "one/loader", "checkout -q development");
     for (size_t at = 0; at < sizeof LINES / sizeof LINES[0]; at++) {
         user_says(&held, "one/loader", LINES[at].says);

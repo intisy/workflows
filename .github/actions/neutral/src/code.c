@@ -519,13 +519,6 @@ typedef struct {
     const char *directives;
 } sought_use;
 
-static int is_naming(const char *code, const function_body *body, const sought_use *sought) {
-    char *plain = plain_text(code + body->start, body->end - body->start);
-    int names_both = holds_name(plain, sought->whole) && (sought->part == NULL || holds_name(plain, sought->part));
-    free(plain);
-    return names_both;
-}
-
 /** Whether a line of the file defines the name as a macro, wherever that stands. */
 static int is_macro(const char *directives, const char *name) {
     for (const char *line = directives; line != NULL; line = strchr(line, '\n')) {
@@ -601,6 +594,76 @@ static int is_run(const char *code, const char *directives, size_t start, size_t
         free(name);
     }
     return is_kept;
+}
+
+/** Whether only the compiler reads what stands at `at`: `sizeof` and its like, with parentheses or without. */
+static int is_measured(const char *code, size_t start, size_t at) {
+    size_t before = before_blanks(code, at);
+    while (before > start && (is_member(code, before) || strchr("*&(", code[before - 1]) != NULL)) {
+        size_t holder = before - (code[before - 1] == '>' ? 2 : 1);
+        before = is_member(code, before) ? before_blanks(code, name_start(code, before_blanks(code, holder)))
+                                         : before_blanks(code, before - 1);
+    }
+    size_t begun = name_start(code, before);
+    int is_word = before - begun == strlen("sizeof") && strncmp(code + begun, "sizeof", before - begun) == 0;
+    return is_word || !is_run(code, NULL, start, at);
+}
+
+/** Whether a word can stand before a name without being the type of a variable. */
+static int is_no_type(const char *word) {
+    static const char *const WORDS[] = {"", "return", "else", "case", "goto", "do", "const", "volatile", "struct", "enum", "union", "static"};
+    return is_never_run(word) || is_one_of(WORDS, sizeof WORDS / sizeof WORDS[0], word);
+}
+
+/** Whether a variable or a parameter is declared by the name that reaches from `at` to `end`: `<type> name =`, `<type> *name;`. */
+static int is_declaring(const char *code, const function_body *body, size_t at, size_t end) {
+    size_t before = before_blanks(code, at);
+    int is_pointer = 0;
+    while (before > 0 && code[before - 1] == '*') {
+        is_pointer = 1;
+        before = before_blanks(code, before - 1);
+    }
+    size_t begun = name_start(code, before);
+    size_t outer = before_blanks(code, begun);
+    char following = code[code_after_blanks(code, end)];
+    char *type = text_copy(code + begun, before - begun);
+    int is_statement = outer == 0 || strchr(";{}", code[outer - 1]) != NULL || is_name_character(code[outer - 1]);
+    int is_parameter = memchr(code + body->start, '{', at - body->start) == NULL;
+    int is_declared = !is_no_type(type) && following != '\0' && strchr("=;,[)", following) != NULL &&
+                      (!is_pointer || is_statement || is_parameter);
+    free(type);
+    return is_declared;
+}
+
+typedef struct {
+    size_t uses;
+    size_t declarations;
+} name_count;
+
+/** How often the function names something of that name for the program to run, and how often it declares a variable by it. */
+static name_count count_name(const char *code, const function_body *body, const char *name) {
+    char *wanted = plain_text(name, strlen(name));
+    name_count found = {0};
+    for (size_t at = code_name_end(code, body->start); at < body->end;) {
+        size_t end = code_name_end(code, at);
+        char *held = plain_text(code + at, end - at);
+        if (end > at && strcmp(held, wanted) == 0) {
+            int is_declared = !is_member(code, at) && is_declaring(code, body, at, end);
+            found.declarations += is_declared;
+            found.uses += !is_declared && !is_measured(code, body->start, at);
+        }
+        free(held);
+        at = end > at ? end : at + 1;
+    }
+    free(wanted);
+    return found;
+}
+
+/** @implNote What a member holds may be kept in a variable of its name, so only the whole must not be one. */
+static int is_naming(const char *code, const function_body *body, const sought_use *sought) {
+    name_count whole = count_name(code, body, sought->whole);
+    return whole.uses > 0 && whole.declarations == 0 &&
+           (sought->part == NULL || count_name(code, body, sought->part).uses > 0);
 }
 
 /** Whether what reaches from `at` to `end` is all of an argument a function is called with. */

@@ -61,6 +61,10 @@ int layers_read(const char *path, layer_map *into) {
     if (!is_sound) {
         say("%s cannot be read", path);
     }
+    if (is_sound && text_holds_nul(&held)) {
+        say("%s: holds a NUL byte, behind which nobody would read it", path);
+        is_sound = 0;
+    }
     text_list lines = text_lines(held.bytes);
     for (size_t at = 0; at < lines.count; at++) {
         text_list line = line_words(lines.items[at]);

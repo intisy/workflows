@@ -24,7 +24,7 @@ elseif(SANITIZED)
     add_link_options(-fsanitize=address,undefined)
 endif()
 
-add_library(neutral_parts STATIC src/text.c src/say.c src/git.c src/names.c src/layers.c src/lists.c src/code.c src/offers.c
+add_library(neutral_parts STATIC src/text.c src/say.c src/git.c src/checkout.c src/names.c src/layers.c src/lists.c src/code.c src/offers.c
     src/releases.c src/novelty.c src/surface.c src/foreign.c src/uses.c src/users.c src/passing.c src/check.c src/daily.c
     src/source.c)
 target_include_directories(neutral_parts PUBLIC src)
@@ -41,3 +41,5 @@ add_test(NAME neutral_test COMMAND neutral_test $<TARGET_FILE:neutral> ${PROJECT
 set_tests_properties(work_folder_made PROPERTIES DEPENDS work_folder_removed FIXTURES_SETUP work_folder)
 set_tests_properties(work_folder_removed PROPERTIES FIXTURES_SETUP work_folder)
 set_tests_properties(neutral_test PROPERTIES FIXTURES_REQUIRED work_folder)
+add_test(NAME token_test COMMAND ${CMAKE_COMMAND} -DBUILD=${PROJECT_BINARY_DIR} -DWORK=${PROJECT_BINARY_DIR}/token
+    -P ${PROJECT_SOURCE_DIR}/test/token_test.cmake)

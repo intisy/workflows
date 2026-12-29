@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "checkout.h"
 #include "git.h"
 
 #define TEXT_SEARCH "grep -z -l --full-name -e \"^[a-z0-9][a-z0-9]*-contracts [0-9]\""
@@ -41,6 +42,15 @@ static const offered_place *offered_place_of(const decision_lists *lists, const 
         }
     }
     return NULL;
+}
+
+int surface_has_place(const decision_lists *lists, const layered_repo *self) {
+    for (size_t at = 0; at < lists->layers.offer_count; at++) {
+        if (strcmp(lists->layers.offers[at].place, self->place) == 0) {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 int surface_is_public(const decision_lists *lists, const layered_repo *self, const char *path) {
@@ -119,18 +129,18 @@ int surface_offers_now(const char *repository, const decision_lists *lists, cons
                        offer_set *into) {
     text_list all = {0};
     text_list texts = {0};
-    int answered = append_texts(repository, "", 0, &texts) && append_texts(repository, "--untracked", 0, &texts) &&
+    int answered = append_texts(repository, "", 0, &texts) &&
+                   append_texts(repository, "--cached", 0, &texts) && append_texts(repository, "--untracked", 0, &texts) &&
                    git_items(repository, "ls-files -z --cached --others --exclude-standard", &all);
     text_list files = offering_files(lists, self, &all, &texts);
+    checkout_file *held = memory_grown(NULL, files.count + 1, sizeof *held);
+    answered = checkout_files(repository, &files, held) && answered;
     for (size_t at = 0; at < files.count; at++) {
-        text held = {0};
-        char *path = text_joined(repository, "/", files.items[at]);
-        if (file_read(path, &held) == FILE_READ) {
-            take_offers(lists, self, files.items[at], held.bytes, into);
+        if (held[at].outcome == FILE_READ) {
+            take_offers(lists, self, files.items[at], held[at].held.bytes, into);
         }
-        free(path);
-        text_release(&held);
     }
+    checkout_files_release(held, files.count);
     list_release(&files);
     list_release(&texts);
     list_release(&all);

@@ -4,12 +4,15 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "checkout.h"
 #include "git.h"
 #include "novelty.h"
 #include "passing.h"
 #include "say.h"
 #include "surface.h"
 
+/** @implNote A submodule is changed whatever .gitmodules says of it. */
+#define CHANGES "diff --name-only -z --no-renames --ignore-submodules=none"
 #define NEW_FILES "ls-files -z --others --exclude-standard"
 
 /** A thing counted over the changed files: how much more of it there is than before, and where it now stands. */
@@ -55,9 +58,25 @@ static void release_counts(count_list *released) {
     free(released->items);
 }
 
-/** @implNote The README on main is rendered from CONTENT.md, which is read, and ignored on every other branch. */
+/** The README a repo ignores, since a job renders it on main out of CONTENT.md, which is read. */
 static int is_generated(const core_check *check, const char *path) {
     return strcmp(path, "README.md") == 0 && git_ignores(check->repository, path);
+}
+
+/** Whether the commit does nothing but write that README on main, being the newest there or the next. */
+static int is_rendering(const char *repository) {
+    char *main_commit = git_line(repository, "rev-parse --verify refs/remotes/origin/main");
+    char *head = git_line(repository, "rev-parse --verify HEAD");
+    char *before = git_line(repository, "rev-parse --verify HEAD~1");
+    text_list written = {0};
+    int is_on_main = main_commit != NULL && head != NULL && before != NULL &&
+                     (strcmp(main_commit, head) == 0 || strcmp(main_commit, before) == 0);
+    int is_alone = is_on_main && git_items(repository, CHANGES " HEAD~1", &written) && written.count == 1;
+    list_release(&written);
+    free(before);
+    free(head);
+    free(main_commit);
+    return is_alone;
 }
 
 static void append_place(text_list *places, const char *path, size_t line) {
@@ -95,39 +114,45 @@ static void find(core_check *check, const char *path, const char *what) {
     check->findings++;
 }
 
-static int holds_nul(const text *held) {
-    return held->length > 0 && memchr(held->bytes, '\0', held->length) != NULL;
-}
-
-static void count_file(core_check *check, const char *path, const git_file *before) {
-    text now = {0};
-    char *full = text_joined(check->repository, "/", path);
-    file_outcome outcome = file_read(full, &now);
+static void count_file(core_check *check, const char *path, const git_file *before, const checkout_file *now) {
     if (before->is_there) {
         count_names(check, path, &before->held, -1);
     }
-    if (outcome == FILE_READ) {
-        count_names(check, path, &now, 1);
-    } else if (outcome != FILE_MISSING || !list_holds(&check->deleted, path)) {
+    if (now->outcome == FILE_READ) {
+        count_names(check, path, &now->held, 1);
+    } else if (now->outcome != FILE_MISSING || !list_holds(&check->deleted, path)) {
         find(check, path, "cannot be read, so nothing says what it holds. Fix: make it a plain, readable file");
     }
-    if (is_source_path(path) && holds_nul(&now) && !holds_nul(&before->held)) {
+    if (is_source_path(path) && text_holds_nul(&now->held) && !text_holds_nul(&before->held)) {
         find(check, path, "holds a NUL byte, as no text people write does. Fix: write it as plain UTF-8");
     }
-    free(full);
-    text_release(&now);
+}
+
+/** Refuses a generated README that somebody committed, since nobody reads what it holds. */
+static void judge_generated(core_check *check, const char *path, const checkout_file *now) {
+    if (now->outcome != FILE_MISSING && !is_rendering(check->repository)) {
+        find(check, path, "is committed though the repo ignores it as generated. Fix: git rm --cached README.md, and write in "
+                          "CONTENT.md what it shall say");
+    }
 }
 
 static int count_changes(core_check *check, const char *base) {
-    git_file *before = memory_grown(NULL, check->changed.count + 1, sizeof *before);
-    memset(before, 0, (check->changed.count + 1) * sizeof *before);
-    int answered = check->changed.count == 0 || git_files_at(check->repository, base, &check->changed, before);
-    for (size_t at = 0; at < check->changed.count; at++) {
-        if (answered && !is_generated(check, check->changed.items[at])) {
-            count_file(check, check->changed.items[at], &before[at]);
+    size_t count = check->changed.count;
+    git_file *before = memory_grown(NULL, count + 1, sizeof *before);
+    checkout_file *now = memory_grown(NULL, count + 1, sizeof *now);
+    memset(before, 0, (count + 1) * sizeof *before);
+    int answered = checkout_files(check->repository, &check->changed, now) &&
+                   (count == 0 || git_files_at(check->repository, base, &check->changed, before));
+    for (size_t at = 0; at < count; at++) {
+        const char *path = check->changed.items[at];
+        if (answered && is_generated(check, path)) {
+            judge_generated(check, path, &now[at]);
+        } else if (answered) {
+            count_file(check, path, &before[at], &now[at]);
         }
         text_release(&before[at].held);
     }
+    checkout_files_release(now, count);
     free(before);
     return answered;
 }
@@ -161,9 +186,12 @@ static void judge_dependency(core_check *check, const char *identity) {
 }
 
 static void judge_dependencies(core_check *check) {
-    text held = {0};
-    char *path = text_joined(check->repository, "/", "repo.json");
-    if (file_read(path, &held) != FILE_READ) {
+    text_list path = {0};
+    checkout_file file = {0};
+    list_append(&path, "repo.json", strlen("repo.json"));
+    int is_read = checkout_files(check->repository, &path, &file) && file.outcome == FILE_READ;
+    text held = file.held;
+    if (!is_read || text_holds_nul(&held)) {
         find(check, "repo.json", "cannot be read, so nothing says what the repo stands on");
     }
     for (const char *at = strstr(held.bytes, "\"git:"); at != NULL; at = strstr(at, "\"git:")) {
@@ -175,7 +203,7 @@ static void judge_dependencies(core_check *check) {
     if (strstr(held.bytes, "\"url\"") != NULL) {
         find(check, "repo.json", "a dependency by url tells no layer. Fix: name it by its id");
     }
-    free(path);
+    list_release(&path);
     text_release(&held);
 }
 
@@ -196,8 +224,8 @@ static char *base_of(const char *repository, int is_strict) {
 }
 
 static int find_changes(core_check *check, const char *base) {
-    char *changed = text_joined("diff --name-only -z --no-renames", " ", base);
-    char *deleted = text_joined("diff --name-only -z --no-renames --diff-filter=D", " ", base);
+    char *changed = text_joined(CHANGES, " ", base);
+    char *deleted = text_joined(CHANGES " --diff-filter=D", " ", base);
     int answered = git_items(check->repository, changed, &check->changed) &&
                    git_items(check->repository, deleted, &check->deleted) &&
                    git_items(check->repository, NEW_FILES, &check->changed);
@@ -211,6 +239,7 @@ typedef struct {
     offer_set before;
     offer_set now;
     new_offer_list anew;
+    carried_offer_list carried;
 } offers_compared;
 
 static int compare_offers(const core_check *check, const char *base, offers_compared *into) {
@@ -219,12 +248,13 @@ static int compare_offers(const core_check *check, const char *base, offers_comp
         say("git does not tell what %s offered", base);
         return 0;
     }
-    into->anew = novelty_between(&into->before, &into->now);
+    into->anew = novelty_between(&into->before, &into->now, &into->carried);
     return 1;
 }
 
 static void offers_compared_release(offers_compared *released) {
     free(released->anew.items);
+    free(released->carried.items);
     offers_release(&released->before);
     offers_release(&released->now);
 }
@@ -240,6 +270,36 @@ static void judge_part(core_check *check, passing *held, const new_offer *part) 
     free(why);
 }
 
+static int is_first_of(const carried_offer_list *carried, size_t at) {
+    for (size_t before = 0; before < at; before++) {
+        if (strcmp(carried->items[before].carrier, carried->items[at].carrier) == 0) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+/** Says what is new without anybody being asked for it, a line for each thing it comes with. */
+static void tell_carried(const carried_offer_list *carried) {
+    for (size_t first = 0; first < carried->count; first++) {
+        const char *carrier = carried->items[first].carrier;
+        text_list keys = {0};
+        for (size_t at = first; at < carried->count && is_first_of(carried, first); at++) {
+            if (strcmp(carried->items[at].carrier, carrier) == 0) {
+                const char *key = carried->items[at].key;
+                key += starts_with(key, carrier) && strchr("./", key[strlen(carrier)]) != NULL ? strlen(carrier) + 1 : 0;
+                list_append(&keys, key, strlen(key));
+            }
+        }
+        char *joined = words_joined(&keys, 0, keys.count, ", ");
+        if (keys.count > 0) {
+            tell("new with '%s', which nobody is asked for by itself: %s", carrier, joined);
+        }
+        free(joined);
+        list_release(&keys);
+    }
+}
+
 /** Answers 0 when nobody can tell who uses what is new. */
 static int judge_offers(core_check *check, const offers_compared *offers, user_list *users) {
     passing held = {.repository = check->repository, .lists = check->lists, .self = check->self, .offered = &offers->now, .users = users};
@@ -250,11 +310,21 @@ static int judge_offers(core_check *check, const offers_compared *offers, user_l
     for (size_t at = 0; at < offers->anew.count; at++) {
         judge_part(check, &held, &offers->anew.items[at]);
     }
+    tell_carried(&offers->carried);
     if (check->findings > findings) {
         users_say_unreadable(users, check->self->place);
     }
     passing_release(&held);
     return 1;
+}
+
+/** Says that layers.txt tells no place where the repo offers something, since then only its texts are read. */
+static void tell_unoffered(const core_check *check) {
+    if (!surface_has_place(check->lists, check->self)) {
+        printf("::notice title=neutral::layers.txt has no `functions` or `members` line for %s, so nobody is asked for what its "
+               "headers offer\n",
+               check->self->place);
+    }
 }
 
 static int judge(core_check *check, const char *base, user_list *users) {
@@ -263,6 +333,7 @@ static int judge(core_check *check, const char *base, user_list *users) {
         say("git does not tell what changed since %s", base);
         return 2;
     }
+    tell_unoffered(check);
     judge_names(check);
     judge_dependencies(check);
     int is_judged = compare_offers(check, base, &offers) && judge_offers(check, &offers, users);

@@ -42,6 +42,9 @@ typedef enum { USE_NO_BODY, USE_NONE, USE_FOUND } code_use;
  * in any spelling of capitals and underscores. What stands beside those functions does not count, nor what is in a
  * comment, a literal or a half of a condition that is `0`.
  *
+ * The name of a function is no use of it, nor what only `sizeof` and its like read, nor a variable the function declares under
+ * that name.
+ *
  * @implNote It comes to a function by the name alone, also where that is handed on, but not by a member of that name.
  */
 code_use code_uses(const char *source, const char *function, const char *whole, const char *part);

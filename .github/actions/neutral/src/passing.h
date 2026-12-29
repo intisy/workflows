@@ -4,11 +4,10 @@
 #include "offers.h"
 #include "users.h"
 
-/** A header outside of what the core repo offers that two repos include which serve different things. */
+/** A header outside of what the core repo offers that some repo says it includes. */
 typedef struct {
     char *path;
     text held;
-    const using_repo *users[2];
 } given_header;
 
 /** What is known of one part: why it passes by users of its own or of a function of the core repo, and the lines that fell short. */
@@ -40,10 +39,14 @@ typedef struct {
 /** What a part is by everything that offers it. */
 unsigned passing_kinds(const offer_set *offered, const char *key);
 
+/** The contracts whose text offers a part. */
+text_list passing_contracts(const offer_set *offered, const char *key);
+
 /**
  * Why a new part passes, which the caller frees; NULL for one that does not:
- * - two repos use it that serve different things, or a function of the core repo does which a header declares that two such repos
- *   include;
+ * - two repos use it that serve different things;
+ * - or a function of the core repo does which a header beside its file declares, and two such repos include that header and name
+ *   that function;
  * - or such a part passes so and it belongs to that: as the function that answers a contract's table, as the one release of what an
  *   operation or a member hands out, or as the count of a list.
  */

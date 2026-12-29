@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "checkout.h"
 #include "code.h"
 #include "git.h"
 #include "releases.h"
@@ -23,52 +24,57 @@ unsigned passing_kinds(const offer_set *offered, const char *key) {
     return kinds;
 }
 
-static int read_own(const char *repository, const char *path, text *into) {
-    char *full = text_joined(repository, "/", path);
-    int is_read = file_read(full, into) == FILE_READ;
-    free(full);
-    return is_read;
+text_list passing_contracts(const offer_set *offered, const char *key) {
+    text_list contracts = {0};
+    for (size_t at = 0; at < offered->count; at++) {
+        const offer *held = &offered->items[at];
+        if (strcmp(held->key, key) == 0 && held->contract[0] != '\0') {
+            list_append(&contracts, held->contract, strlen(held->contract));
+        }
+    }
+    return contracts;
 }
 
-/** Keeps a header of the core repo if it is none it offers the functions of anyway and two different ones include it. */
-static void take_header(passing *held, const char *path) {
-    text source = {0};
-    if (surface_is_public(held->lists, held->self, path) || !read_own(held->repository, path, &source)) {
-        text_release(&source);
-        return;
+/** Whether it is a file of the core repo a part may pass through: a C file, or a header some repo names and nobody is offered. */
+static int is_way(const passing *held, const char *path) {
+    if (surface_is_made_up(path)) {
+        return 0;
     }
-    two_users two = users_of(held->users, held->self->place, path, PART_HEADER);
-    if (two.found == 2) {
+    return ends_with(path, ".c") || (ends_with(path, ".h") && users_name(held->users, path) &&
+                                     !surface_is_public(held->lists, held->self, path));
+}
+
+static void take_way(passing *held, const char *path, text source) {
+    if (ends_with(path, ".h")) {
         held->headers = memory_grown(held->headers, held->header_count + 1, sizeof *held->headers);
-        held->headers[held->header_count++] =
-            (given_header){text_copy(path, strlen(path)), source, {two.repos[0], two.repos[1]}};
+        held->headers[held->header_count++] = (given_header){text_copy(path, strlen(path)), source};
     } else {
-        text_release(&source);
+        held->sources = memory_grown(held->sources, held->files.count + 1, sizeof *held->sources);
+        held->sources[held->files.count] = source;
+        list_append(&held->files, path, strlen(path));
     }
-    two_users_release(&two);
 }
 
-/** @implNote Headers first, since without one that two include no function of the core repo counts and no file needs to be read. */
 static void read_core(passing *held) {
     text_list all = {0};
+    text_list ways = {0};
     held->is_read = 1;
     git_items(held->repository, EVERY_FILE, &all);
     for (size_t at = 0; at < all.count; at++) {
-        const char *path = all.items[at];
-        if (ends_with(path, ".h") && !surface_is_made_up(path) && users_name(held->users, path)) {
-            take_header(held, path);
+        if (is_way(held, all.items[at])) {
+            list_append(&ways, all.items[at], strlen(all.items[at]));
         }
     }
-    for (size_t at = 0; at < all.count && held->header_count > 0; at++) {
-        const char *path = all.items[at];
-        text source = {0};
-        if (ends_with(path, ".c") && !surface_is_made_up(path) &&
-            read_own(held->repository, path, &source)) {
-            held->sources = memory_grown(held->sources, held->files.count + 1, sizeof *held->sources);
-            held->sources[held->files.count] = source;
-            list_append(&held->files, path, strlen(path));
+    checkout_file *files = memory_grown(NULL, ways.count + 1, sizeof *files);
+    int answered = checkout_files(held->repository, &ways, files);
+    for (size_t at = 0; at < ways.count; at++) {
+        if (answered && files[at].outcome == FILE_READ) {
+            take_way(held, ways.items[at], files[at].held);
+            files[at].held = (text){0};
         }
     }
+    checkout_files_release(files, ways.count);
+    list_release(&ways);
     list_release(&all);
 }
 
@@ -84,17 +90,49 @@ static int is_function_naming(const passing *held, const char *source, const cha
     return is_named;
 }
 
-static const given_header *header_of(const passing *held, const char *function) {
-    for (size_t at = 0; at < held->header_count; at++) {
-        if (code_declares(held->headers[at].held.bytes, function)) {
-            return &held->headers[at];
-        }
-    }
-    return NULL;
+static int stand_together(const char *path, const char *other) {
+    const char *name = strrchr(path, '/');
+    const char *other_name = strrchr(other, '/');
+    size_t length = name == NULL ? 0 : (size_t)(name - path);
+    return length == (other_name == NULL ? 0 : (size_t)(other_name - other)) && strncmp(path, other, length) == 0;
 }
 
-/** Why the part passes through a function of that file; NULL for none. */
-static char *reason_in_file(const passing *held, size_t file, const char *key) {
+/** Why the function lets the part pass by those that include the header; NULL, with what is missing, where they are too few. */
+static char *reason_by_header(passing *held, const char *file, const char *function, const given_header *given, text_list *short_of) {
+    asked_use asked = {PART_HEADER, NULL, function};
+    two_users two = users_of(held->users, held->self->place, given->path, &asked);
+    char *why = NULL;
+    if (two.found == 2) {
+        why = text_formatted("%s of %s names it, and %s and %s include %s and name that function", function, file,
+                             two.repos[0]->place, two.repos[1]->place, given->path);
+    } else {
+        char *told = text_formatted("%s of %s names it, but of two different users of that function by %s it has %s", function, file,
+                                    given->path, two.found == 0 ? "none" : two.repos[0]->place);
+        list_append(short_of, told, strlen(told));
+        free(told);
+        for (size_t at = 0; at < two.short_of.count; at++) {
+            list_append(short_of, two.short_of.items[at], strlen(two.short_of.items[at]));
+        }
+    }
+    two_users_release(&two);
+    return why;
+}
+
+/** Why the part passes through one function of the core repo, which never is the part itself. */
+static char *reason_by_function(passing *held, size_t file, const char *function, const char *key, text_list *short_of) {
+    const char *path = held->files.items[file];
+    char *why = NULL;
+    for (size_t at = 0; at < held->header_count && why == NULL && strcmp(function, key) != 0; at++) {
+        const given_header *given = &held->headers[at];
+        if (stand_together(path, given->path) && code_declares(given->held.bytes, function) &&
+            is_function_naming(held, held->sources[file].bytes, function, key)) {
+            why = reason_by_header(held, path, function, given, short_of);
+        }
+    }
+    return why;
+}
+
+static char *reason_in_file(passing *held, size_t file, const char *key, text_list *short_of) {
     const char *within = part_within(key);
     const char *source = held->sources[file].bytes;
     char *why = NULL;
@@ -103,24 +141,19 @@ static char *reason_in_file(const passing *held, size_t file, const char *key) {
     }
     text_list functions = code_functions(source);
     for (size_t at = 0; at < functions.count && why == NULL; at++) {
-        const char *function = functions.items[at];
-        const given_header *given = header_of(held, function);
-        if (given != NULL && is_function_naming(held, source, function, key)) {
-            why = text_formatted("%s of %s names it, and %s and %s include %s, which declares that function", function,
-                                 held->files.items[file], given->users[0]->place, given->users[1]->place, given->path);
-        }
+        why = reason_by_function(held, file, functions.items[at], key, short_of);
     }
     list_release(&functions);
     return why;
 }
 
-static char *reason_through_core(passing *held, const char *key) {
+static char *reason_through_core(passing *held, const char *key, text_list *short_of) {
     char *why = NULL;
     if (!held->is_read) {
         read_core(held);
     }
-    for (size_t at = 0; at < held->files.count && why == NULL; at++) {
-        why = reason_in_file(held, at, key);
+    for (size_t at = 0; at < held->files.count && why == NULL && held->header_count > 0; at++) {
+        why = reason_in_file(held, at, key, short_of);
     }
     return why;
 }
@@ -132,10 +165,13 @@ static const known_part *known(passing *held, const char *key) {
             return &held->parts[at];
         }
     }
-    two_users two = users_of(held->users, held->self->place, key, passing_kinds(held->offered, key));
+    text_list contracts = passing_contracts(held->offered, key);
+    asked_use asked = {passing_kinds(held->offered, key), &contracts, NULL};
+    two_users two = users_of(held->users, held->self->place, key, &asked);
+    list_release(&contracts);
     known_part part = {text_copy(key, strlen(key)), NULL, two.found, two.repos[0], two.short_of};
     part.why = two.found == 2 ? text_formatted("%s and %s use it", two.repos[0]->place, two.repos[1]->place)
-                              : reason_through_core(held, key);
+                              : reason_through_core(held, key, &part.short_of);
     held->parts = memory_grown(held->parts, held->part_count + 1, sizeof *held->parts);
     held->parts[held->part_count] = part;
     return &held->parts[held->part_count++];
@@ -235,10 +271,10 @@ void passing_say_missing(passing *held, const char *place, const char *key) {
         say("  does not count: %s", part->short_of.items[at]);
     }
     say("  Fix: two repos that serve different things each write in " USES_FILE " on their development:");
-    say("    serves <the names of names.txt it serves>");
+    say("    serves <application>...");
     say("    used %s <its file that names it>%s [at <its branch, until that lands>]", key, option);
     say("  or leave '%s' with the one it serves. Where %s calls it itself for a function two others use, they name the header "
-        "of that function: used <header> <its file that includes it>",
+        "of that function: used <header> <its file that includes it>[+<its file that names the function>]",
         key, held->self->place);
     free(option);
 }
