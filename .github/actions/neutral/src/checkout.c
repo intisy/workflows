@@ -35,15 +35,30 @@ static checkout_file read_loose(const char *repository, const char *path) {
     return file;
 }
 
-int checkout_files(const char *repository, const text_list *paths, checkout_file *into) {
+int checkout_differs(const char *repository) {
+    text_list loose = {0};
+    int differs = find_loose(repository, &loose) ? loose.count > 0 : -1;
+    list_release(&loose);
+    return differs;
+}
+
+int checkout_paths(const char *repository, checkout_reading reading, text_list *into) {
+    return git_items(repository,
+                     reading == READS_COMMIT ? "ls-tree -r -z --name-only --full-tree HEAD"
+                                             : "ls-files -z --cached --others --exclude-standard",
+                     into);
+}
+
+int checkout_files(const char *repository, checkout_reading reading, const text_list *paths, checkout_file *into) {
     text_list loose = {0};
     git_file *committed = memory_grown(NULL, paths->count + 1, sizeof *committed);
     memset(committed, 0, (paths->count + 1) * sizeof *committed);
     memset(into, 0, paths->count * sizeof *into);
-    int answered = paths->count == 0 || (find_loose(repository, &loose) && git_files_at(repository, "HEAD", paths, committed));
+    int answered = paths->count == 0 || ((reading == READS_COMMIT || find_loose(repository, &loose)) &&
+                                         git_files_at(repository, "HEAD", paths, committed));
     for (size_t at = 0; at < paths->count; at++) {
-        if (answered && committed[at].is_there && !list_holds(&loose, paths->items[at])) {
-            into[at] = (checkout_file){FILE_READ, committed[at].held};
+        if (reading == READS_COMMIT || (answered && committed[at].is_there && !list_holds(&loose, paths->items[at]))) {
+            into[at] = (checkout_file){committed[at].is_there ? FILE_READ : FILE_MISSING, committed[at].held};
         } else {
             text_release(&committed[at].held);
             into[at] = read_loose(repository, paths->items[at]);

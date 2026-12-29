@@ -32,8 +32,8 @@ typedef struct {
  * - A table, struct or enum is only renamed where the old one is gone and both have the very same parts, a contract
  *   where the old id is gone and the table, or in library.json the description, is the same one. What is gone stands
  *   for one new thing, not for several.
- * - The structs and enums of a contract that no text described before are not new, since a header does not tell which
- *   contract they belong to.
+ * - The first text of a contract that was known without one is asked for each table, struct, enum and function of it that no
+ *   header offered.
  * - A function of a contract a text told of before is new even where it is the first.
  *
  * `carried` takes what is new besides, unless it is NULL, so that somebody can say it.

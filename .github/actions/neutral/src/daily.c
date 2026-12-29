@@ -4,6 +4,8 @@
 #include <string.h>
 
 #include "check.h"
+#include "code.h"
+#include "git.h"
 #include "passing.h"
 #include "say.h"
 #include "surface.h"
@@ -49,23 +51,81 @@ int daily_cores(user_list *users, char *const *places, size_t count) {
     return is_passed ? 0 : 1;
 }
 
-/** Everything the core repos of layers.txt offer on their two long-lived branches, and the headers they have. */
+/** A header some repo names, with the functions it declares on either branch. */
+typedef struct {
+    char *path;
+    text_list functions;
+} core_header;
+
+/** Everything the core repos of layers.txt offer on their two long-lived branches, and the headers of theirs users include. */
 typedef struct {
     offer_set offers;
-    text_list headers;
+    core_header *headers;
+    size_t header_count;
 } core_offers;
+
+static const core_header *header_of(const core_offers *cores, const char *path) {
+    for (size_t at = 0; at < cores->header_count; at++) {
+        if (strcmp(cores->headers[at].path, path) == 0) {
+            return &cores->headers[at];
+        }
+    }
+    return NULL;
+}
+
+static void core_offers_release(core_offers *released) {
+    for (size_t at = 0; at < released->header_count; at++) {
+        free(released->headers[at].path);
+        list_release(&released->headers[at].functions);
+    }
+    free(released->headers);
+    offers_release(&released->offers);
+}
+
+static void take_header(const char *path, const char *source, core_offers *into) {
+    core_header *known = (core_header *)header_of(into, path);
+    if (known == NULL) {
+        into->headers = memory_grown(into->headers, into->header_count + 1, sizeof *into->headers);
+        known = &into->headers[into->header_count++];
+        *known = (core_header){text_copy(path, strlen(path)), {0}};
+    }
+    text_list declared = code_declared(source);
+    for (size_t at = 0; at < declared.count; at++) {
+        if (!list_holds(&known->functions, declared.items[at])) {
+            list_append(&known->functions, declared.items[at], strlen(declared.items[at]));
+        }
+    }
+    list_release(&declared);
+}
+
+static int take_headers(const char *folder, const char *reference, const text_list *paths, core_offers *into) {
+    git_file *held = memory_grown(NULL, paths->count + 1, sizeof *held);
+    memset(held, 0, (paths->count + 1) * sizeof *held);
+    int answered = paths->count == 0 || git_files_at(folder, reference, paths, held);
+    for (size_t at = 0; at < paths->count; at++) {
+        if (answered && held[at].is_there) {
+            take_header(paths->items[at], held[at].held.bytes, into);
+        }
+        text_release(&held[at].held);
+    }
+    free(held);
+    return answered;
+}
 
 static int take_branch(const user_list *users, const layered_repo *core, const char *folder, const char *branch, core_offers *into) {
     text_list files = {0};
+    text_list headers = {0};
     char *reference = text_joined("refs/heads", "/", branch);
     char *listing = text_formatted("ls-tree -r -z --name-only --full-tree %s", reference);
     int is_taken = git_items(folder, listing, &files) && surface_offers_at(folder, reference, users->lists, core, &into->offers);
     for (size_t at = 0; at < files.count; at++) {
         const char *path = files.items[at];
-        if (ends_with(path, ".h") && !surface_is_made_up(path) && !surface_is_public(users->lists, core, path)) {
-            list_append(&into->headers, path, strlen(path));
+        if (ends_with(path, ".h") && users_name(users, path) && !surface_is_made_up(path) && !surface_is_public(users->lists, core, path)) {
+            list_append(&headers, path, strlen(path));
         }
     }
+    is_taken = is_taken && take_headers(folder, reference, &headers, into);
+    list_release(&headers);
     list_release(&files);
     free(listing);
     free(reference);
@@ -112,7 +172,7 @@ static int read_core_offers(const user_list *users, core_offers *into) {
 
 /** What the part is to the core repos; 0 for one none of them offers. */
 static unsigned kinds_offered(const core_offers *cores, const char *key) {
-    return passing_kinds(&cores->offers, key) | (list_holds(&cores->headers, key) ? PART_HEADER : 0);
+    return passing_kinds(&cores->offers, key) | (header_of(cores, key) != NULL ? PART_HEADER : 0);
 }
 
 static int refuse_line(const using_repo *user, const used_part *part, const char *why, const char *fix) {
@@ -165,7 +225,8 @@ static int judge_user(using_repo *user, const core_offers *cores) {
     for (size_t at = 0; at < user->uses.count && user->state == USER_READ; at++) {
         const used_part *part = &user->uses.parts[at];
         text_list contracts = passing_contracts(&cores->offers, part->part);
-        asked_use asked = {kinds_offered(cores, part->part), &contracts, NULL};
+        const core_header *header = header_of(cores, part->part);
+        asked_use asked = {kinds_offered(cores, part->part), &contracts, header == NULL ? NULL : &header->functions};
         is_so &= part->branch[0] == '\0' ? judge_landed_line(user, part, &asked) : judge_waiting_line(user, part, &asked);
         list_release(&contracts);
     }
@@ -184,7 +245,6 @@ int daily_users(user_list *users) {
     if (is_known) {
         tell("%zu repos looked at, %zu lines of " USES_FILE ": %s", users->count, lines, is_so ? "each holds" : "not each holds");
     }
-    offers_release(&cores.offers);
-    list_release(&cores.headers);
+    core_offers_release(&cores);
     return !is_known ? 2 : is_so ? 0 : 1;
 }

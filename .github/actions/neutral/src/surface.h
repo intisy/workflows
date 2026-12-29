@@ -1,6 +1,7 @@
 #ifndef NEUTRAL_SURFACE_H
 #define NEUTRAL_SURFACE_H
 
+#include "checkout.h"
 #include "lists.h"
 #include "offers.h"
 
@@ -8,8 +9,9 @@
 int surface_offers_at(const char *repository, const char *commit, const decision_lists *lists,
                       const layered_repo *self, offer_set *into);
 
-/** What the checkout offers, its uncommitted files included; 0 when git does not tell. */
-int surface_offers_now(const char *repository, const decision_lists *lists, const layered_repo *self, offer_set *into);
+/** What the checkout offers, by its commit or as it stands; 0 when git does not tell. */
+int surface_offers_now(const char *repository, checkout_reading reading, const decision_lists *lists, const layered_repo *self,
+                       offer_set *into);
 
 /** Whether layers.txt tells any place where the repo offers something. */
 int surface_has_place(const decision_lists *lists, const layered_repo *self);

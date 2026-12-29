@@ -268,22 +268,15 @@ static int is_in_new_contract(const comparison *compared, const char *shape) {
     return 0;
 }
 
-/** Whether a text described the table before, under this name or the one it had. */
-static int was_described(const comparison *compared, const char *table) {
-    const offer *renamed = known_former(compared, table);
-    const char *former = renamed == NULL ? table : renamed->key;
-    for (size_t at = 0; at < compared->before->count; at++) {
-        const offer *held = &compared->before->items[at];
-        if (held->is_table && held->contract[0] != '\0' && is_same(held->key, former)) {
-            return 1;
-        }
-    }
-    return 0;
-}
-
 static int is_shape_new(const comparison *compared, const offer *held) {
     return !offers_own(compared->before, OFFER_SHAPE, held->key) && known_former(compared, held->key) == NULL &&
-           !is_in_new_contract(compared, held->key) && (held->is_table || was_described(compared, held->table));
+           !is_in_new_contract(compared, held->key);
+}
+
+/** Whether a header offered the function before the first text of its contract tells of it. */
+static int was_in_a_header(const comparison *compared, const offer *function) {
+    return found_offer(compared->before, OFFER_CONTRACT, function->parent) == NULL &&
+           found_offer(compared->before, OFFER_FUNCTION, name_in_shape(function)) != NULL;
 }
 
 static int is_part_new(const comparison *compared, const offer *held) {
@@ -291,8 +284,8 @@ static int is_part_new(const comparison *compared, const offer *held) {
         return 0;
     }
     return offers_own(compared->before, OFFER_SHAPE, held->parent) ||
-           (found_offer(compared->now, OFFER_CONTRACT, held->parent) != NULL &&
-            found_offer(compared->before, OFFER_CONTRACT, held->parent) != NULL);
+           (found_offer(compared->now, OFFER_CONTRACT, held->parent) != NULL && offers_contract(compared->before, held->parent) &&
+            !was_in_a_header(compared, held));
 }
 
 static int is_new(const comparison *compared, size_t at) {

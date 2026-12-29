@@ -42,7 +42,7 @@ typedef enum { USE_NO_BODY, USE_NONE, USE_FOUND } code_use;
  * in any spelling of capitals and underscores. What stands beside those functions does not count, nor what is in a
  * comment, a literal or a half of a condition that is `0`.
  *
- * The name of a function is no use of it, nor what only `sizeof` and its like read, nor a variable the function declares under
+ * The name of a function is no use of it, nor a prototype inside of a body, nor what only `sizeof` and its like read, nor a variable the function declares under
  * that name.
  *
  * @implNote It comes to a function by the name alone, also where that is handed on, but not by a member of that name.
@@ -76,5 +76,8 @@ int code_may_use(const char *source, const char *name);
 
 /** Whether a header declares the function for others: with no body, not static, and where it can be compiled. */
 int code_declares(const char *source, const char *function);
+
+/** All functions a header declares so. */
+text_list code_declared(const char *source);
 
 #endif

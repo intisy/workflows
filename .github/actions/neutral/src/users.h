@@ -62,8 +62,8 @@ typedef struct {
     unsigned kinds;
     /** The contracts that offer the part, one of which `of <contract>` has to tell; NULL where nobody can know them yet. */
     const text_list *contracts;
-    /** For a header the function of it the files name too, NULL for any. */
-    const char *function;
+    /** For a header its functions, one of which the files name too; NULL where nobody can know them yet. */
+    const text_list *functions;
 } asked_use;
 
 /** Why the files of a line do not show, at the ref, that they use its part; NULL when they do. The caller frees it. */

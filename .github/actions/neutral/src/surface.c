@@ -3,7 +3,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "checkout.h"
 #include "git.h"
 
 #define TEXT_SEARCH "grep -z -l --full-name -e \"^[a-z0-9][a-z0-9]*-contracts [0-9]\""
@@ -122,19 +121,20 @@ int surface_offers_at(const char *repository, const char *commit, const decision
 }
 
 /**
+ * What the checkout offers as it stands, its uncommitted files included.
+ *
  * @implNote Tracked files are searched by themselves, since a search among untracked ones passes over what is ignored.
  * A file that cannot be read is a finding of the check over the changed files, so here it offers nothing.
  */
-int surface_offers_now(const char *repository, const decision_lists *lists, const layered_repo *self,
-                       offer_set *into) {
+static int offers_checked_out(const char *repository, const decision_lists *lists, const layered_repo *self, offer_set *into) {
     text_list all = {0};
     text_list texts = {0};
     int answered = append_texts(repository, "", 0, &texts) &&
                    append_texts(repository, "--cached", 0, &texts) && append_texts(repository, "--untracked", 0, &texts) &&
-                   git_items(repository, "ls-files -z --cached --others --exclude-standard", &all);
+                   checkout_paths(repository, READS_CHECKOUT, &all);
     text_list files = offering_files(lists, self, &all, &texts);
     checkout_file *held = memory_grown(NULL, files.count + 1, sizeof *held);
-    answered = checkout_files(repository, &files, held) && answered;
+    answered = checkout_files(repository, READS_CHECKOUT, &files, held) && answered;
     for (size_t at = 0; at < files.count; at++) {
         if (held[at].outcome == FILE_READ) {
             take_offers(lists, self, files.items[at], held[at].held.bytes, into);
@@ -145,4 +145,10 @@ int surface_offers_now(const char *repository, const decision_lists *lists, cons
     list_release(&texts);
     list_release(&all);
     return answered;
+}
+
+int surface_offers_now(const char *repository, checkout_reading reading, const decision_lists *lists, const layered_repo *self,
+                       offer_set *into) {
+    return reading == READS_COMMIT ? surface_offers_at(repository, "HEAD", lists, self, into)
+                                   : offers_checked_out(repository, lists, self, into);
 }

@@ -1,6 +1,7 @@
 #ifndef NEUTRAL_PASSING_H
 #define NEUTRAL_PASSING_H
 
+#include "checkout.h"
 #include "offers.h"
 #include "users.h"
 
@@ -22,6 +23,7 @@ typedef struct {
 /** Decides which new part of a core repo passes. What it finds is kept, since one part can be what several others belong to. */
 typedef struct {
     const char *repository;
+    checkout_reading reading;
     const decision_lists *lists;
     const layered_repo *self;
     const offer_set *offered;

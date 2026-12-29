@@ -266,9 +266,18 @@ static int is_used_by_name(const source_files *files, const used_part *part, con
     return is_used;
 }
 
+static int is_any_named(const source_files *files, const text_list *names) {
+    for (size_t at = 0; at < names->count; at++) {
+        if (is_in_any(files, code_names, names->items[at])) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static int is_used_in(const source_files *files, const used_part *part, const asked_use *asked) {
     return ((asked->kinds & PART_HEADER) != 0 && is_in_any(files, code_includes, part->part) &&
-            (asked->function == NULL || is_in_any(files, code_names, asked->function))) ||
+            (asked->functions == NULL || is_any_named(files, asked->functions))) ||
            ((asked->kinds & PART_CONTRACT) != 0 && is_in_any(files, code_holds_text, part->part)) ||
            ((asked->kinds & (PART_NAME | PART_SHAPE)) != 0 && is_used_by_name(files, part, asked));
 }
@@ -276,8 +285,10 @@ static int is_used_in(const source_files *files, const used_part *part, const as
 /** What the files do not show, which the caller frees. */
 static char *way_of_use(const used_part *part, const asked_use *asked) {
     if (asked->kinds == PART_HEADER) {
-        return asked->function == NULL ? text_formatted("does not include it")
-                                       : text_formatted("does not both include it and name %s in code", asked->function);
+        return asked->functions == NULL ? text_formatted("does not include it")
+                                        : text_formatted("does not both include it and name %s in code",
+                                                         asked->functions->count == 1 ? asked->functions->items[0]
+                                                                                      : "a function it declares");
     }
     if (part->contract[0] != '\0' && !is_contract_of(part, asked)) {
         return text_formatted("does not name it in code, and no text says that %s offers it", part->contract);

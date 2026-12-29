@@ -317,8 +317,10 @@ typedef struct {
 #define ID(id, symbol) "{\"id\": \"" id "\", \"description\": \"" symbol "\"},"
 
 static const change CHANGES[] = {
-    {"a header described in a text", {TABLE("words", COUNT), "", ID("a.words", "")}, {TABLE("words", COUNT), WORDS WORD, ID("a.words", "")}, ""},
-    {"a header replaced by a text", {TABLE("words", COUNT), "", ""}, {"", WORDS WORD, ID("a.words", "")}, ""},
+    {"a header described in a text", {TABLE("words", COUNT), "", ID("a.words", "")}, {TABLE("words", COUNT), WORDS WORD, ID("a.words", "")}, "word "},
+    {"the same where the header told of the struct", {TABLE("words", COUNT) "typedef struct { int text; } word;\n", "", ID("a.words", "")},
+     {TABLE("words", COUNT), WORDS WORD "enum words kind\nentry A 0\n", ID("a.words", "")}, "kind "},
+    {"a header replaced by a text", {TABLE("words", COUNT), "", ""}, {"", WORDS WORD, ID("a.words", "")}, "word "},
     {"a new contract", {"", "", ""}, {"", WORDS WORD, ID("a.words", "")}, "a.words "},
     {"an id beside another new thing", {"", "", ""}, {"int one(void);", "", ID("v.brain", "")}, "one v.brain "},
     {"the text of an id that nobody described", {"", "", ID("v.brain", "")}, {"", BRAIN "operation brain think status\n", ID("v.brain", "")},
@@ -365,10 +367,14 @@ static const change CHANGES[] = {
     {"a table copied from a contract beside it that lacks it", {"", WORDS "contract a.log 1\ndefinition log 1\noperation log put status\n", ""},
      {"", WORDS "definition brain 1\nof a.log 1\noperation brain think status\ncontract a.log 1\ndefinition log 1\noperation log put status\n",
       ""}, "brain "},
-    {"the first record of a known id", {"", "", ID("a.facts", "")}, {"", "contract a.facts 1\nfunction facts bytes 0\n", ID("a.facts", "")}, ""},
+    {"the first record of a known id", {"", "", ID("a.facts", "")}, {"", "contract a.facts 1\nfunction facts bytes 0\n", ID("a.facts", "")}, "a.facts/facts "},
+    {"the same where a header offered it", {"int facts(void);", "", ID("a.facts", "")},
+     {"", "contract a.facts 1\nfunction facts bytes 0\n", ID("a.facts", "")}, ""},
     {"the first function of a contract without one", {"", "contract a.facts 1\n", ""}, {"", "contract a.facts 1\nfunction facts bytes 0\n", ""}, "a.facts/facts "},
     {"a function more in a record", {"", "contract a.facts 1\nfunction facts bytes 0\n", ""},
      {"", "contract a.facts 1\nfunction facts bytes 0\nfunction tiers bytes 0\n", ""}, "a.facts/tiers "},
+    {"the same with one a header offers", {"int tiers(void);", "contract a.facts 1\nfunction facts bytes 0\n", ""},
+     {"int tiers(void);", "contract a.facts 1\nfunction facts bytes 0\nfunction tiers bytes 0\n", ""}, "a.facts/tiers "},
     {"an operation more in a header", {TABLE("words", COUNT), "", ""}, {TABLE("words", COUNT "int (*tier)(void);"), "", ""}, "words.tier "},
     {"a function named as a contract is", {"", "", ID("paths", "")}, {"int paths(void);", "", ID("paths", "")}, "paths "},
     {"an id renamed", {"", "", ID("words", "words_of")}, {"", "", ID("a.words", "words_of")}, ""},
@@ -431,6 +437,12 @@ static void looks_for_the_offer_only_where_the_function_comes_to(void) {
         SETTLING "int frame_register(void) {\n    return 1; // \\\n    settled(table());\n}\n",
         SETTLING "int frame_register(void) {\n%:if 0\n    return settled(table());\n%:endif\n    return 1;\n}\n",
         "static a_table *settle;\n" IDLE,
+        SETTLING "int frame_register(void) {\n    int settled(const a_table *held);\n    return 1;\n}\n",
+        SETTLING "int frame_register(void) {\n    answer *settled(void), *other(void);\n    return 1;\n}\n",
+        SETTLING "int frame_register(void) {\n    int settled();\n    return 1;\n}\n",
+        SETTLING "int frame_register(void) {\n    answer settled(const a_table *held);\n    return 1;\n}\n",
+        "int frame_register(void) {\n    struct word *a_table(void);\n    return other()->settle();\n}\n",
+        "int frame_register(void) {\n    extern word a_table();\n    return other()->settle();\n}\n",
         "// held->settle() of a_table\n" IDLE,
     };
     static const char TWO_STEPS[] =
@@ -443,6 +455,8 @@ static void looks_for_the_offer_only_where_the_function_comes_to(void) {
     expect(use_of("#if 0\n" SETTLING REGISTERING "#endif\n") == USE_NO_BODY, "a function that is never compiled");
     expect(use_of(SETTLING REGISTERING) == USE_FOUND, "one step in the file");
     expect(use_of(TWO_STEPS) == USE_FOUND, "two steps in the file, on the one of two systems");
+    expect(use_of(SETTLING "int frame_register(void) {\n    ALWAYS settled(table());\n    return 1;\n}\n") == USE_FOUND,
+           "a call behind a macro");
 }
 
 static void reads_which_header_gives_a_function(void) {

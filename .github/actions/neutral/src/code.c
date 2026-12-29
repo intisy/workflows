@@ -487,27 +487,6 @@ static int is_member(const char *code, size_t at) {
     return at > 0 && (code[at - 1] == '.' || (at > 1 && code[at - 1] == '>' && code[at - 2] == '-'));
 }
 
-static void reach_word(body_list *bodies, const char *code, size_t start, size_t end) {
-    for (size_t other = 0; other < bodies->count; other++) {
-        function_body *body = &bodies->items[other];
-        size_t length = code_name_end(code, body->start) - body->start;
-        body->is_reached = body->is_reached || (length == end - start && !is_member(code, start) &&
-                                                strncmp(code + body->start, code + start, length) == 0);
-    }
-}
-
-static void reach_from(body_list *bodies, const char *code, function_body *body) {
-    size_t last = body->end;
-    body->is_read = 1;
-    for (size_t at = code_name_end(code, body->start); at < last;) {
-        size_t end = code_name_end(code, at);
-        if (end > at) {
-            reach_word(bodies, code, at, end);
-        }
-        at = end > at ? end : at + 1;
-    }
-}
-
 /** What a function is asked for: a name with its part, or a text where `quoted` is one, and the source to find that in. */
 typedef struct {
     const char *whole;
@@ -635,6 +614,54 @@ static int is_declaring(const char *code, const function_body *body, size_t at, 
     return is_declared;
 }
 
+/** Whether the word can be nothing but a type. */
+static int is_type(const char *word) {
+    static const char *const WORDS[] = {"void", "char", "short", "int", "long", "float", "double", "signed", "unsigned", "bool", "_Bool"};
+    return ends_with(word, "_t") || is_one_of(WORDS, sizeof WORDS / sizeof WORDS[0], word);
+}
+
+/** Whether the parentheses that open at `at` hold parameters and no arguments: `void` alone, or two words side by side. */
+static int holds_parameters(const char *code, size_t at) {
+    size_t end = code_after_parentheses(code, at);
+    size_t first = code_after_blanks(code, at + 1);
+    int is_so = code_is_word_at(code, first, "void") && code[code_after_blanks(code, first + strlen("void"))] == ')';
+    while (first < end && !is_so) {
+        size_t behind = code_name_end(code, first);
+        size_t next = code_after_blanks(code, behind);
+        char *word = text_copy(code + first, behind - first);
+        is_so = behind > first && next > behind && is_name_character(code[next]) && !is_never_run(word);
+        free(word);
+        first = behind > first ? next : code_after_blanks(code, first + 1);
+    }
+    return is_so;
+}
+
+/**
+ * Whether the name that reaches from `at` to `end` is only declared as a function there.
+ *
+ * @implNote A word before a call may be a macro, so it takes a known type, a tag, or parameters to tell the two apart.
+ */
+static int is_prototype(const char *code, size_t at, size_t end) {
+    size_t opened = code_after_blanks(code, end);
+    if (code[opened] != '(' || strchr(";,", code[code_after_blanks(code, code_after_parentheses(code, opened))]) == NULL) {
+        return 0;
+    }
+    size_t before = before_blanks(code, at);
+    while (before > 0 && code[before - 1] == '*') {
+        before = before_blanks(code, before - 1);
+    }
+    size_t begun = name_start(code, before);
+    size_t outer = before_blanks(code, begun);
+    char *type = text_copy(code + begun, before - begun);
+    char *tag = text_copy(code + name_start(code, outer), outer - name_start(code, outer));
+    static const char *const TAGS[] = {"struct", "enum", "union", "extern"};
+    int is_declared = is_type(type) || (!is_no_type(type) && (is_one_of(TAGS, sizeof TAGS / sizeof TAGS[0], tag) ||
+                                                              holds_parameters(code, opened)));
+    free(tag);
+    free(type);
+    return is_declared;
+}
+
 typedef struct {
     size_t uses;
     size_t declarations;
@@ -650,7 +677,7 @@ static name_count count_name(const char *code, const function_body *body, const 
         if (end > at && strcmp(held, wanted) == 0) {
             int is_declared = !is_member(code, at) && is_declaring(code, body, at, end);
             found.declarations += is_declared;
-            found.uses += !is_declared && !is_measured(code, body->start, at);
+            found.uses += !is_declared && !is_prototype(code, at, end) && !is_measured(code, body->start, at);
         }
         free(held);
         at = end > at ? end : at + 1;
@@ -695,6 +722,27 @@ static int is_handing_text(const char *code, const function_body *body, const so
         at = end;
     }
     return 0;
+}
+
+static void reach_word(body_list *bodies, const char *code, size_t start, size_t end) {
+    for (size_t other = 0; other < bodies->count; other++) {
+        function_body *body = &bodies->items[other];
+        size_t length = code_name_end(code, body->start) - body->start;
+        body->is_reached = body->is_reached || (length == end - start && !is_member(code, start) && !is_prototype(code, start, end) &&
+                                                strncmp(code + body->start, code + start, length) == 0);
+    }
+}
+
+static void reach_from(body_list *bodies, const char *code, function_body *body) {
+    size_t last = body->end;
+    body->is_read = 1;
+    for (size_t at = code_name_end(code, body->start); at < last;) {
+        size_t end = code_name_end(code, at);
+        if (end > at) {
+            reach_word(bodies, code, at, end);
+        }
+        at = end > at ? end : at + 1;
+    }
 }
 
 static function_body *next_reached(body_list *bodies) {
@@ -759,18 +807,20 @@ code_use code_uses_text(const char *source, const char *function, const char *wa
                   text_use(source, JOINS_OVER_BLANKS, function, wanted));
 }
 
-static int is_declared_in(const char *source, line_reading reading, const char *function) {
+static text_list declared_in(const char *source, line_reading reading) {
     char *code = living_code(source, reading);
-    int is_declared = 0;
-    for (size_t at = 0; code[at] != '\0' && !is_declared;) {
+    text_list declared = {0};
+    for (size_t at = 0; code[at] != '\0';) {
         size_t end = code_name_end(code, at);
         int is_function = end > at && code_is_function(code, at, end);
         size_t after = is_function ? end_with_body(code, end) : 0;
-        is_declared = is_function && after == 0 && code_is_word_at(code, at, function) && !is_static(code, at);
+        if (is_function && after == 0 && !is_static(code, at)) {
+            list_append(&declared, code + at, end - at);
+        }
         at = after > 0 ? after : end > at ? end : at + 1;
     }
     free(code);
-    return is_declared;
+    return declared;
 }
 
 int code_may_use(const char *source, const char *name) {
@@ -782,6 +832,23 @@ int code_may_use(const char *source, const char *name) {
     return is_there;
 }
 
+text_list code_declared(const char *source) {
+    text_list first = declared_in(source, JOINS_AT_LINE_END);
+    text_list second = declared_in(source, JOINS_OVER_BLANKS);
+    text_list both = {0};
+    for (size_t at = 0; at < first.count; at++) {
+        if (list_holds(&second, first.items[at])) {
+            list_append(&both, first.items[at], strlen(first.items[at]));
+        }
+    }
+    list_release(&second);
+    list_release(&first);
+    return both;
+}
+
 int code_declares(const char *source, const char *function) {
-    return is_declared_in(source, JOINS_AT_LINE_END, function) && is_declared_in(source, JOINS_OVER_BLANKS, function);
+    text_list declared = code_declared(source);
+    int is_declared = list_holds(&declared, function);
+    list_release(&declared);
+    return is_declared;
 }

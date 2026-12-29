@@ -29,6 +29,8 @@ typedef struct {
 
 typedef struct {
     const char *repository;
+    checkout_reading reading;
+    int is_strict;
     const decision_lists *lists;
     const layered_repo *self;
     text_list changed;
@@ -71,7 +73,7 @@ static int is_rendering(const char *repository) {
     text_list written = {0};
     int is_on_main = main_commit != NULL && head != NULL && before != NULL &&
                      (strcmp(main_commit, head) == 0 || strcmp(main_commit, before) == 0);
-    int is_alone = is_on_main && git_items(repository, CHANGES " HEAD~1", &written) && written.count == 1;
+    int is_alone = is_on_main && git_items(repository, CHANGES " HEAD~1 HEAD", &written) && written.count == 1;
     list_release(&written);
     free(before);
     free(head);
@@ -128,9 +130,9 @@ static void count_file(core_check *check, const char *path, const git_file *befo
     }
 }
 
-/** Refuses a generated README that somebody committed, since nobody reads what it holds. */
+/** Refuses a generated README that somebody committed, since nobody reads what it holds; a job writes it on main alone. */
 static void judge_generated(core_check *check, const char *path, const checkout_file *now) {
-    if (now->outcome != FILE_MISSING && !is_rendering(check->repository)) {
+    if (now->outcome != FILE_MISSING && !(check->is_strict && is_rendering(check->repository))) {
         find(check, path, "is committed though the repo ignores it as generated. Fix: git rm --cached README.md, and write in "
                           "CONTENT.md what it shall say");
     }
@@ -141,7 +143,7 @@ static int count_changes(core_check *check, const char *base) {
     git_file *before = memory_grown(NULL, count + 1, sizeof *before);
     checkout_file *now = memory_grown(NULL, count + 1, sizeof *now);
     memset(before, 0, (count + 1) * sizeof *before);
-    int answered = checkout_files(check->repository, &check->changed, now) &&
+    int answered = checkout_files(check->repository, check->reading, &check->changed, now) &&
                    (count == 0 || git_files_at(check->repository, base, &check->changed, before));
     for (size_t at = 0; at < count; at++) {
         const char *path = check->changed.items[at];
@@ -189,7 +191,7 @@ static void judge_dependencies(core_check *check) {
     text_list path = {0};
     checkout_file file = {0};
     list_append(&path, "repo.json", strlen("repo.json"));
-    int is_read = checkout_files(check->repository, &path, &file) && file.outcome == FILE_READ;
+    int is_read = checkout_files(check->repository, check->reading, &path, &file) && file.outcome == FILE_READ;
     text held = file.held;
     if (!is_read || text_holds_nul(&held)) {
         find(check, "repo.json", "cannot be read, so nothing says what the repo stands on");
@@ -224,11 +226,12 @@ static char *base_of(const char *repository, int is_strict) {
 }
 
 static int find_changes(core_check *check, const char *base) {
-    char *changed = text_joined(CHANGES, " ", base);
-    char *deleted = text_joined(CHANGES " --diff-filter=D", " ", base);
+    const char *with = check->reading == READS_COMMIT ? "HEAD" : "";
+    char *changed = text_formatted(CHANGES " %s %s", base, with);
+    char *deleted = text_formatted(CHANGES " --diff-filter=D %s %s", base, with);
     int answered = git_items(check->repository, changed, &check->changed) &&
                    git_items(check->repository, deleted, &check->deleted) &&
-                   git_items(check->repository, NEW_FILES, &check->changed);
+                   (check->reading == READS_COMMIT || git_items(check->repository, NEW_FILES, &check->changed));
     free(changed);
     free(deleted);
     return answered;
@@ -244,7 +247,7 @@ typedef struct {
 
 static int compare_offers(const core_check *check, const char *base, offers_compared *into) {
     if (!surface_offers_at(check->repository, base, check->lists, check->self, &into->before) ||
-        !surface_offers_now(check->repository, check->lists, check->self, &into->now)) {
+        !surface_offers_now(check->repository, check->reading, check->lists, check->self, &into->now)) {
         say("git does not tell what %s offered", base);
         return 0;
     }
@@ -302,7 +305,12 @@ static void tell_carried(const carried_offer_list *carried) {
 
 /** Answers 0 when nobody can tell who uses what is new. */
 static int judge_offers(core_check *check, const offers_compared *offers, user_list *users) {
-    passing held = {.repository = check->repository, .lists = check->lists, .self = check->self, .offered = &offers->now, .users = users};
+    passing held = {.repository = check->repository,
+                    .reading = check->reading,
+                    .lists = check->lists,
+                    .self = check->self,
+                    .offered = &offers->now,
+                    .users = users};
     size_t findings = check->findings;
     if (offers->anew.count > 0 && !users_ask(users)) {
         return 0;
@@ -327,13 +335,18 @@ static void tell_unoffered(const core_check *check) {
     }
 }
 
+static void release_check(core_check *released) {
+    list_release(&released->changed);
+    list_release(&released->deleted);
+    release_counts(&released->names);
+}
+
 static int judge(core_check *check, const char *base, user_list *users) {
     offers_compared offers = {0};
     if (!find_changes(check, base) || !count_changes(check, base)) {
         say("git does not tell what changed since %s", base);
         return 2;
     }
-    tell_unoffered(check);
     judge_names(check);
     judge_dependencies(check);
     int is_judged = compare_offers(check, base, &offers) && judge_offers(check, &offers, users);
@@ -351,9 +364,7 @@ static int judge(core_check *check, const char *base, user_list *users) {
 
 /** The commit a checkout of a core repo is compared with; NULL, saying why, for a checkout that cannot be judged. */
 static char *check_begun(core_check *check, const char *repository, const decision_lists *lists, int is_strict) {
-    check->repository = repository;
-    check->lists = lists;
-    check->self = lists_self(lists, repository);
+    *check = (core_check){.repository = repository, .is_strict = is_strict, .lists = lists, .self = lists_self(lists, repository)};
     char *base = check->self == NULL ? NULL : base_of(repository, is_strict);
     if (check->self != NULL && base == NULL) {
         say("%s knows no origin/main to compare with. Fix: git fetch origin", repository);
@@ -361,23 +372,53 @@ static char *check_begun(core_check *check, const char *repository, const decisi
     return base;
 }
 
-int check_run(const char *repository, const decision_lists *lists, int is_strict, user_list *users) {
-    core_check check = {0};
-    char *base = check_begun(&check, repository, lists, is_strict);
-    int code = base == NULL ? 2 : judge(&check, base, users);
-    free(base);
-    list_release(&check.changed);
-    list_release(&check.deleted);
-    release_counts(&check.names);
+/** Judges what stands beside the commit too, where anything does. */
+static int judge_the_rest(const core_check *of_commit, const char *base, user_list *users) {
+    int differs = checkout_differs(of_commit->repository);
+    if (differs <= 0) {
+        return differs == 0 ? 0 : 2;
+    }
+    core_check check = {.repository = of_commit->repository,
+                        .reading = READS_CHECKOUT,
+                        .is_strict = of_commit->is_strict,
+                        .lists = of_commit->lists,
+                        .self = of_commit->self};
+    tell("the same with what the checkout holds beside its commit:");
+    int code = judge(&check, base, users);
+    release_check(&check);
     return code;
 }
 
-int check_offers_anew(const char *repository, const decision_lists *lists, int is_strict) {
-    core_check check = {0};
-    offers_compared offers = {0};
+int check_run(const char *repository, const decision_lists *lists, int is_strict, user_list *users) {
+    core_check check;
     char *base = check_begun(&check, repository, lists, is_strict);
-    int answer = base == NULL || !compare_offers(&check, base, &offers) ? -1 : offers.anew.count > 0;
+    int code = 2;
+    if (base != NULL) {
+        tell_unoffered(&check);
+        int of_commit = judge(&check, base, users);
+        int of_rest = judge_the_rest(&check, base, users);
+        code = of_commit > of_rest ? of_commit : of_rest;
+    }
+    free(base);
+    release_check(&check);
+    return code;
+}
+
+static int offers_anew(const core_check *check, const char *base) {
+    offers_compared offers = {0};
+    int answer = compare_offers(check, base, &offers) ? offers.anew.count > 0 : -1;
     offers_compared_release(&offers);
+    return answer;
+}
+
+int check_offers_anew(const char *repository, const decision_lists *lists, int is_strict) {
+    core_check check;
+    char *base = check_begun(&check, repository, lists, is_strict);
+    int answer = base == NULL ? -1 : offers_anew(&check, base);
+    if (answer == 0) {
+        check.reading = READS_CHECKOUT;
+        answer = offers_anew(&check, base);
+    }
     free(base);
     return answer;
 }

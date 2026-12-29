@@ -94,7 +94,12 @@ static const line_case LINES[] = {
     {"a line that holds", "serves acmebot\nused core_read use.c\n", NULL},
     {"a header the core repo has", "serves acmebot\nused program/frame.h use.c\n", NULL},
     {"a file that uses it no more", "serves acmebot\nused core_read other.c\n", "line 2 of its .github/uses.txt, core_read: other.c does not name it"},
-    {"a header it includes no more", "serves acmebot\nused program/frame.h other.c\n", "other.c does not include it"},
+    {"a header it includes no more", "serves acmebot\nused program/frame.h other.c\n", "other.c does not both include it and name a function it declares in code"},
+    {"a header it includes without a use of what that declares", "serves acmebot\nused program/frame.h bare.c\n",
+     "bare.c does not both include it and name a function it declares in code"},
+    {"a header with a use of what only main declares by it", "serves acmebot\nused program/frame.h former.c\n", NULL},
+    {"a header with a use of what only development declares by it", "serves acmebot\nused program/frame.h coming.c\n", NULL},
+    {"a header that has not landed", "serves acmebot\nused program/later.h later.c at next\n", NULL},
     {"a part no core repo offers", "serves acmebot\nused core_gone use.c\n", "no core repo offers that"},
     {"a header no core repo has", "serves acmebot\nused program/gone.h use.c\n", "no core repo offers that"},
     {"a header the core repo offers the functions of", "serves acmebot\nused include/core.h use.c\n", "no core repo offers that"},
@@ -112,15 +117,22 @@ static const line_case LINES[] = {
 
 static void judges_what_each_repo_says(void) {
     world held = world_begun();
-    put(&held, "program/frame.h", "int frame_register(void);\n");
+    put(&held, "program/frame.h", "int frame_register(void);\nint frame_former(void);\n");
     commit(&held);
     core_served(&held);
+    put(&held, "program/frame.h", "int frame_register(void);\nint frame_coming(void);\n");
+    commit(&held);
+    git(&held, "push -q ../server/acme/core.git development");
     user_put(&held, "one/loader", "other.c", "int main(void);\n");
     user_put(&held, "two/chat", "other.c", "int main(void);\n");
-    user_put(&held, "one/loader", "use.c", "#include \"program/frame.h\"\n" CALLS);
+    user_put(&held, "one/loader", "use.c", "#include \"program/frame.h\"\nint begun = frame_register();\n" CALLS);
+    user_put(&held, "one/loader", "bare.c", "#include \"program/frame.h\"\nint begun = other();\n");
+    user_put(&held, "one/loader", "former.c", "#include \"program/frame.h\"\nint begun = frame_former();\n");
+    user_put(&held, "one/loader", "coming.c", "#include \"program/frame.h\"\nint begun = frame_coming();\n");
     user_git(&held, "one/loader", "branch landed");
     user_git(&held, "one/loader", "checkout -q -b next");
     user_put(&held, "one/loader", "new.c", CALLS "int more = core_later();\n");
+    user_put(&held, "one/loader", "later.c", "#include \"program/later.h\"\n");
     user_put(&held, "one/loader", "empty.c", "open(\"\").later();\n");
     user_git(&held, "one/loader", "checkout -q development");
     for (size_t at = 0; at < sizeof LINES / sizeof LINES[0]; at++) {

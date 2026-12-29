@@ -363,16 +363,72 @@ static void reads_what_is_committed(void) {
     world_end(&held);
 }
 
+/** Commits the file as it is and only then its attributes, and has git write it anew, as into a new clone. */
+static void commit_before_attributes(const world *held, const char *path, const char *bytes, const char *attributes) {
+    char *full = text_joined(held->repository, "/", path);
+    char *add = text_joined("-c core.autocrlf=false add", " ", path);
+    char *again = text_joined("checkout -q --", " ", path);
+    put(held, path, bytes);
+    git(held, add);
+    git(held, "commit -q -m bytes");
+    put(held, ".gitattributes", attributes);
+    git(held, "add .gitattributes");
+    git(held, "commit -q -m attributes");
+    expect(remove(full) == 0, "removed");
+    git(held, again);
+    free(again);
+    free(add);
+    free(full);
+}
+
+static void judges_the_commit_where_git_sees_a_change(void) {
+    world held = world_begun();
+    commit_before_attributes(&held, "new.c", "// acmebot\r\nint new;\r\n", "new.c text working-tree-encoding=IBM037\n");
+    judged(&held, "1 more 'acmebot' than on main", "a name in another encoding that git calls changed for its line ends");
+    world_end(&held);
+    held = world_begun();
+    commit_before_attributes(&held, "new.c", "// $Id: acmebot $\n", "new.c ident\n");
+    judged(&held, "1 more 'acmebot' than on main", "a name in what git writes anew into each checkout");
+    world_end(&held);
+    held = world_begun();
+    put(&held, "new.c", "// $Id$\n");
+    commit(&held);
+    promote(&held);
+    commit_before_attributes(&held, "new.c", "// $Id: acmebot $\n", "new.c ident\n");
+    judged(&held, "1 more 'acmebot' than on main", "the same where the checkout holds what main does");
+    world_end(&held);
+    held = world_begun();
+    put(&held, "new.c", "// acmebot\n");
+    commit(&held);
+    git(&held, "update-index --skip-worktree new.c");
+    taken_out(&held, "new.c");
+    judged(&held, "1 more 'acmebot' than on main", "a file the checkout is told to leave out");
+    world_end(&held);
+    held = world_begun();
+    put(&held, "new.c", "int new;\n");
+    commit(&held);
+    git(&held, "update-index --skip-worktree new.c");
+    taken_out(&held, "new.c");
+    put(&held, "other.c", "int other;\n");
+    judged(&held, NULL, "one without a name left out beside a change");
+    world_end(&held);
+}
+
+static void judges_what_the_commit_offers(void) {
+    world held = world_begun();
+    commit_before_attributes(&held, "include/core.h", "int core_read(void);\r\nint core_tiers(void);\r\n",
+                             "*.h text working-tree-encoding=IBM037\n");
+    char *asked = formatted("organizations \"%s\" \"%s\"", held.lists, held.repository);
+    ran_saying(&held, asked, "one", 1, "a function in another encoding is something new to ask for");
+    judged(&held, "offers 'core_tiers'", "and nobody uses it");
+    free(asked);
+    world_end(&held);
+}
+
 static void reads_the_dependencies_that_are_committed(void) {
     world held = world_begun();
     char *path = text_joined(held.repository, "/", "repo.json");
-    put(&held, "repo.json", "{\"dependencies\": [\"git:9999\"]}\n");
-    commit(&held);
-    put(&held, ".gitattributes", "repo.json text working-tree-encoding=IBM037\n");
-    git(&held, "add .gitattributes");
-    git(&held, "commit -q -m encoded");
-    expect(remove(path) == 0, "removed");
-    git(&held, "checkout -q -- repo.json");
+    commit_before_attributes(&held, "repo.json", "{\"dependencies\": [\"git:9999\"]}\r\n", "repo.json text working-tree-encoding=IBM037\n");
     judged(&held, "repo.json: holds git:9999, which layers.txt places nowhere", "one the checkout holds in another encoding");
     put(&held, ".gitattributes", "");
     FILE *cut = fopen(path, "wb");
@@ -412,6 +468,7 @@ static void refuses_a_rendered_text_somebody_wrote(void) {
     judged(&held, "README.md: is committed though the repo ignores it", "one committed all the same");
     git(&held, "update-ref refs/remotes/origin/main HEAD~1");
     judged_strictly(&held, NULL, "the commit that renders it on main");
+    judged(&held, "README.md: is committed though the repo ignores it", "the same commit on a branch");
     promote(&held);
     judged_strictly(&held, NULL, "the same once it is main");
     put(&held, "other.c", "int main(void);\n");
@@ -905,6 +962,18 @@ static void takes_only_what_the_users_come_to(void) {
     world_end(&held);
 }
 
+static void looks_for_the_way_in_the_commit_and_beside_it(void) {
+    world held = framed_world();
+    commit(&held);
+    judged(&held, NULL, "a part whose way through the core repo is committed");
+    put(&held, "program/frame.c", IDLE);
+    judged(&held, "offers 'a_table.settle'", "the same where the checkout lost it");
+    commit(&held);
+    put(&held, "program/frame.c", SETTLING REGISTERING);
+    judged(&held, "offers 'a_table.settle'", "and where only the checkout has it");
+    world_end(&held);
+}
+
 static void takes_no_function_for_the_table_it_is_named_after(void) {
     static const char USING[] = "#include \"program/frame.h\"\nint more = a_table();\n";
     world held = framed_world();
@@ -986,6 +1055,8 @@ void judging_test(void) {
     refuses_what_it_cannot_read();
     refuses_a_dependency_above();
     reads_what_is_committed();
+    judges_the_commit_where_git_sees_a_change();
+    judges_what_the_commit_offers();
     reads_the_dependencies_that_are_committed();
     judges_a_folder_of_the_name_the_program_is_checked_out_as();
     refuses_a_module_its_settings_hide();
@@ -1011,6 +1082,7 @@ void judging_test(void) {
     takes_a_part_two_use_through_the_core_repo();
     refuses_a_way_through_that_is_not_there();
     takes_only_what_the_users_come_to();
+    looks_for_the_way_in_the_commit_and_beside_it();
     takes_no_function_for_the_table_it_is_named_after();
     asks_two_users_of_the_header();
     takes_no_header_of_what_is_offered();

@@ -3,14 +3,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "checkout.h"
 #include "code.h"
-#include "git.h"
 #include "releases.h"
 #include "say.h"
 #include "surface.h"
-
-#define EVERY_FILE "ls-files -z --cached --others --exclude-standard"
 
 unsigned passing_kinds(const offer_set *offered, const char *key) {
     static const unsigned KINDS[] = {[OFFER_CONTRACT] = PART_CONTRACT,
@@ -59,14 +55,14 @@ static void read_core(passing *held) {
     text_list all = {0};
     text_list ways = {0};
     held->is_read = 1;
-    git_items(held->repository, EVERY_FILE, &all);
+    int answered = checkout_paths(held->repository, held->reading, &all);
     for (size_t at = 0; at < all.count; at++) {
         if (is_way(held, all.items[at])) {
             list_append(&ways, all.items[at], strlen(all.items[at]));
         }
     }
     checkout_file *files = memory_grown(NULL, ways.count + 1, sizeof *files);
-    int answered = checkout_files(held->repository, &ways, files);
+    answered = checkout_files(held->repository, held->reading, &ways, files) && answered;
     for (size_t at = 0; at < ways.count; at++) {
         if (answered && files[at].outcome == FILE_READ) {
             take_way(held, ways.items[at], files[at].held);
@@ -99,7 +95,9 @@ static int stand_together(const char *path, const char *other) {
 
 /** Why the function lets the part pass by those that include the header; NULL, with what is missing, where they are too few. */
 static char *reason_by_header(passing *held, const char *file, const char *function, const given_header *given, text_list *short_of) {
-    asked_use asked = {PART_HEADER, NULL, function};
+    text_list named = {0};
+    list_append(&named, function, strlen(function));
+    asked_use asked = {PART_HEADER, NULL, &named};
     two_users two = users_of(held->users, held->self->place, given->path, &asked);
     char *why = NULL;
     if (two.found == 2) {
@@ -114,6 +112,7 @@ static char *reason_by_header(passing *held, const char *file, const char *funct
             list_append(short_of, two.short_of.items[at], strlen(two.short_of.items[at]));
         }
     }
+    list_release(&named);
     two_users_release(&two);
     return why;
 }
