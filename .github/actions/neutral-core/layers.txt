@@ -20,6 +20,7 @@ repo weivel git:9b4c05d5e822c4d21bbbbad98c6733fdfd1d9036 weivel/typescript core
 
 repo spisor git:47990e995ce01f1ae67bc22efb0559e9542ee1f0 spisor/library core
 repo spisor git:e215000b38ee884a00048aea6a80cc4927f4a6ad spisor/interface core
+repo spisor git:d1c08aff85dad3dbdb65bb3cd84798fb0c0a27cc spisor/loader-stub core
 
 repo forebay git:f13b30ab5b1c2d06813e323bc9b23ce011134d2e forebay/forebay-library core
 repo forebay git:07dbb428bc7028ee61947cef46430e0a22bd91de forebay/organization
