@@ -1,0 +1,83 @@
+name: Neutral daily
+
+# Called each day by the repo that holds names.txt and layers.txt. A core repo can lose its caller of neutral.yml, skip it
+# or promote around it, and a user can go, so both are judged from here too.
+
+on:
+  workflow_call:
+    inputs:
+      commit:
+        description: 'The commit the caller pins this workflow to; the program is read there'
+        required: true
+        type: string
+      cores:
+        description: 'The core repos whose two long-lived branches are judged, as owner/name with blanks between them'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  cores:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout the lists
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: lists
+          persist-credentials: false
+
+      - name: Checkout the program
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: intisy/workflows
+          ref: ${{ inputs.commit }}
+          path: program
+          persist-credentials: false
+
+      - name: Set up the pinned cmake
+        uses: intisy/workflows/.github/actions/setup-cmake@main
+        with:
+          version: '4.4.4'
+
+      - name: Judge development and main of each core repo
+        shell: bash
+        env:
+          CORES: ${{ inputs.cores }}
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          cmake -DLISTS=lists -DCORES="$CORES" -DBUILD="$RUNNER_TEMP/build"
+          -P program/.github/actions/neutral/daily.cmake
+
+  users:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout the lists
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: lists
+          persist-credentials: false
+
+      - name: Checkout the program
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: intisy/workflows
+          ref: ${{ inputs.commit }}
+          path: program
+          persist-credentials: false
+
+      - name: Set up the pinned cmake
+        uses: intisy/workflows/.github/actions/setup-cmake@main
+        with:
+          version: '4.4.4'
+
+      - name: Judge what each repo says it uses
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          cmake -DLISTS=lists -DBUILD="$RUNNER_TEMP/build"
+          -P program/.github/actions/neutral/daily.cmake

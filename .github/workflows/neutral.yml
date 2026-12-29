@@ -1,0 +1,56 @@
+name: Neutral
+
+# Refuses what a change brings into a core repo of one company, application, format or plugin above it. CONTENT.md says
+# how a repo is wired to it and how another repo says that it uses a part.
+
+on:
+  workflow_call:
+    inputs:
+      commit:
+        description: 'The commit the caller pins this workflow to; the program is read there'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  neutral:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout with the whole history
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Checkout the program
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: intisy/workflows
+          ref: ${{ inputs.commit }}
+          path: .neutral
+          persist-credentials: false
+
+      # Every new file in the workspace is judged, so the check itself must not lie there.
+      - name: Move the check out of the workspace
+        shell: bash
+        run: mv .neutral "$RUNNER_TEMP/program"
+
+      - name: Set up the pinned cmake
+        uses: intisy/workflows/.github/actions/setup-cmake@main
+        with:
+          version: '4.4.4'
+
+      # On the two long-lived branches the change replaces what main is now, elsewhere only what it was cut from.
+      - name: Refuse what is new
+        shell: bash
+        env:
+          NAMES: ${{ vars.NEUTRAL_NAMES }}
+          HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+          GH_TOKEN: ${{ github.token }}
+          AGAINST_MAIN: ${{ github.ref_name == 'development' || github.ref_name == github.event.repository.default_branch }}
+        run: >-
+          cmake -DREPOSITORY="$GITHUB_WORKSPACE" -DNAMES="$NAMES" -DAGAINST_MAIN="$AGAINST_MAIN"
+          -DBUILD="$RUNNER_TEMP/build" -P "$RUNNER_TEMP/program/.github/actions/neutral/check.cmake"

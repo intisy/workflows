@@ -40,6 +40,11 @@ on:
         required: false
         type: boolean
         default: false
+      neutral_check:
+        description: 'With neutral: the folder of the check under .github/actions of this repository, neutral-core or neutral'
+        required: false
+        type: string
+        default: 'neutral-core'
     secrets:
       envPAT:
         required: false
@@ -156,3 +161,5 @@ jobs:
           commit: ${{ steps.commit.outputs.held }}
           branch: ${{ inputs.default_branch }}
           token: ${{ github.token }}
+          check: ${{ inputs.neutral_check }}
+          names: ${{ vars.NEUTRAL_NAMES }}
