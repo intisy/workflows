@@ -177,6 +177,7 @@ void users_release(user_list *released) {
         foreign_release(&released->repos[at].repo);
         uses_release(&released->repos[at].uses);
     }
+    pinned_release(&released->pinned);
     free(released->repos);
     released->repos = NULL;
     released->count = 0;

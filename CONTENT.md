@@ -426,13 +426,28 @@ The first text of a contract `library.json` had already is nothing new: each tab
 no header offered before is asked for. The run prints a notice too for a core repo without a `functions` or `members` line,
 whose headers nobody is asked for.
 
+**A contract another core repo offers** is answered and not offered by a repo whose `library.json` serves it, so nobody is
+asked for it a second time. That holds where all of this does, and the run prints which repo offers it, or why it does not count:
+
+- `library.json` states the id under `services` and nowhere else, with one `revision`, a number;
+- `dependencies` in `repo.json` pins another core repo of `layers.txt`, once, by its `id` and a whole `commit`;
+- the `development` or the `main` of that repo holds the commit. The repo is fetched by its name in `layers.txt`, so a fork is
+  not looked at;
+- a text of contracts there tells of the id at that revision. Another `library.json` does not count, nor a text in a folder of tests;
+- the tip of that branch still tells the revision and all the commit does in the contract, since only a tip was judged;
+- no text of the serving repo tells of the id, not even one in a folder of tests.
+
+An id `main` only answers is judged again when its revision, a pin or a text changes. While nothing of that does, the other
+repo may go on without making this one red.
+
 What the commit holds is judged first, whatever attributes or settings make of it in a checkout, and then what the checkout
 holds beside it; either is refused by itself. A file with the attribute `filter` is refused, as git then holds something
 that only stands for it. A `README.md` the repo ignores is the one a job renders on `main` out of `CONTENT.md`, which is
 read in its place; committed in any other way, or on a branch, it is refused.
 
 **What it does not see**, so a review has to: whether `serves` is true, whether two users really need the part, a use that
-never runs, and which of the functions in such a header only one application needs. Nor does it see a name written so that
+never runs, and which of the functions in such a header only one application needs. It takes the word of the other
+core repo's branch for a contract that is answered, so that branch has to be held by this check too. Nor does it see a name written so that
 nobody finds it (an escape, a letter that only looks like it, a word in a `.lock` file), what a macro or a `.hpp` header
 offers, or that a user has the part's name in a string or as a variable of its own. The comments are read as those of C, so
 a file of a language with other ones does not count, and where a `//` stands in a pattern or a template the rest of that

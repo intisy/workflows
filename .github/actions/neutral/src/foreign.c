@@ -122,6 +122,34 @@ landing foreign_landing(const foreign_repo *repo, const char *branch) {
     return code == 0 ? LANDED : code == 1 ? NOT_LANDED : NOBODY_KNOWS;
 }
 
+static void append_history(const char *folder, const char *branch, text_list *into) {
+    char *log = text_formatted("log -z --no-mailmap --format=%%H \"refs/told/%s\"", branch);
+    git_items(folder, log, into);
+    free(log);
+}
+
+/** @implNote Listed and never asked for a commit, as git would fetch one it lacks, and GitHub hands out those of forks too. */
+int foreign_histories(const foreign_repo *repo, text_list *development, text_list *main_branch) {
+    char *folder = text_joined(repo->folder, "-", "histories");
+    char *fetch = text_formatted(FETCH "--filter=tree:0 \"%s\" \"+refs/heads/developmen*t:refs/told/developmen*t\" "
+                                 "\"+refs/heads/ma*n:refs/told/ma*n\"", repo->address);
+    int is_fetched = is_safe_address(repo->address) && begin_repo(folder) && git_code(folder, fetch) == 0;
+    if (is_fetched) {
+        append_history(folder, "development", development);
+        append_history(folder, "main", main_branch);
+    }
+    free(fetch);
+    free(folder);
+    return is_fetched;
+}
+
+int foreign_fetch_commit(const foreign_repo *repo, const char *commit) {
+    char *fetch = text_formatted(FETCH "--depth=1 \"%s\" \"%s\"", repo->address, commit);
+    int is_fetched = git_code(repo->folder, fetch) == 0;
+    free(fetch);
+    return is_fetched;
+}
+
 void foreign_release(foreign_repo *released) {
     free(released->address);
     free(released->folder);

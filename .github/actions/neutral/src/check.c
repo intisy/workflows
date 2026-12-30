@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "answered.h"
 #include "checkout.h"
 #include "git.h"
 #include "novelty.h"
@@ -187,13 +188,20 @@ static void judge_dependency(core_check *check, const char *identity) {
     }
 }
 
-static void judge_dependencies(core_check *check) {
+/** Reads what the repo stands on; 0 where nobody can read it, with whatever there is in `into`. */
+static int read_repo_json(const core_check *check, text *into) {
     text_list path = {0};
     checkout_file file = {0};
     list_append(&path, "repo.json", strlen("repo.json"));
     int is_read = checkout_files(check->repository, check->reading, &path, &file) && file.outcome == FILE_READ;
-    text held = file.held;
-    if (!is_read || text_holds_nul(&held)) {
+    *into = file.held;
+    list_release(&path);
+    return is_read && !text_holds_nul(into);
+}
+
+static void judge_dependencies(core_check *check) {
+    text held = {0};
+    if (!read_repo_json(check, &held)) {
         find(check, "repo.json", "cannot be read, so nothing says what the repo stands on");
     }
     for (const char *at = strstr(held.bytes, "\"git:"); at != NULL; at = strstr(at, "\"git:")) {
@@ -205,7 +213,6 @@ static void judge_dependencies(core_check *check) {
     if (strstr(held.bytes, "\"url\"") != NULL) {
         find(check, "repo.json", "a dependency by url tells no layer. Fix: name it by its id");
     }
-    list_release(&path);
     text_release(&held);
 }
 
@@ -258,12 +265,51 @@ typedef struct {
     offer_set now;
     new_offer_list anew;
     carried_offer_list carried;
+    /** Whether something that is not new by itself may be, once the repos it pins are asked. */
+    int may_change;
 } offers_compared;
 
-static int compare_offers(const core_check *check, const char *base, offers_compared *into) {
+static pin_list pins_now(const core_check *check) {
+    text held = {0};
+    int is_read = read_repo_json(check, &held);
+    pin_list pins = pins_of(is_read ? held.bytes : "", check->lists, check->self);
+    text_release(&held);
+    return pins;
+}
+
+static pin_list pins_at(const core_check *check, const char *base) {
+    text_list path = {0};
+    git_file file = {0};
+    list_append(&path, "repo.json", strlen("repo.json"));
+    int is_read = git_files_at(check->repository, base, &path, &file) && file.is_there;
+    pin_list pins = pins_of(is_read ? file.held.bytes : "", check->lists, check->self);
+    text_release(&file.held);
+    list_release(&path);
+    return pins;
+}
+
+/** Sets aside what the repo only answers; without `users`, who lend the server, it only tells in `may_change` whether to ask. */
+static int set_answered_aside(const core_check *check, const char *base, user_list *users, offers_compared *into) {
+    two_states states = {&into->before, &into->now, pins_at(check, base), pins_now(check)};
+    int is_known = 1;
+    if (users == NULL) {
+        into->may_change = answered_may_change(&states);
+    } else {
+        pinned_source source = {check->lists, users->server, users->work, &users->pinned};
+        is_known = answered_set_aside(&states, &source);
+    }
+    pins_release(&states.pins_before);
+    pins_release(&states.pins_now);
+    return is_known;
+}
+
+static int compare_offers(const core_check *check, const char *base, user_list *users, offers_compared *into) {
     if (!surface_offers_at(check->repository, base, check->lists, check->self, &into->before) ||
         !surface_offers_now(check->repository, check->reading, check->lists, check->self, &into->now)) {
         say("git does not tell what %s offered", base);
+        return 0;
+    }
+    if (!set_answered_aside(check, base, users, into)) {
         return 0;
     }
     into->anew = novelty_between(&into->before, &into->now, &into->carried);
@@ -364,7 +410,7 @@ static int judge(core_check *check, const char *base, user_list *users) {
     }
     judge_names(check);
     judge_dependencies(check);
-    int is_judged = compare_offers(check, base, &offers) && judge_offers(check, &offers, users);
+    int is_judged = compare_offers(check, base, users, &offers) && judge_offers(check, &offers, users);
     offers_compared_release(&offers);
     if (!is_judged) {
         return 2;
@@ -421,7 +467,7 @@ int check_run(const char *repository, const decision_lists *lists, int is_strict
 
 static int offers_anew(const core_check *check, const char *base) {
     offers_compared offers = {0};
-    int answer = compare_offers(check, base, &offers) ? offers.anew.count > 0 : -1;
+    int answer = compare_offers(check, base, NULL, &offers) ? offers.anew.count > 0 || offers.may_change : -1;
     offers_compared_release(&offers);
     return answer;
 }

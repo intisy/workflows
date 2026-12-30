@@ -5,13 +5,14 @@
 #include <string.h>
 
 #include "code.h"
+#include "json.h"
 #include "releases.h"
 
 /** Appends the offer with copies of its texts, a NULL among them as an empty one. */
 static void append_offer(offer_set *into, offer added) {
     char **const texts[] = {&added.key,    &added.parent, &added.table,     &added.contract, &added.getter,
                             &added.origin, &added.frees,  &added.hands_out, &added.place,
-                            &added.holds,  &added.count};
+                            &added.holds,  &added.count,  &added.revision};
     for (size_t at = 0; at < sizeof texts / sizeof texts[0]; at++) {
         const char *held = *texts[at] == NULL ? "" : *texts[at];
         *texts[at] = text_copy(held, strlen(held));
@@ -42,10 +43,14 @@ void offers_release(offer_set *released) {
         free(held->place);
         free(held->holds);
         free(held->count);
+        free(held->revision);
     }
     free(released->items);
     list_release(&released->declared);
     list_release(&released->declared_symbols);
+    list_release(&released->served);
+    list_release(&released->served_revisions);
+    list_release(&released->made_up);
     list_release(&released->types);
     list_release(&released->filled);
     memset(released, 0, sizeof *released);
@@ -341,7 +346,7 @@ static void take_contracts_line(const line_list *lines, size_t at, offer *within
     if (is_kind(line, "contract", 2)) {
         *within = (offer){.contract = line->items[1], .place = within->place, .is_asked = 1, .is_described = 1};
         append_offer(into, (offer){.kind = OFFER_CONTRACT, .key = line->items[1], .table = own_table(lines, at),
-                                   .getter = getter_of(lines, at), .place = within->place, .is_asked = 1});
+                                   .revision = line->count == 3 ? line->items[2] : NULL, .getter = getter_of(lines, at), .place = within->place, .is_asked = 1});
     } else if (is_kind(line, "definition", 2)) {
         within->table = line->items[1];
         within->origin = origin_of(lines, at);
@@ -388,13 +393,28 @@ void offers_of_contracts(const char *bytes, const char *place, offer_set *into) 
     free(file);
 }
 
-int offers_have_contract(const offer_set *offers, const char *id) {
-    for (size_t at = 0; at < offers->count; at++) {
-        if (offers->items[at].kind == OFFER_CONTRACT && strcmp(offers->items[at].key, id) == 0) {
-            return 1;
+void offers_of_made_up_contracts(const char *bytes, offer_set *into) {
+    offer_set told = {0};
+    offers_of_contracts(bytes, "", &told);
+    for (size_t at = 0; at < told.count; at++) {
+        if (told.items[at].kind == OFFER_CONTRACT) {
+            list_append(&into->made_up, told.items[at].key, strlen(told.items[at].key));
         }
     }
-    return list_holds(&offers->declared, id);
+    offers_release(&told);
+}
+
+const offer *offers_contract_told(const offer_set *offers, const char *id) {
+    for (size_t at = 0; at < offers->count; at++) {
+        if (offers->items[at].kind == OFFER_CONTRACT && strcmp(offers->items[at].key, id) == 0) {
+            return &offers->items[at];
+        }
+    }
+    return NULL;
+}
+
+int offers_have_contract(const offer_set *offers, const char *id) {
+    return offers_contract_told(offers, id) != NULL || list_holds(&offers->declared, id);
 }
 
 /** Where the text begins that a member of an object has as its value; NULL where the member has none there. */
@@ -426,7 +446,63 @@ static const char *symbol_after(const char *id) {
     return "";
 }
 
+/** @implNote A library.json that is no sound JSON serves nothing here, so that its ids count as offered. */
+static void take_services(const char *json, offer_set *into) {
+    json_value whole = {0};
+    const json_value *services = json_read(json, &whole) ? json_member(&whole, "services", JSON_LIST) : NULL;
+    for (size_t at = 0; services != NULL && at < services->count; at++) {
+        const json_value *id = json_member(&services->items[at], "id", JSON_TEXT);
+        const json_value *revision = json_member(&services->items[at], "revision", JSON_NUMBER);
+        const char *written = revision == NULL ? "" : revision->written;
+        if (id != NULL) {
+            list_append(&into->served, id->written, strlen(id->written));
+            list_append(&into->served_revisions, written, strlen(written));
+        }
+    }
+    json_release(&whole);
+}
+
+static size_t times_held(const text_list *list, const char *item) {
+    size_t times = 0;
+    for (size_t at = 0; at < list->count; at++) {
+        times += strcmp(list->items[at], item) == 0;
+    }
+    return times;
+}
+
+const char *offers_revision_served(const offer_set *offers, const char *id) {
+    const char *revision = NULL;
+    for (size_t at = 0; at < offers->served.count; at++) {
+        const char *stated = offers->served_revisions.items[at];
+        if (strcmp(offers->served.items[at], id) != 0) {
+            continue;
+        }
+        if (stated[0] == '\0' || (revision != NULL && strcmp(revision, stated) != 0)) {
+            return NULL;
+        }
+        revision = stated;
+    }
+    return times_held(&offers->served, id) == times_held(&offers->declared, id) ? revision : NULL;
+}
+
+void offers_forget_declared(offer_set *offers, const char *id) {
+    text_list declared = {0};
+    text_list symbols = {0};
+    for (size_t at = 0; at < offers->declared.count; at++) {
+        if (strcmp(offers->declared.items[at], id) != 0) {
+            const char *symbol = offers->declared_symbols.items[at];
+            list_append(&declared, offers->declared.items[at], strlen(offers->declared.items[at]));
+            list_append(&symbols, symbol, strlen(symbol));
+        }
+    }
+    list_release(&offers->declared);
+    list_release(&offers->declared_symbols);
+    offers->declared = declared;
+    offers->declared_symbols = symbols;
+}
+
 void offers_of_declaration(const char *json, offer_set *into) {
+    take_services(json, into);
     for (const char *at = json; *at != '\0'; at++) {
         const char *id = id_at(at);
         if (id == NULL || strchr(id, '"') == NULL) {
