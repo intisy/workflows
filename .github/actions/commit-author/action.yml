@@ -30,6 +30,7 @@ runs:
           name=
           while IFS=$'\t' read -r candidate_email candidate_name; do
             [[ $candidate_name == *'[bot]' || $candidate_email == *'[bot]@'* ]] && continue
+            [[ $candidate_email == *github-actions@* ]] && continue
             [[ $candidate_email == noreply@anthropic.com ]] && continue
             name=$candidate_name
             email=$candidate_email
