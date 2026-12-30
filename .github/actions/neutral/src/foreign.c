@@ -122,10 +122,13 @@ landing foreign_landing(const foreign_repo *repo, const char *branch) {
     return code == 0 ? LANDED : code == 1 ? NOT_LANDED : NOBODY_KNOWS;
 }
 
-static void append_history(const char *folder, const char *branch, text_list *into) {
+static int append_history(const char *folder, const char *branch, text_list *into) {
+    char *find = text_formatted("rev-parse --verify -q \"refs/told/%s\"", branch);
     char *log = text_formatted("log -z --no-mailmap --format=%%H \"refs/told/%s\"", branch);
-    git_items(folder, log, into);
+    int is_told = git_code(folder, find) != 0 || git_items(folder, log, into);
     free(log);
+    free(find);
+    return is_told;
 }
 
 /** @implNote Listed and never asked for a commit, as git would fetch one it lacks, and GitHub hands out those of forks too. */
@@ -134,16 +137,21 @@ int foreign_histories(const foreign_repo *repo, text_list *development, text_lis
     char *fetch = text_formatted(FETCH "--filter=tree:0 \"%s\" \"+refs/heads/developmen*t:refs/told/developmen*t\" "
                                  "\"+refs/heads/ma*n:refs/told/ma*n\"", repo->address);
     int is_fetched = is_safe_address(repo->address) && begin_repo(folder) && git_code(folder, fetch) == 0;
-    if (is_fetched) {
-        append_history(folder, "development", development);
-        append_history(folder, "main", main_branch);
-    }
+    int is_told = is_fetched && append_history(folder, "development", development) && append_history(folder, "main", main_branch);
     free(fetch);
     free(folder);
-    return is_fetched;
+    return is_told;
+}
+
+static int is_commit_id(const char *written) {
+    size_t length = strlen(written);
+    return (length == 40 || length == 64) && strspn(written, "0123456789abcdef") == length;
 }
 
 int foreign_fetch_commit(const foreign_repo *repo, const char *commit) {
+    if (!is_commit_id(commit)) {
+        return 0;
+    }
     char *fetch = text_formatted(FETCH "--depth=1 \"%s\" \"%s\"", repo->address, commit);
     int is_fetched = git_code(repo->folder, fetch) == 0;
     free(fetch);

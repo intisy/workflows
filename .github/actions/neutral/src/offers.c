@@ -12,7 +12,7 @@
 static void append_offer(offer_set *into, offer added) {
     char **const texts[] = {&added.key,    &added.parent, &added.table,     &added.contract, &added.getter,
                             &added.origin, &added.frees,  &added.hands_out, &added.place,
-                            &added.holds,  &added.count,  &added.revision};
+                            &added.holds,  &added.count,  &added.revision, &added.lines};
     for (size_t at = 0; at < sizeof texts / sizeof texts[0]; at++) {
         const char *held = *texts[at] == NULL ? "" : *texts[at];
         *texts[at] = text_copy(held, strlen(held));
@@ -44,10 +44,12 @@ void offers_release(offer_set *released) {
         free(held->holds);
         free(held->count);
         free(held->revision);
+        free(held->lines);
     }
     free(released->items);
     list_release(&released->declared);
     list_release(&released->declared_symbols);
+    list_release(&released->forgotten_symbols);
     list_release(&released->served);
     list_release(&released->served_revisions);
     list_release(&released->made_up);
@@ -285,6 +287,19 @@ static int is_kind(const text_list *line, const char *kind, size_t words) {
     return line->count >= words && strcmp(line->items[0], kind) == 0;
 }
 
+/** The lines of the contract at `contract`, for the caller to free. */
+static char *lines_told(const line_list *lines, size_t contract) {
+    text told = {0};
+    for (size_t at = contract; at == contract || (at < lines->count && !is_kind(&lines->items[at], "contract", 1)); at++) {
+        const text_list *line = &lines->items[at];
+        for (size_t word = 0; word < line->count; word++) {
+            text_append(&told, line->items[word], strlen(line->items[word]));
+            text_append(&told, word + 1 < line->count ? " " : "\n", 1);
+        }
+    }
+    return told.bytes;
+}
+
 /** The first table among the lines of the contract at `contract`, which is its own; NULL for a contract without one. */
 static char *own_table(const line_list *lines, size_t contract) {
     for (size_t at = contract + 1; at < lines->count && !is_kind(&lines->items[at], "contract", 1); at++) {
@@ -344,9 +359,12 @@ static void take_contracts_line(const line_list *lines, size_t at, offer *within
     const text_list *line = &lines->items[at];
     offer added = *within;
     if (is_kind(line, "contract", 2)) {
+        char *told = lines_told(lines, at);
         *within = (offer){.contract = line->items[1], .place = within->place, .is_asked = 1, .is_described = 1};
         append_offer(into, (offer){.kind = OFFER_CONTRACT, .key = line->items[1], .table = own_table(lines, at),
-                                   .revision = line->count == 3 ? line->items[2] : NULL, .getter = getter_of(lines, at), .place = within->place, .is_asked = 1});
+                                   .revision = line->count == 3 ? line->items[2] : NULL, .lines = told,
+                                   .getter = getter_of(lines, at), .place = within->place, .is_asked = 1});
+        free(told);
     } else if (is_kind(line, "definition", 2)) {
         within->table = line->items[1];
         within->origin = origin_of(lines, at);
@@ -489,11 +507,12 @@ void offers_forget_declared(offer_set *offers, const char *id) {
     text_list declared = {0};
     text_list symbols = {0};
     for (size_t at = 0; at < offers->declared.count; at++) {
-        if (strcmp(offers->declared.items[at], id) != 0) {
-            const char *symbol = offers->declared_symbols.items[at];
+        const char *symbol = offers->declared_symbols.items[at];
+        int is_forgotten = strcmp(offers->declared.items[at], id) == 0;
+        if (!is_forgotten) {
             list_append(&declared, offers->declared.items[at], strlen(offers->declared.items[at]));
-            list_append(&symbols, symbol, strlen(symbol));
         }
+        list_append(is_forgotten ? &offers->forgotten_symbols : &symbols, symbol, strlen(symbol));
     }
     list_release(&offers->declared);
     list_release(&offers->declared_symbols);

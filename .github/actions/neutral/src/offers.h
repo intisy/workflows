@@ -26,6 +26,8 @@ typedef struct {
     char *contract;
     /** For a contract its revision, as the text writes it. */
     char *revision;
+    /** For a contract all lines a text tells of it, their words apart by one blank. */
+    char *lines;
     /** For a contract the one function its text says answers its table, empty where it names none or several. */
     char *getter;
     /** The contract its table is said to be copied from. */
@@ -55,6 +57,8 @@ typedef struct {
     text_list declared;
     /** For each of them the symbol its description comes from, empty where library.json states none. */
     text_list declared_symbols;
+    /** The symbols of the ids that were forgotten, since the tables they describe stay described. */
+    text_list forgotten_symbols;
     /** Those library.json states as a service, once for each time, and the revision of each, empty where it states no number. */
     text_list served;
     text_list served_revisions;
@@ -99,7 +103,7 @@ void offers_of_declaration(const char *json, offer_set *into);
 /** The revision of an id library.json states as a service and as nothing else, always the same one; NULL for any other. */
 const char *offers_revision_served(const offer_set *offers, const char *id);
 
-/** Passes over what library.json states of the id. */
+/** Passes over what library.json states of the id, but for the symbols of its descriptions. */
 void offers_forget_declared(offer_set *offers, const char *id);
 
 #endif

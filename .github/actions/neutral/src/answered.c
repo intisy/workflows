@@ -11,65 +11,103 @@ static const char *revision_only_served(const offer_set *offers, const char *id)
     return is_told ? NULL : offers_revision_served(offers, id);
 }
 
-static int stands_as_before(const two_states *states, const char *id) {
+/** Whether the id is served as before; which repo answered it is another question. */
+static int is_served_alike(const two_states *states, const char *id) {
     const char *before = revision_only_served(states->before, id);
     const char *now = revision_only_served(states->now, id);
-    return before != NULL && now != NULL && strcmp(before, now) == 0 && pins_are_same(&states->pins_before, &states->pins_now);
+    return before != NULL && now != NULL && strcmp(before, now) == 0;
 }
 
-/** The ids the state before only served and that stand otherwise now. */
-static text_list changed_ids(const two_states *states) {
-    text_list changed = {0};
+/** A pin that stays answers what it did, as its commit does not change. */
+static int stays(const two_states *states, const pin *held) {
+    return !states->pins_now.is_unclear && pins_hold(&states->pins_now, held);
+}
+
+static int is_a_pin_gone(const two_states *states) {
+    int is_gone = states->pins_before.is_unclear;
+    for (size_t at = 0; at < states->pins_before.count && !is_gone; at++) {
+        is_gone = !stays(states, &states->pins_before.items[at]);
+    }
+    return is_gone;
+}
+
+/** The ids main only serves whose answer may be gone. */
+static text_list doubtful_ids(const two_states *states) {
+    text_list doubtful = {0};
+    int is_gone = is_a_pin_gone(states);
     for (size_t at = 0; at < states->before->declared.count; at++) {
         const char *id = states->before->declared.items[at];
-        if (revision_only_served(states->before, id) != NULL && !stands_as_before(states, id) && !list_holds(&changed, id)) {
-            list_append(&changed, id, strlen(id));
+        if (revision_only_served(states->before, id) != NULL && (is_gone || !is_served_alike(states, id)) && !list_holds(&doubtful, id)) {
+            list_append(&doubtful, id, strlen(id));
         }
     }
-    return changed;
+    return doubtful;
 }
 
 int answered_may_change(const two_states *states) {
-    text_list changed = changed_ids(states);
-    int may_change = changed.count > 0;
-    list_release(&changed);
+    text_list doubtful = doubtful_ids(states);
+    int may_change = doubtful.count > 0;
+    list_release(&doubtful);
     return may_change;
 }
 
-static int forget_answered_before(const two_states *states, const pinned_source *source, const char *id) {
-    const char *revision = revision_only_served(states->before, id);
-    pinned_answer answer = PINNED_OFFERS_NOT;
-    for (size_t at = 0; at < states->pins_before.count && answer != PINNED_OFFERS; at++) {
+/** Asks the pins of main whether one of them answered the id, those that stay only where the id is served otherwise now. */
+static pinned_answer answer_before(const two_states *states, const pinned_source *source, const char *id, char **said) {
+    const pin_list *pins = &states->pins_before;
+    int is_alike = is_served_alike(states, id);
+    pinned_answer answer = pins->is_unclear ? PINNED_OFFERS : PINNED_OFFERS_NOT;
+    *said = text_formatted("its repo.json can be read in two ways");
+    for (size_t at = 0; at < pins->count && answer != PINNED_OFFERS; at++) {
+        const pin *held = &pins->items[at];
         char *why = NULL;
-        pinned_answer one = pinned_offers(source, &states->pins_before.items[at], id, revision, 0, &why);
-        answer = one == PINNED_OFFERS_NOT ? answer : one;
+        if (is_alike && stays(states, held)) {
+            continue;
+        }
+        pinned_answer one = pinned_may_have_offered(source, held, id, revision_only_served(states->before, id), &why);
+        if (one != PINNED_OFFERS_NOT) {
+            free(*said);
+            *said = text_formatted("it pins %s at %.12s, %s", held->repo == NULL ? held->identity : held->repo->place, held->commit, why);
+            answer = one;
+        }
         free(why);
     }
+    return answer;
+}
+
+static int forget_answered_before(const two_states *states, const pinned_source *source, const char *id) {
+    char *said = NULL;
+    pinned_answer answer = answer_before(states, source, id, &said);
     if (answer == PINNED_UNKNOWN) {
-        say("nobody can tell whether main only answered '%s', since a core repo it pins cannot be fetched. Fix: run this job again", id);
-        return 0;
-    }
-    if (answer == PINNED_OFFERS) {
+        say("nobody can tell whether main only answered '%s': %s. Fix: run this job again", id, said);
+    } else if (answer == PINNED_OFFERS) {
+        tell("'%s' is judged as if it were new, since main may only have answered it: %s", id, said);
         offers_forget_declared(states->before, id);
     }
-    return 1;
+    free(said);
+    return answer != PINNED_UNKNOWN;
 }
 
 /** Says which pinned repo offers the id, or of each why it does not count. */
 static int is_answered_now(const two_states *states, const pinned_source *source, const char *id, const char *revision) {
     text_list short_of = {0};
     int is_answered = 0;
-    for (size_t at = 0; at < states->pins_now.count && !is_answered; at++) {
+    for (size_t at = 0; at < states->pins_now.count && !states->pins_now.is_unclear && !is_answered; at++) {
         const pin *held = &states->pins_now.items[at];
         char *why = NULL;
-        is_answered = pinned_offers(source, held, id, revision, 1, &why) == PINNED_OFFERS;
-        char *said = text_formatted("%s at %.12s, %s", held->core->place, held->commit, why);
+        if (held->repo == NULL || !held->repo->is_core) {
+            continue;
+        }
+        is_answered = pinned_offers(source, held, id, revision, &why) == PINNED_OFFERS;
+        char *said = text_formatted("%s at %.12s, %s", held->repo->place, held->commit, why);
         if (is_answered) {
             tell("'%s' is answered here, not offered: by %s", id, said);
         }
         list_append(&short_of, said, strlen(said));
         free(said);
         free(why);
+    }
+    if (states->pins_now.is_unclear) {
+        tell("'%s' does not count as answered: repo.json can be read in two ways", id);
     }
     for (size_t at = 0; at < short_of.count && !is_answered; at++) {
         tell("'%s' does not count as answered by %s", id, short_of.items[at]);
@@ -99,12 +137,12 @@ static void forget_answered_now(const two_states *states, const pinned_source *s
 }
 
 int answered_set_aside(const two_states *states, const pinned_source *source) {
-    text_list changed = changed_ids(states);
+    text_list doubtful = doubtful_ids(states);
     int is_known = 1;
-    for (size_t at = 0; at < changed.count && is_known; at++) {
-        is_known = forget_answered_before(states, source, changed.items[at]);
+    for (size_t at = 0; at < doubtful.count && is_known; at++) {
+        is_known = forget_answered_before(states, source, doubtful.items[at]);
     }
-    list_release(&changed);
+    list_release(&doubtful);
     if (is_known) {
         forget_answered_now(states, source);
     }
