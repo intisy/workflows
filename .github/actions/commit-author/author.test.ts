@@ -76,6 +76,14 @@ describe("commit-author", () => {
     expect(result.written).toBe(variables(PERSON.name, PERSON.email));
   });
 
+  it("passes over the bot under the name and address it has without its suffix", () => {
+    const unmarked = { name: "github-actions", email: "41898282+github-actions@users.noreply.github.com" };
+
+    const result = nameAuthor(repository(PERSON, unmarked), BOT.name);
+
+    expect(result.written).toBe(variables(PERSON.name, PERSON.email));
+  });
+
   it("finds that author behind the one commit of a shallow checkout", () => {
     const origin = repository(PERSON, BOT);
     const clone = folder();
