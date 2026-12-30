@@ -430,17 +430,41 @@ The first text of a contract `library.json` had already is nothing new: each tab
 no header offered before is asked for. The run prints a notice too for a core repo without a `functions` or `members` line,
 whose headers nobody is asked for.
 
+**A contract another core repo offers** is answered and not offered by a repo whose `library.json` serves it, so nobody is
+asked for it a second time. That holds where all of this does, and the run prints which repo offers it, or why it does not count:
+
+- `library.json` states the id under `services` and nowhere else, with one `revision`, a number;
+- `dependencies` in `repo.json` pins another core repo of `layers.txt`, once, by its `id` and a whole `commit`;
+- the `development` or the `main` of that repo holds the commit. The repo is fetched by its name in `layers.txt`, so a fork is
+  not looked at;
+- exactly one text of contracts there tells of the id, at that revision. Another `library.json` does not count, nor a text in
+  a folder of tests;
+- the tip of that branch tells the contract in the same words still, since only a tip was judged;
+- no text of the serving repo tells of the id, not even one in a folder of tests.
+
+An id `main` only answers is judged as if it were new when its revision or a text changes, or when the pin that answered it
+is gone or moved, whatever became of that repo since. Another pin may move, and the other repo may go on, without making this
+one red. Where nobody can fetch what the old pin told, the change is refused, so a pinned repo or commit that is gone for good
+keeps a repo whose ids have no text from moving that pin. Take the pin of a repo out before its line in `layers.txt`, since a
+pin without a line may have answered anything.
+
+A `repo.json` that writes a letter as an escape (`\u0067`) is refused, as a second pin could hide behind it.
+
 What the commit holds is judged first, whatever attributes or settings make of it in a checkout, and then what the checkout
 holds beside it; either is refused by itself. A file with the attribute `filter` is refused, as git then holds something
 that only stands for it. A `README.md` the repo ignores is the one a job renders on `main` out of `CONTENT.md`, which is
 read in its place; committed in any other way, or on a branch, it is refused.
 
-**What it does not see**, so a review has to: whether `serves` is true, whether two users really need the part, a use that
-never runs, and which of the functions in such a header only one application needs. Nor does it see a name written so that
-nobody finds it (an escape, a letter that only looks like it, a word in a `.lock` file), what a macro or a `.hpp` header
-offers, or that a user has the part's name in a string or as a variable of its own. The comments are read as those of C, so
-a file of a language with other ones does not count, and where a `//` stands in a pattern or a template the rest of that
-line is passed over, which refuses a use that is there.
+**What it does not see**, so a review has to: whether `serves` is true, whether two users really need the part, a use
+that never runs, and which of the functions in such a header only one application needs. It takes the word of the other
+core repo's branch for a contract that is answered, so that branch has to be held by this check too. It does not see a
+text of the repo's own that it does not know for one: whose first line is a blank one, begins with a byte order mark or
+a capital, or is another one in a file of another name, or that is made at build time. A repo without a `functions` line
+is not asked for what its headers offer. Nor does it see a name written so that nobody finds it (an escape, a letter
+that only looks like it, a word in a `.lock` file), what a macro or a `.hpp` header offers, or that a user has the
+part's name in a string or as a variable of its own. The comments are read as those of C, so a file of a language with
+other ones does not count, and where a `//` stands in a pattern or a template the rest of that line is passed over,
+which refuses a use that is there.
 
 One command judges a checkout, uncommitted files included. It needs `git`, `cmake`, a C compiler and `gh` with a login:
 
