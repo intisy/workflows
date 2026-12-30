@@ -43,11 +43,11 @@ landing foreign_landing(const foreign_repo *repo, const char *branch);
 
 /**
  * The ids of all commits of `development` and of `main`, each list empty where there is no such branch; 0 when they cannot be
- * fetched.
+ * fetched or git does not tell them.
  */
 int foreign_histories(const foreign_repo *repo, text_list *development, text_list *main_branch);
 
-/** Fetches one commit with its files, by its id out of a history, so that the repo's folder holds it. */
+/** Fetches one commit with its files, by its whole id, so that the repo's folder holds it. */
 int foreign_fetch_commit(const foreign_repo *repo, const char *commit);
 
 void foreign_release(foreign_repo *released);

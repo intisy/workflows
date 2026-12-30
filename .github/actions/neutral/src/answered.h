@@ -21,8 +21,9 @@ typedef struct {
 int answered_may_change(const two_states *states);
 
 /**
- * Takes the answered ids out of both states, so that one is offered anew as soon as it is no longer answered. An id that stands
- * as it did, with the same pins, is left in both. Answers 0, saying why, when nobody can tell whether one was answered before.
+ * Takes the answered ids out of both states, so that one is offered anew as soon as it is no longer answered. An id that is
+ * served as it was stays in both while no pin that told of it is gone. Answers 0, saying why, when nobody can tell whether one
+ * was answered before.
  */
 int answered_set_aside(const two_states *states, const pinned_source *source);
 

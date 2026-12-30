@@ -210,6 +210,9 @@ static void judge_dependencies(core_check *check) {
         judge_dependency(check, identity);
         free(identity);
     }
+    if (pins_hide_letters(held.bytes)) {
+        find(check, "repo.json", "writes a letter as an escape, `\\u00..`, behind which a repo could hide. Fix: write the letter");
+    }
     if (strstr(held.bytes, "\"url\"") != NULL) {
         find(check, "repo.json", "a dependency by url tells no layer. Fix: name it by its id");
     }
@@ -277,22 +280,27 @@ static pin_list pins_now(const core_check *check) {
     return pins;
 }
 
-static pin_list pins_at(const core_check *check, const char *base) {
+/** The pins of a commit, none where it holds no repo.json; 0 when git does not tell. */
+static int pins_at(const core_check *check, const char *base, pin_list *into) {
     text_list path = {0};
     git_file file = {0};
     list_append(&path, "repo.json", strlen("repo.json"));
-    int is_read = git_files_at(check->repository, base, &path, &file) && file.is_there;
-    pin_list pins = pins_of(is_read ? file.held.bytes : "", check->lists, check->self);
+    int answered = git_files_at(check->repository, base, &path, &file);
+    if (answered) {
+        *into = pins_of(file.is_there ? file.held.bytes : "{}", check->lists, check->self);
+    }
     text_release(&file.held);
     list_release(&path);
-    return pins;
+    return answered;
 }
 
 /** Sets aside what the repo only answers; without `users`, who lend the server, it only tells in `may_change` whether to ask. */
 static int set_answered_aside(const core_check *check, const char *base, user_list *users, offers_compared *into) {
-    two_states states = {&into->before, &into->now, pins_at(check, base), pins_now(check)};
-    int is_known = 1;
-    if (users == NULL) {
+    two_states states = {.before = &into->before, .now = &into->now, .pins_now = pins_now(check)};
+    int is_known = pins_at(check, base, &states.pins_before);
+    if (!is_known) {
+        say("git does not tell what repo.json pinned in %s", base);
+    } else if (users == NULL) {
         into->may_change = answered_may_change(&states);
     } else {
         pinned_source source = {check->lists, users->server, users->work, &users->pinned};

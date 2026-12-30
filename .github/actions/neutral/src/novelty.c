@@ -159,12 +159,17 @@ static int describes(const char *symbol, const char *table) {
     return starts_with(symbol, table) && is_same(symbol + strlen(table), "_description");
 }
 
-/** Whether library.json gave the table to an id before that still stands. */
+/** Whether library.json gave the table to an id before that still stands, or to one that was only answered. */
 static int is_table_declared(const comparison *compared, const char *table) {
     const offer_set *before = compared->before;
     for (size_t at = 0; at < before->declared.count; at++) {
         if (describes(before->declared_symbols.items[at], table) &&
             offers_contract(compared->now, before->declared.items[at])) {
+            return 1;
+        }
+    }
+    for (size_t at = 0; at < before->forgotten_symbols.count; at++) {
+        if (describes(before->forgotten_symbols.items[at], table)) {
             return 1;
         }
     }

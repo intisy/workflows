@@ -30,10 +30,25 @@ static char *text_taken(const char **at) {
     return text_copy(start, (size_t)(end - start));
 }
 
+/** Behind the digits at `at`; NULL where none stands there. */
+static const char *after_digits(const char *at) {
+    size_t digits = at == NULL ? 0 : strspn(at, "0123456789");
+    return digits == 0 ? NULL : at + digits;
+}
+
 static int is_number(const char *word) {
-    const char *digits = word + (*word == '-');
-    size_t whole = strspn(digits, "0123456789");
-    return whole > 0 && (whole == 1 || digits[0] != '0') && word[strspn(word, "0123456789+-.eE")] == '\0';
+    const char *whole = word + (*word == '-');
+    const char *at = after_digits(whole);
+    if (at == NULL || (*whole == '0' && at > whole + 1)) {
+        return 0;
+    }
+    if (*at == '.') {
+        at = after_digits(at + 1);
+    }
+    if (at != NULL && (*at == 'e' || *at == 'E')) {
+        at = after_digits(at + 1 + (at[1] == '+' || at[1] == '-'));
+    }
+    return at != NULL && *at == '\0';
 }
 
 static int is_word(const char *word) {

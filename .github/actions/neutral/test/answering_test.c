@@ -10,6 +10,7 @@
 #define PAGES(revision, more) "made-contracts 1\ncontract a.pages " revision "\ndefinition pages 1\noperation pages open status\n" more
 #define SERVICE(revision) "{\"id\": \"a.pages\", \"revision\": " revision "}"
 #define SERVES(services) "{\"services\": [" services "]}"
+#define DESCRIBED(id, revision, table) "{\"id\": \"" id "\", \"revision\": " revision ", \"description\": \"" table "_description\"}"
 #define ANSWERED "'a.pages' is answered here, not offered"
 #define REFUSED "library.json offers 'a.pages'"
 
@@ -25,6 +26,29 @@ static void lists_with(const world *held, const char *kind) {
     char *line = formatted("repo core git:%s " OTHER " %s\n", root, kind);
     write_lists(held, "", line);
     free(line);
+    free(root);
+}
+
+/** The same with a second core repo, `two/base`, whether it is there or not. */
+static void lists_with_base(const world *held, const char *base_root) {
+    char *root = of_other(held, "rev-list --max-parents=0 development");
+    char *lines = formatted("repo core git:%s " OTHER " core\nrepo core git:%s two/base core\n", root, base_root);
+    write_lists(held, "", lines);
+    free(lines);
+    free(root);
+}
+
+/** Has the checkout pin `two/base` at the commit first, and then the other repo at what the revision stands for there. */
+static void pins_base_too(const world *held, const char *base_root, const char *base_commit, const char *revision) {
+    char *root = of_other(held, "rev-list --max-parents=0 development");
+    char *asked = text_joined("rev-parse", " ", revision);
+    char *commit_pinned = of_other(held, asked);
+    char *written = formatted("{\"dependencies\": [{\"id\": \"git:%s\", \"commit\": \"%s\"}, {\"id\": \"git:%s\", \"commit\": \"%s\"}]}",
+                              base_root, base_commit, root, commit_pinned);
+    put(held, "repo.json", written);
+    free(written);
+    free(commit_pinned);
+    free(asked);
     free(root);
 }
 
@@ -70,7 +94,7 @@ static void takes_what_another_core_repo_offers(void) {
     judged_saying(&held, "which its main holds", "a commit only its main holds");
     user_put(&held, OTHER, "include/pages.contracts", PAGES("1", ""));
     user_git(&held, OTHER, "checkout -q development");
-    user_put(&held, OTHER, "include/pages.contracts", PAGES("1", "operation pages close nothing\noperation pages leave status\n"));
+    user_put(&held, OTHER, "include/pages.contracts", PAGES("1", "operation pages close nothing\n# later\n"));
     pins(&held, "main~1");
     judged(&held, REFUSED, "one only its main holds, though development alone tells the same by now");
     world_end(&held);
@@ -147,6 +171,10 @@ static void refuses_another_revision(void) {
         {"a member that stands twice", "{\"id\": \"a.pages\", \"revision\": 2, \"revision\": 1}"},
         {"a member written with an escape", "{\"id\": \"a.pages\", \"revision\": 1, \"revisio\\u006e\": 2}"},
         {"what is no JSON", SERVICE("1") ","},
+        {"a text with a line end in it", SERVICE("1") ", {\"note\": \"a\nb\"}"},
+        {"a number nobody writes", SERVICE("1") ", {\"note\": 1+-.eE}"},
+        {"a number that breaks off", SERVICE("1") ", {\"note\": 1.5e}"},
+        {"an id under another name", "{\"capability\": \"a.pages\", \"revision\": 1}"},
     };
     world held = world_answering();
     for (size_t at = 0; at < sizeof SERVED / sizeof SERVED[0]; at++) {
@@ -155,6 +183,8 @@ static void refuses_another_revision(void) {
         judged(&held, REFUSED, SERVED[at].what);
         free(written);
     }
+    put(&held, "library.json", SERVES(SERVICE("1") ", {\"note\": [-0, 0.5, 10e3, 1E-2, true, {}]}"));
+    judged(&held, NULL, "every form of a number");
     put(&held, "library.json", "{\"madeAtRunTime\": [" SERVICE("1") "]}");
     judged(&held, REFUSED, "an id that is no service");
     put(&held, "library.json", "{\"services\": [" SERVICE("1") "], \"madeAtRunTime\": [" SERVICE("1") "]}");
@@ -162,6 +192,31 @@ static void refuses_another_revision(void) {
     put(&held, "library.json", SERVES(SERVICE("1")));
     put(&held, "more/library.json", SERVES(SERVICE("2")));
     judged(&held, REFUSED, "another revision in a second library.json");
+    taken_out(&held, "more/library.json");
+    user_put(&held, OTHER, "include/pages.contracts", PAGES("2", ""));
+    pins(&held, "development");
+    judged(&held, REFUSED, "a revision behind the pinned one");
+    world_end(&held);
+}
+
+static void refuses_other_words(void) {
+#define OPEN(parameters) "made-contracts 1\ncontract a.pages 1\ndefinition pages 1\noperation pages open status\n" parameters
+    static const char HANDLE[] = OPEN("  parameter pages handle input none pages_opened - -\n");
+    static const char NUMBER[] = OPEN("  parameter pages u32 input none - - -\n");
+    world held = world_answering();
+    user_put(&held, OTHER, "include/pages.contracts", HANDLE);
+    user_put(&held, OTHER, "include/pages.contracts", NUMBER);
+    pins(&held, "development~1");
+    judged(&held, REFUSED, "an operation whose parameter is another one by now");
+    judged(&held, "tells something else by now", "which says why");
+    user_put(&held, OTHER, "include/pages.contracts", "made-contracts 1\n\n# the same\ncontract  a.pages 1\ndefinition pages 1\noperation pages open status\nparameter pages u32 input none - - -\n"
+                                                      "contract a.other 1\n");
+    judged(&held, REFUSED, "still that one");
+    pins(&held, "development~1");
+    judged(&held, NULL, "the same words among other blanks, before another contract");
+    user_put(&held, OTHER, "include/more.contracts", PAGES("1", ""));
+    pins(&held, "development");
+    judged(&held, REFUSED, "two texts that tell of it");
     world_end(&held);
 }
 
@@ -218,6 +273,10 @@ static void reads_the_pin_as_the_repo_does(void) {
         {"what is no JSON", "{\"dependencies\": [{\"id\": \"git:%s\", \"commit\": \"%s\"}]"},
         {"two texts of JSON", "{\"dependencies\": [{\"id\": \"git:%s\", \"commit\": \"%s\"}]} {}"},
     };
+    static const char *const HIDDEN[] = {
+        "{\"dependencies\": [{\"id\": \"git:%s\", \"commit\": \"%s\"}, {\"id\": \"\\u0067it:%s\", \"commit\": \"1\"}]}",
+        "{\"dependencies\": [{\"id\": \"git:%s\", \"commit\": \"%s\", \"\\u0063ommit\": \"1\"}]}",
+    };
     static const char *const NO_COMMITS[] = {"development", "HEAD", "--all", "\\\"; ls"};
     world held = world_answering();
     char *root = of_other(&held, "rev-list --max-parents=0 development");
@@ -226,6 +285,13 @@ static void reads_the_pin_as_the_repo_does(void) {
         char *written = formatted(PINS[at].form, root, landed, root);
         put(&held, "repo.json", written);
         judged(&held, REFUSED, PINS[at].what);
+        free(written);
+    }
+    for (size_t at = 0; at < sizeof HIDDEN / sizeof HIDDEN[0]; at++) {
+        char *written = formatted(HIDDEN[at], root, landed, root);
+        put(&held, "repo.json", written);
+        judged(&held, REFUSED, "a second pin behind an escape");
+        judged(&held, "repo.json: writes a letter as an escape", "which is refused by itself");
         free(written);
     }
     for (size_t at = 0; at < sizeof NO_COMMITS / sizeof NO_COMMITS[0]; at++) {
@@ -301,6 +367,182 @@ static void holds_what_landed_to_the_same(void) {
     world_end(&held);
 }
 
+/** What main serves by a commit its repo or layers.txt has left behind is judged as if it were new. */
+static void judges_anew_what_lost_its_ground(void) {
+    static const char OWN[] = PAGES("1", "operation pages mine nothing\n");
+    world held = world_answering();
+    user_put(&held, OTHER, "later.c", "\n");
+    pins(&held, "development");
+    put(&held, "library.json", SERVES(DESCRIBED("a.pages", "1", "pages")));
+    promote(&held);
+    user_git(&held, OTHER, "reset -q --hard HEAD~1");
+    put(&held, "new.c", "\n");
+    judged(&held, NULL, "nothing of it changed, though the other repo took its commit back");
+    put(&held, "library.json", SERVES(DESCRIBED("b.own", "1", "pages")));
+    judged(&held, "library.json offers 'b.own'", "another id in its place, after the other repo took its commit back");
+    put(&held, "library.json", SERVES(DESCRIBED("a.pages", "2", "pages")));
+    judged(&held, REFUSED, "a revision more, after that");
+    git(&held, "checkout -q library.json");
+    put(&held, "pages.contracts", OWN);
+    judged(&held, "pages.contracts offers 'a.pages'", "a text of its own, after that");
+    taken_out(&held, "pages.contracts");
+    pins(&held, "development");
+    judged_saying(&held, ANSWERED, "a pin of what the other repo holds now");
+    git(&held, "checkout -q repo.json");
+    lists_with(&held, "");
+    judged(&held, NULL, "nothing of it changed, though layers.txt calls the other repo a core repo no more");
+    put(&held, "library.json", SERVES(DESCRIBED("b.own", "1", "pages")));
+    judged(&held, "library.json offers 'b.own'", "another id in its place, after that");
+    write_lists(&held, "", "");
+    put(&held, "repo.json", "{\"dependencies\": []}");
+    judged(&held, "library.json offers 'b.own'", "or after layers.txt lost its line");
+    judged(&held, "which layers.txt places nowhere", "which says why");
+    world_end(&held);
+}
+
+static void refuses_a_commit_nobody_can_read(void) {
+    world held = world_answering();
+    char *root = of_other(&held, "rev-list --max-parents=0 development");
+    char *written = formatted("{\"dependencies\": [{\"id\": \"git:%s\", \"commit\": \"1111111111111111111111111111111111111111\"}]}", root);
+    put(&held, "repo.json", written);
+    promote(&held);
+    put(&held, "library.json", SERVES(SERVICE("2")));
+    judged(&held, "nobody can tell whether main only answered 'a.pages'", "a revision more, while the commit main pins is gone");
+    judged(&held, "a commit that cannot be fetched", "which says why");
+    free(written);
+    free(root);
+    world_end(&held);
+}
+
+static void judges_anew_what_an_unclear_file_pinned(void) {
+    world held = world_answering();
+    put(&held, "repo.json", "{\"dependencies\": [], \"dependencies\": []}");
+    promote(&held);
+    put(&held, "new.c", "\n");
+    judged(&held, REFUSED, "an id main serves beside a repo.json that reads two ways");
+    judged(&held, "its repo.json can be read in two ways", "which says why");
+    pins(&held, "development");
+    commit(&held);
+    judged_saying(&held, ANSWERED, "a repo.json that is clear again");
+    promote(&held);
+    char *root = of_other(&held, "rev-list --max-parents=0 development");
+    char *landed = of_other(&held, "rev-parse development");
+    char *twice = formatted("{\"dependencies\": [{\"id\": \"git:%s\", \"commit\": \"%s\"}, {\"id\": \"git:%s\", \"commit\": \"1\"}]}", root,
+                            landed, root);
+    put(&held, "repo.json", twice);
+    judged(&held, REFUSED, "a second pin beside the one that answers, after it landed");
+    free(twice);
+    free(landed);
+    free(root);
+    world_end(&held);
+}
+
+/** A table a header offers is free for the first text that tells of it, but not while an id of library.json describes it. */
+static void keeps_what_an_answered_id_describes(void) {
+    static const char WORDS[] = "typedef struct {\n    int (*count)(void);\n} words;\n";
+    world held = world_answering();
+    put(&held, "include/words.h", WORDS);
+    put(&held, "library.json", SERVES(DESCRIBED("a.pages", "1", "words")));
+    promote(&held);
+    put(&held, "words.contracts", "made-contracts 1\ncontract b.own 1\ndefinition words 1\noperation words count status\n");
+    judged(&held, "words.contracts offers 'b.own'", "a contract for a table an answered id describes");
+    user_put(&held, OTHER, "later.c", "\n");
+    pins(&held, "development");
+    judged(&held, "words.contracts offers 'b.own'", "the same while the pin moves");
+    world_end(&held);
+}
+
+static void forgets_no_more_than_the_answered_id(void) {
+    world held = world_answering();
+    put(&held, "library.json", SERVES(DESCRIBED("a.pages", "1", "pages") ", " DESCRIBED("a.words", "1", "words")));
+    promote(&held);
+    user_put(&held, OTHER, "later.c", "\n");
+    pins(&held, "development");
+    put(&held, "library.json", SERVES(DESCRIBED("a.pages", "1", "pages") ", " DESCRIBED("b.words", "1", "words")));
+    judged_saying(&held, ANSWERED, "an id of its own renamed beside one that is judged again");
+    put(&held, "library.json", SERVES(DESCRIBED("a.pages", "1", "pages") ", " DESCRIBED("b.words", "1", "other")));
+    judged(&held, "library.json offers 'b.words'", "but not under another description");
+    world_end(&held);
+}
+
+/** An id its own users passed stays its own where another core repo comes to offer it, so nothing new takes its place. */
+static void leaves_a_passed_id_in_its_place(void) {
+    world held = world_answering();
+    put(&held, "repo.json", "{\"dependencies\": []}");
+    put(&held, "library.json", SERVES(DESCRIBED("a.pages", "1", "pages")));
+    promote(&held);
+    pins(&held, "development");
+    put(&held, "library.json", SERVES(DESCRIBED("a.pages", "1", "pages") ", " DESCRIBED("b.own", "1", "pages")));
+    judged(&held, "library.json offers 'b.own'", "a second id under the description of one that passed");
+    world_end(&held);
+}
+
+static void asks_every_pin(void) {
+    static const char NOWHERE[] = "2222222222222222222222222222222222222222";
+    world held = world_answering();
+    user_put(&held, "two/base", "base.c", "\n");
+    char *folder = formatted("%s/two/base.git", held.server);
+    char *base = git_line(folder, "rev-parse development");
+    lists_with_base(&held, base);
+    pins_base_too(&held, base, base, "development");
+    judged_saying(&held, ANSWERED, "the second of two pins");
+    promote(&held);
+    user_put(&held, OTHER, "include/pages.contracts", PAGES("2", ""));
+    user_put(&held, "two/base", "more.c", "\n");
+    char *next = git_line(folder, "rev-parse development");
+    pins_base_too(&held, base, next, "development~1");
+    judged(&held, NULL, "another pin moved, while the one that answers stays behind its branch");
+    pins_base_too(&held, base, base, "development");
+    judged(&held, REFUSED, "the one that answers moved to another revision");
+    git(&held, "checkout -q repo.json");
+    lists_with_base(&held, NOWHERE);
+    pins_base_too(&held, NOWHERE, NOWHERE, "development~1");
+    judged(&held, REFUSED, "a pin gone that layers.txt places nowhere");
+    free(next);
+    free(base);
+    free(folder);
+    world_end(&held);
+}
+
+static void asks_on_where_one_pin_is_unknown(void) {
+    static const char NOWHERE[] = "2222222222222222222222222222222222222222";
+    world held = world_answering();
+    lists_with_base(&held, NOWHERE);
+    pins_base_too(&held, NOWHERE, NOWHERE, "development");
+    held.listing = formatted("%stwo/base\tfalse\tfalse\n", held.listing);
+    judged_saying(&held, ANSWERED, "a pin that answers behind one that cannot be fetched");
+    put(&held, "library.json", SERVES(SERVICE("2")));
+    judged(&held, REFUSED, "a revision neither is known to tell");
+    judged(&held, "two/base at 222222222222, which cannot be fetched", "which names the one nobody could ask");
+    put(&held, "library.json", SERVES(SERVICE("1")));
+    promote(&held);
+    put(&held, "library.json", SERVES(SERVICE("2")));
+    judged(&held, REFUSED, "the same after it landed, as the other pin tells that main only answered");
+    user_git(&held, OTHER, "rm -q include/pages.contracts");
+    user_put(&held, OTHER, "later.c", "\n");
+    put(&held, "library.json", SERVES(SERVICE("1")));
+    pins_base_too(&held, NOWHERE, NOWHERE, "development");
+    promote(&held);
+    put(&held, "library.json", SERVES(SERVICE("2")));
+    judged(&held, "nobody can tell whether main only answered 'a.pages'", "and refused where no pin tells and one is unknown");
+    world_end(&held);
+}
+
+static void reads_no_deeper_than_people_write(void) {
+    enum { DEPTH = 7000 };
+    world held = world_answering();
+    char deep[DEPTH + 1];
+    memset(deep, '[', DEPTH);
+    deep[DEPTH] = '\0';
+    char *written = formatted("{\"services\": [" SERVICE("1") "], \"more\": %s", deep);
+    put(&held, "library.json", written);
+    judged(&held, REFUSED, "a library.json of many lists in each other");
+    put(&held, "library.json", "{\"services\": [" SERVICE("1") "], \"more\": [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}");
+    judged(&held, REFUSED, "and one that is whole");
+    free(written);
+    world_end(&held);
+}
+
 static void leaves_what_it_offers_itself_alone(void) {
     world held = world_begun();
     begin_users(&held);
@@ -344,6 +586,7 @@ void answering_test(void) {
     refuses_a_commit_the_branch_only_passed_through();
     refuses_a_text_of_its_own();
     refuses_another_revision();
+    refuses_other_words();
     refuses_a_circle();
     refuses_a_repo_that_is_no_other_core_repo();
     refuses_itself();
@@ -351,6 +594,15 @@ void answering_test(void) {
     refuses_what_nobody_can_fetch();
     lets_nothing_come_with_it();
     holds_what_landed_to_the_same();
+    judges_anew_what_lost_its_ground();
+    refuses_a_commit_nobody_can_read();
+    judges_anew_what_an_unclear_file_pinned();
+    keeps_what_an_answered_id_describes();
+    forgets_no_more_than_the_answered_id();
+    leaves_a_passed_id_in_its_place();
+    asks_every_pin();
+    asks_on_where_one_pin_is_unknown();
+    reads_no_deeper_than_people_write();
     leaves_what_it_offers_itself_alone();
     lists_organizations_for_what_may_be_asked();
     judges_it_each_day();
