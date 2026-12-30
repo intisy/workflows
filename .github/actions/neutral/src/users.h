@@ -3,6 +3,7 @@
 
 #include "foreign.h"
 #include "lists.h"
+#include "pinned.h"
 #include "uses.h"
 
 typedef enum {
@@ -25,7 +26,7 @@ typedef struct {
     uses_told uses;
 } using_repo;
 
-/** Every repo that may use a part. They are asked once, when somebody first needs to know. */
+/** Every repo that may use a part, and those a judged one pins. Each is asked once, when somebody first needs to know. */
 typedef struct {
     const decision_lists *lists;
     const char *listing;
@@ -35,6 +36,7 @@ typedef struct {
     size_t count;
     int is_asked;
     int is_known;
+    pinned_list pinned;
 } user_list;
 
 /**

@@ -1,5 +1,6 @@
 #include <stdio.h>
 
+#include "answering_test.h"
 #include "daily_test.h"
 #include "harness.h"
 #include "judging_test.h"
@@ -14,6 +15,7 @@ int main(int argument_count, char **arguments) {
     reading_test(arguments[2]);
     judging_test();
     daily_test();
+    answering_test();
     printf("%d failures\n", failures_counted());
     return failures_counted() == 0 ? 0 : 1;
 }
