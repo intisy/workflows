@@ -15,17 +15,3 @@
 #       A branch that brings what lines here or in answers.txt speak of and has not landed. The daily run refuses a line
 #       that is true on no branch it looks at, which are development, main and these, and refuses this one once the others
 #       are true without it.
-given spisor/library program/program.h forebay/opencode-loader@feature/loader-as-program:src/main.c forebay/claude-code-loader@feature/loader-as-program:src/main.c
-# The frame of a program registers it: these five nobody but program/register.c calls, in spisor_program_register.
-through spisor/library runtime_changes_definition.settle program/register.c spisor_program_register forebay/opencode-loader@feature/loader-as-program:src/register.c forebay/claude-code-loader@feature/loader-as-program:src/register.c
-through spisor/library runtime_changes_definition.release_settle_answer program/register.c spisor_program_register forebay/opencode-loader@feature/loader-as-program:src/register.c forebay/claude-code-loader@feature/loader-as-program:src/register.c
-through spisor/library runtime_changes_definition.look program/register.c spisor_program_register forebay/opencode-loader@feature/loader-as-program:src/register.c forebay/claude-code-loader@feature/loader-as-program:src/register.c
-through spisor/library runtime_hosts_register_argument.portable program/register.c spisor_program_register forebay/opencode-loader@feature/loader-as-program:src/register.c forebay/claude-code-loader@feature/loader-as-program:src/register.c
-through spisor/library runtime_hosts_register_argument.cache program/register.c spisor_program_register forebay/opencode-loader@feature/loader-as-program:src/register.c forebay/claude-code-loader@feature/loader-as-program:src/register.c
-# What `settle` is asked and answers, read and filled by the same function.
-through spisor/library runtime_changes_settle_argument program/register.c spisor_program_register forebay/opencode-loader@feature/loader-as-program:src/register.c forebay/claude-code-loader@feature/loader-as-program:src/register.c
-through spisor/library runtime_changes_settle_answer program/register.c spisor_program_register forebay/opencode-loader@feature/loader-as-program:src/register.c forebay/claude-code-loader@feature/loader-as-program:src/register.c
-through spisor/library runtime_change_left program/register.c spisor_program_register forebay/opencode-loader@feature/loader-as-program:src/register.c forebay/claude-code-loader@feature/loader-as-program:src/register.c
-# The frame of a program shows its pages: the library that draws is found and called by program/pages.c alone.
-given spisor/library program/pages.h forebay/claude-code-loader@feature/pages-drawn:src/open_pages.c forebay/opencode-loader@feature/pages:src/open_pages.c
-through spisor/library terminal.pages.0 program/pages.c spisor_program_show_pages forebay/claude-code-loader@feature/pages-drawn:src/open_pages.c forebay/opencode-loader@feature/pages:src/open_pages.c
