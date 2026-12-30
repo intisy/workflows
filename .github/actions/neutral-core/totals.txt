@@ -621,8 +621,8 @@ total weivel/typescript 0 metric-dashboard
 total weivel/typescript 0 wakatime
 total weivel/typescript 0 forebay
 total weivel/typescript 0 spisor
-total spisor/library 492 claude
-total spisor/library 36 anthropic
+total spisor/library 472 claude
+total spisor/library 29 anthropic
 total spisor/library 0 openai
 total spisor/library 0 chatgpt
 total spisor/library 56 opencode
@@ -799,6 +799,95 @@ total spisor/interface 0 metric-dashboard
 total spisor/interface 0 wakatime
 total spisor/interface 0 forebay
 total spisor/interface 0 spisor
+total spisor/loader-stub 0 claude
+total spisor/loader-stub 0 anthropic
+total spisor/loader-stub 0 openai
+total spisor/loader-stub 0 chatgpt
+total spisor/loader-stub 0 opencode
+total spisor/loader-stub 0 copilot
+total spisor/loader-stub 0 deepseek
+total spisor/loader-stub 0 openrouter
+total spisor/loader-stub 0 huggingface
+total spisor/loader-stub 0 perplexity.ai
+total spisor/loader-stub 0 mistral
+total spisor/loader-stub 0 ollama
+total spisor/loader-stub 0 lmstudio
+total spisor/loader-stub 0 litellm
+total spisor/loader-stub 0 langchain
+total spisor/loader-stub 0 windsurf
+total spisor/loader-stub 0 codeium
+total spisor/loader-stub 0 tabnine
+total spisor/loader-stub 0 antigravity
+total spisor/loader-stub 0 zhipu
+total spisor/loader-stub 0 cerebras
+total spisor/loader-stub 0 ampcode
+total spisor/loader-stub 0 anysphere
+total spisor/loader-stub 0 cursor.com
+total spisor/loader-stub 0 cursor.sh
+total spisor/loader-stub 0 cursorrules
+total spisor/loader-stub 0 .cursor/
+total spisor/loader-stub 0 cohere.ai
+total spisor/loader-stub 0 cohere.com
+total spisor/loader-stub 0 continue.dev
+total spisor/loader-stub 0 generativelanguage
+total spisor/loader-stub 0 cursor ai
+total spisor/loader-stub 0 cursor ide
+total spisor/loader-stub 0 cursor cli
+total spisor/loader-stub 0 cursor agent
+total spisor/loader-stub 0 codex*
+total spisor/loader-stub 0 gpt*
+total spisor/loader-stub 0 gemini
+total spisor/loader-stub 0 opus
+total spisor/loader-stub 0 sonnet
+total spisor/loader-stub 0 haiku
+total spisor/loader-stub 0 llama
+total spisor/loader-stub 0 qwen
+total spisor/loader-stub 0 kimi
+total spisor/loader-stub 0 groq
+total spisor/loader-stub 0 grok
+total spisor/loader-stub 0 xai
+total spisor/loader-stub 0 x ai
+total spisor/loader-stub 0 aider
+total spisor/loader-stub 0 cline
+total spisor/loader-stub 0 roo code
+total spisor/loader-stub 0 kiro
+total spisor/loader-stub 0 junie
+total spisor/loader-stub 0 devin ai
+total spisor/loader-stub 0 glm
+total spisor/loader-stub 0 minimax
+total spisor/loader-stub 0 moonshot
+total spisor/loader-stub 0 gemma
+total spisor/loader-stub 0 bedrock
+total spisor/loader-stub 0 t3code
+total spisor/loader-stub 0 lm studio
+total spisor/loader-stub 0 hugging face
+total spisor/loader-stub 0 vertex ai
+total spisor/loader-stub 0 "cache_control
+total spisor/loader-stub 0 cache_creation_input
+total spisor/loader-stub 0 cache_read_input
+total spisor/loader-stub 0 content_block_start
+total spisor/loader-stub 0 content_block_delta
+total spisor/loader-stub 0 content_block_stop
+total spisor/loader-stub 0 input_json_delta
+total spisor/loader-stub 0 chat/completions
+total spisor/loader-stub 0 chat.completion
+total spisor/loader-stub 0 :generatecontent
+total spisor/loader-stub 0 :streamgeneratecontent
+total spisor/loader-stub 0 "usagemetadata
+total spisor/loader-stub 0 "inlinedata
+total spisor/loader-stub 0 v1/messages
+total spisor/loader-stub 0 custom-provider
+total spisor/loader-stub 0 provider-stub
+total spisor/loader-stub 0 proxy-stub
+total spisor/loader-stub 0 translator-stub
+total spisor/loader-stub 0 proxy-pool
+total spisor/loader-stub 0 plugin-updater
+total spisor/loader-stub 0 config-ledger
+total spisor/loader-stub 0 sync-bridge
+total spisor/loader-stub 0 metric-dashboard
+total spisor/loader-stub 0 wakatime
+total spisor/loader-stub 0 forebay
+total spisor/loader-stub 0 spisor
 total forebay/forebay-library 398 claude
 total forebay/forebay-library 1784 anthropic
 total forebay/forebay-library 1331 openai
