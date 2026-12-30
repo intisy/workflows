@@ -621,11 +621,11 @@ total weivel/typescript 0 metric-dashboard
 total weivel/typescript 0 wakatime
 total weivel/typescript 0 forebay
 total weivel/typescript 0 spisor
-total spisor/library 415 claude
-total spisor/library 21 anthropic
+total spisor/library 0 claude
+total spisor/library 0 anthropic
 total spisor/library 0 openai
 total spisor/library 0 chatgpt
-total spisor/library 38 opencode
+total spisor/library 0 opencode
 total spisor/library 0 copilot
 total spisor/library 0 deepseek
 total spisor/library 0 openrouter
@@ -639,7 +639,7 @@ total spisor/library 0 langchain
 total spisor/library 0 windsurf
 total spisor/library 0 codeium
 total spisor/library 0 tabnine
-total spisor/library 11 antigravity
+total spisor/library 0 antigravity
 total spisor/library 0 zhipu
 total spisor/library 0 cerebras
 total spisor/library 0 ampcode
@@ -658,10 +658,10 @@ total spisor/library 0 cursor cli
 total spisor/library 0 cursor agent
 total spisor/library 0 codex*
 total spisor/library 0 gpt*
-total spisor/library 10 gemini
-total spisor/library 153 opus
-total spisor/library 18 sonnet
-total spisor/library 27 haiku
+total spisor/library 0 gemini
+total spisor/library 0 opus
+total spisor/library 0 sonnet
+total spisor/library 0 haiku
 total spisor/library 0 llama
 total spisor/library 0 qwen
 total spisor/library 0 kimi
