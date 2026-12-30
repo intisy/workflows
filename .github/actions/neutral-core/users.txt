@@ -20,3 +20,4 @@ serves forebay/claude-code-loader claude-code
 serves forebay/claude-code-proxy claude-code
 serves forebay/opencode-loader opencode
 serves forebay/opencode-proxy opencode
+serves weivel/conformance nothing because it judges the hosts of every language

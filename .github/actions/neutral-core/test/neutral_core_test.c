@@ -1289,11 +1289,12 @@ static void prints_the_users_of_a_way_through(void) {
     world held = framed_world();
     text said = {0};
     char *output = text_joined(held.folder, "/", "users.txt");
-    write_to(held.lists, "through.txt", GIVEN THROUGH FRAME TWO_USERS);
+    write_to(held.lists, "through.txt", GIVEN "given acme/core include/acme/core_frame.h one/loader:b.c two/chat@next:b.c\n" THROUGH FRAME TWO_USERS);
     run_or_stop(formatted(QUOTED("\"%s\" users \"%s\" > \"%s\""), checker, held.lists, output));
     file_read(output, &said);
     char *lines = without_returns(said.bytes);
     expect(strcmp(lines, "one/loader HEAD main.c - program/frame.h - through.txt\ntwo/chat HEAD main.c - program/frame.h - through.txt\n"
+                         "one/loader HEAD b.c - acme/coreframe.h - through.txt\ntwo/chat next b.c - acme/coreframe.h - through.txt\n"
                          "one/loader HEAD a.c - frameregister - through.txt\ntwo/chat next b.c - frameregister - through.txt\n") == 0,
            "the users of a header and of a way through, by what they name");
     free(lines);
