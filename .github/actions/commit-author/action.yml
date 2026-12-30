@@ -1,0 +1,45 @@
+name: Name the commit author
+description: >-
+  Sets GIT_AUTHOR_NAME and GIT_AUTHOR_EMAIL for the following steps: the account that triggered the run, or, where
+  that is a bot (a scheduled run), the author of the newest commit of the checked out branch who is none.
+
+inputs:
+  ref:
+    description: The commit whose history names the author of a run a bot triggered
+    required: false
+    default: HEAD
+
+runs:
+  using: composite
+  steps:
+    - name: Name the author
+      shell: bash
+      env:
+        ACTOR: ${{ github.actor }}
+        ACTOR_ID: ${{ github.actor_id }}
+        REF: ${{ inputs.ref }}
+      run: |
+        set -euo pipefail
+        name=$ACTOR
+        email="$ACTOR_ID+$ACTOR@users.noreply.github.com"
+        if [[ $ACTOR == *'[bot]' ]]; then
+          if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
+            git fetch --quiet --no-tags --unshallow origin "$(git rev-parse "$REF^{commit}")"
+          fi
+          history=$(git log --format='%ae%x09%an' "$REF")
+          name=
+          while IFS=$'\t' read -r candidate_email candidate_name; do
+            [[ $candidate_name == *'[bot]' || $candidate_email == *'[bot]@'* ]] && continue
+            [[ $candidate_email == noreply@anthropic.com ]] && continue
+            name=$candidate_name
+            email=$candidate_email
+            break
+          done <<< "$history"
+          if [ -z "$name" ]; then
+            echo "::error::$ACTOR triggered this run and no commit of $REF has an author who is not a bot, so there is nobody to author a commit as."
+            exit 1
+          fi
+        fi
+        # A commit's author is untrusted text, and a line break in it would set a further variable.
+        printf 'GIT_AUTHOR_NAME=%s\n' "$(printf '%s' "$name" | tr -d '[:cntrl:]')" >> "$GITHUB_ENV"
+        printf 'GIT_AUTHOR_EMAIL=%s\n' "$(printf '%s' "$email" | tr -d '[:cntrl:]')" >> "$GITHUB_ENV"
