@@ -110,6 +110,10 @@ jobs:
           paths: ${{ inputs.paths }}
           skip_if_only: ${{ inputs.skip_if_only }}
 
+      - name: Name the commit author
+        if: steps.diff.outputs.changed == 'true'
+        uses: intisy/workflows/.github/actions/commit-author@main
+
       # The step above staged exactly the named paths, with --force so a gitignored generated file
       # is included, so this commits those and nothing else the generator happened to touch.
       - name: Commit changes
@@ -119,8 +123,6 @@ jobs:
         env:
           COMMIT_MESSAGE: ${{ inputs.commit_message }}
           BRANCH: ${{ steps.branch.outputs.name }}
-          GIT_AUTHOR_NAME: ${{ github.actor }}
-          GIT_AUTHOR_EMAIL: ${{ github.actor_id }}+${{ github.actor }}@users.noreply.github.com
           GIT_COMMITTER_NAME: github-actions[bot]
           GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
         run: |

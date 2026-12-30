@@ -51,6 +51,12 @@ runs:
       with:
         version: '24'
 
+    - name: Name the commit author
+      if: ${{ inputs.step == 'promote' && inputs.into != 'development' }}
+      uses: intisy/workflows/.github/actions/commit-author@main
+      with:
+        ref: ${{ inputs.commit }}
+
     - name: Promote
       id: run
       shell: bash
@@ -65,8 +71,6 @@ runs:
         EVENT_NAME: ${{ github.event_name }}
         EVENT_REF: ${{ github.ref }}
         EVENT_SHA: ${{ github.sha }}
-        GIT_AUTHOR_NAME: ${{ github.actor }}
-        GIT_AUTHOR_EMAIL: ${{ github.actor_id }}+${{ github.actor }}@users.noreply.github.com
         GIT_COMMITTER_NAME: github-actions[bot]
         GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
       run: node "${{ github.action_path }}/promote.ts"

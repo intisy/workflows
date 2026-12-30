@@ -149,12 +149,17 @@ jobs:
           fi
           echo "Staged $(find "${{ inputs.staging_dir }}" -type f | wc -l) files."
 
+      - name: Name the commit author
+        uses: intisy/workflows/.github/actions/commit-author@main
+
       - name: Deploy to the Pages branch
         env:
           GH_TOKEN: ${{ github.token }}
           STAGING: ${{ inputs.staging_dir }}
           PAGES_BRANCH: ${{ inputs.pages_branch }}
           SUBDIR: ${{ inputs.subdirectory }}
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
         run: |
           set -euo pipefail
           staged="$(pwd)/$STAGING"
@@ -184,8 +189,6 @@ jobs:
             echo "Nothing changed; not publishing."
             exit 0
           fi
-          git -c user.name=github-actions[bot] \
-              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-              commit -q -m "Publish Maven repository from ${GITHUB_SHA}"
+          git commit -q -m "Publish Maven repository from ${GITHUB_SHA}"
           git push -f -q origin "deploy:$PAGES_BRANCH"
           echo "Published to $PAGES_BRANCH${SUBDIR:+/$SUBDIR}."

@@ -87,12 +87,14 @@ jobs:
           cp totals.txt "$TOTALS"
           exit "$refused"
 
+      - name: Name the commit author
+        if: ${{ !cancelled() && env.NEUTRAL_CORE != '' }}
+        uses: ./.github/actions/commit-author
+
       - name: Keep the totals for the next day
         if: ${{ !cancelled() && env.NEUTRAL_CORE != '' }}
         env:
           BRANCH: ${{ vars.DEVELOPMENT_BRANCH || 'development' }}
-          GIT_AUTHOR_NAME: ${{ github.actor }}
-          GIT_AUTHOR_EMAIL: ${{ github.actor_id }}+${{ github.actor }}@users.noreply.github.com
           GIT_COMMITTER_NAME: github-actions[bot]
           GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
         run: |
