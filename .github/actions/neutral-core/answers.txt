@@ -23,3 +23,5 @@ used weivel/standard weivel_standard_library_check_tables weivel/c:src/standard/
 used weivel/c weivel_c_contracts_reader spisor/library@development:runtime/test/weivel_host_load_test.c forebay/forebay-library:test/weivel_host_load_test.c
 used weivel/c weivel_c_standard_contracts_reader spisor/library@development:runtime/test/weivel_host_load_test.c forebay/forebay-library:test/weivel_host_load_test.c
 allow forebay/forebay-library 928 anthropic in test/anthropic_ because test of a format that leaves with S-192
+used weivel/standard weivel_standard_wire_driver_stop_connecting weivel/c@feature/late-providers:src/program/imports.c weivel/rust@feature/late-providers:src/standard/wire.rs
+used weivel/standard weivel_standard_host.joined weivel/c@feature/late-providers:src/program/joins.c weivel/rust@feature/late-providers:src/standard/services.rs
