@@ -17,4 +17,4 @@
 #       are true without it.
 awaited weivel/standard feature/late-providers
 through weivel/standard weivel_standard_wire_pump_functions.stop_connecting src/wire_driver.c weivel_standard_wire_driver_stop_connecting weivel/c@feature/late-providers:src/program/imports.c weivel/rust@feature/late-providers:src/standard/wire.rs
-given weivel/standard include/weivel/wire_driver.h weivel/c:src/program/crossing.h weivel/conformance:benchmarks/driver_host.h
+given weivel/standard include/weivel/wire_driver.h weivel/c@feature/late-providers:src/program/crossing.h weivel/conformance@feature/late-providers:benchmarks/driver_host.h
