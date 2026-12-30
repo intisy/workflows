@@ -74,13 +74,15 @@ static text_list offering_files(const decision_lists *lists, const layered_repo 
 static void take_offers(const decision_lists *lists, const layered_repo *self, const char *path, const char *bytes,
                         offer_set *into) {
     const offered_place *place = offered_place_of(lists, self, path);
+    int is_text = is_contracts_text(path, bytes);
+    if (is_text && surface_is_made_up(path)) {
+        offers_of_made_up_contracts(bytes, into);
+    } else if (is_text) {
+        offers_of_contracts(bytes, path, into);
+    }
     if (place != NULL) {
         (place->is_members ? offers_of_reader : offers_of_header)(bytes, path, into);
-    } else if (is_contracts_text(path, bytes) && surface_is_made_up(path)) {
-        offers_of_made_up_contracts(bytes, into);
-    } else if (is_contracts_text(path, bytes)) {
-        offers_of_contracts(bytes, path, into);
-    } else if (is_declaration(path)) {
+    } else if (!is_text && is_declaration(path)) {
         offers_of_declaration(bytes, into);
     }
 }

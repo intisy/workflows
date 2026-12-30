@@ -148,14 +148,24 @@ static int is_commit_id(const char *written) {
     return (length == 40 || length == 64) && strspn(written, "0123456789abcdef") == length;
 }
 
-int foreign_fetch_commit(const foreign_repo *repo, const char *commit) {
+static int answers(const foreign_repo *repo) {
+    char *ask = text_formatted(PATIENCE "ls-remote -q \"%s\" HEAD", repo->address);
+    int is_answered = git_code(repo->folder, ask) == 0;
+    free(ask);
+    return is_answered;
+}
+
+commit_outcome foreign_fetch_commit(const foreign_repo *repo, const char *commit) {
     if (!is_commit_id(commit)) {
-        return 0;
+        return COMMIT_IS_NO_ID;
+    }
+    if (!is_safe_address(repo->address) || !begin_repo(repo->folder)) {
+        return COMMIT_NOT_REACHED;
     }
     char *fetch = text_formatted(FETCH "--depth=1 \"%s\" \"%s\"", repo->address, commit);
     int is_fetched = git_code(repo->folder, fetch) == 0;
     free(fetch);
-    return is_fetched;
+    return is_fetched ? COMMIT_FETCHED : answers(repo) ? COMMIT_GONE : COMMIT_NOT_REACHED;
 }
 
 void foreign_release(foreign_repo *released) {

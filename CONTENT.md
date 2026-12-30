@@ -440,7 +440,9 @@ asked for it a second time. That holds where all of this does, and the run print
 
 An id `main` only answers is judged as if it were new when its revision or a text changes, or when the pin that answered it
 is gone or moved, whatever became of that repo since. Another pin may move, and the other repo may go on, without making this
-one red. Where nobody can fetch what the old pin told, the change is refused.
+one red. Where nobody can fetch what the old pin told, the change is refused, so a pinned repo or commit that is gone for good
+keeps a repo whose ids have no text from moving that pin. Take the pin of a repo out before its line in `layers.txt`, since a
+pin without a line may have answered anything.
 
 A `repo.json` that writes a letter as an escape (`\u0067`) is refused, as a second pin could hide behind it.
 

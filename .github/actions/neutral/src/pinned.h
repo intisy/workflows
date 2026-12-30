@@ -32,6 +32,7 @@ void pins_release(pin_list *released);
 /** What a repo offered at a commit. */
 typedef struct {
     char *commit;
+    commit_outcome outcome;
     int is_read;
     offer_set offers;
 } pinned_commit;
@@ -50,7 +51,7 @@ typedef struct {
     size_t commit_count;
 } pinned_repo;
 
-/** Each repo and each commit is fetched once, when somebody first needs to know. */
+/** Each commit, and the branches of each repo, are fetched once, when somebody first needs to know. */
 typedef struct {
     pinned_repo **items;
     size_t count;
@@ -58,7 +59,8 @@ typedef struct {
 
 void pinned_release(pinned_list *released);
 
-typedef enum { PINNED_OFFERS, PINNED_OFFERS_NOT, PINNED_UNKNOWN } pinned_answer;
+/** Unknown is what another run may tell, and lost what none will. */
+typedef enum { PINNED_OFFERS, PINNED_OFFERS_NOT, PINNED_UNKNOWN, PINNED_LOST } pinned_answer;
 
 /** Where the pinned repos come from and go to. */
 typedef struct {
@@ -79,7 +81,7 @@ pinned_answer pinned_offers(const pinned_source *source, const pin *held, const 
 
 /**
  * Whether the pin may have been what answered the contract. A commit tells the same whatever became of its branch and of its
- * line in layers.txt, so neither is asked; a repo without a line may have told anything.
+ * line in layers.txt, so it is fetched by its id alone, from repos with other branches too; a repo without a line may have told anything.
  */
 pinned_answer pinned_may_have_offered(const pinned_source *source, const pin *held, const char *id, const char *revision, char **why);
 

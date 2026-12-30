@@ -78,13 +78,17 @@ static int forget_answered_before(const two_states *states, const pinned_source 
     char *said = NULL;
     pinned_answer answer = answer_before(states, source, id, &said);
     if (answer == PINNED_UNKNOWN) {
-        say("nobody can tell whether main only answered '%s': %s. Fix: run this job again", id, said);
+        say("nobody can tell whether main only answered '%s': %s. Fix: run this job again, or leave that pin and '%s' as main has "
+            "them where the repo is gone for good", id, said, id);
+    } else if (answer == PINNED_LOST) {
+        say("nobody can tell whether main only answered '%s': %s. Fix: leave that pin and '%s' as main has them, or have that repo "
+            "hold the commit again", id, said, id);
     } else if (answer == PINNED_OFFERS) {
         tell("'%s' is judged as if it were new, since main may only have answered it: %s", id, said);
         offers_forget_declared(states->before, id);
     }
     free(said);
-    return answer != PINNED_UNKNOWN;
+    return answer != PINNED_UNKNOWN && answer != PINNED_LOST;
 }
 
 /** Says which pinned repo offers the id, or of each why it does not count. */

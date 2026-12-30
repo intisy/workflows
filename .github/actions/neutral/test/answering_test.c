@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "failing_git.h"
 #include "git.h"
 #include "harness.h"
 
@@ -269,6 +270,8 @@ static void reads_the_pin_as_the_repo_does(void) {
     } PINS[] = {
         {"a repo named elsewhere", "{\"implements\": [{\"id\": \"git:%s\", \"commit\": \"%s\"}]}"},
         {"two pins of one repo", "{\"dependencies\": [{\"id\": \"git:%s\", \"commit\": \"%s\"}, {\"id\": \"git:%s\", \"commit\": \"1\"}]}"},
+        {"a second pin without a commit", "{\"dependencies\": [{\"id\": \"git:%s\", \"commit\": \"%s\"}, {\"id\": \"git:%s\"}]}"},
+        {"one before it with a number for a commit", "{\"dependencies\": [{\"commit\": 1, \"id\": \"git:%s\"}, {\"commit\": \"%s\", \"id\": \"git:%s\"}]}"},
         {"two commits in one pin", "{\"dependencies\": [{\"id\": \"git:%s\", \"commit\": \"%s\", \"commit\": \"1\"}]}"},
         {"what is no JSON", "{\"dependencies\": [{\"id\": \"git:%s\", \"commit\": \"%s\"}]"},
         {"two texts of JSON", "{\"dependencies\": [{\"id\": \"git:%s\", \"commit\": \"%s\"}]} {}"},
@@ -401,6 +404,7 @@ static void judges_anew_what_lost_its_ground(void) {
 }
 
 static void refuses_a_commit_nobody_can_read(void) {
+    static const char *const NO_IDS[] = {"HEAD", "\\\"; ls"};
     world held = world_answering();
     char *root = of_other(&held, "rev-list --max-parents=0 development");
     char *written = formatted("{\"dependencies\": [{\"id\": \"git:%s\", \"commit\": \"1111111111111111111111111111111111111111\"}]}", root);
@@ -408,9 +412,64 @@ static void refuses_a_commit_nobody_can_read(void) {
     promote(&held);
     put(&held, "library.json", SERVES(SERVICE("2")));
     judged(&held, "nobody can tell whether main only answered 'a.pages'", "a revision more, while the commit main pins is gone");
-    judged(&held, "a commit that cannot be fetched", "which says why");
+    judged(&held, "a commit that repo does not hold any more. Fix: leave that pin and 'a.pages' as main has them", "which says why");
     free(written);
+    for (size_t at = 0; at < sizeof NO_IDS / sizeof NO_IDS[0]; at++) {
+        put(&held, "library.json", SERVES(SERVICE("1")));
+        written = formatted("{\"dependencies\": [{\"id\": \"git:%s\", \"commit\": \"%s\"}]}", root, NO_IDS[at]);
+        put(&held, "repo.json", written);
+        promote(&held);
+        put(&held, "library.json", SERVES(SERVICE("2")));
+        judged(&held, "which is no whole id of a commit. Fix: leave that pin", "a revision more, while main pins what is no commit");
+        free(written);
+    }
     free(root);
+    world_end(&held);
+}
+
+/** A repo below may have no long-lived branch at all, and its pin has to move beside an id without a text. */
+static void asks_a_commit_whatever_its_repo_calls_its_branch(void) {
+    world held = world_begun();
+    begin_users(&held);
+    user_put(&held, OTHER, "start.c", "\n");
+    lists_with(&held, "");
+    pins(&held, "development");
+    put(&held, "library.json", SERVES(SERVICE("1")));
+    promote(&held);
+    user_put(&held, OTHER, "later.c", "\n");
+    pins(&held, "development");
+    char *root = of_other(&held, "rev-list --max-parents=0 development");
+    user_git(&held, OTHER, "branch -m master");
+    judged(&held, NULL, "a moved pin of a repo that has only a master, beside an id without a text");
+    user_git(&held, OTHER, "checkout -q --orphan other");
+    user_git(&held, OTHER, "commit -q -m other");
+    user_git(&held, OTHER, "branch -q -D master");
+    user_git(&held, OTHER, "reflog expire --expire=now --all");
+    user_git(&held, OTHER, "gc -q --prune=now");
+    judged(&held, "Fix: leave that pin and 'a.pages' as main has them", "the same once that repo lost the commit");
+    free(root);
+    world_end(&held);
+}
+
+static void refuses_what_git_does_not_tell(void) {
+    world held = world_answering();
+    git_fails_at(FAILS_AT_HISTORIES);
+    judged(&held, "does not count as answered by two/shared", "a history git does not tell");
+    judged(&held, "which cannot be fetched", "which says why");
+    git_fails_at(FAILS_NOWHERE);
+    promote(&held);
+    put(&held, "new.c", "\n");
+    judged(&held, NULL, "what main answers, while git tells all");
+    git_fails_at(FAILS_AT_PINS_BEFORE);
+    judged(&held, "git does not tell what repo.json pinned", "a repo.json git does not tell");
+    git_fails_at(FAILS_NOWHERE);
+    world_end(&held);
+}
+
+static void reads_a_text_wherever_it_stands(void) {
+    world held = world_answering();
+    put(&held, "include/pages.h", PAGES("1", ""));
+    judged(&held, "include/pages.h offers 'a.pages'", "a text of its own among the headers");
     world_end(&held);
 }
 
@@ -596,6 +655,9 @@ void answering_test(void) {
     holds_what_landed_to_the_same();
     judges_anew_what_lost_its_ground();
     refuses_a_commit_nobody_can_read();
+    asks_a_commit_whatever_its_repo_calls_its_branch();
+    refuses_what_git_does_not_tell();
+    reads_a_text_wherever_it_stands();
     judges_anew_what_an_unclear_file_pinned();
     keeps_what_an_answered_id_describes();
     forgets_no_more_than_the_answered_id();

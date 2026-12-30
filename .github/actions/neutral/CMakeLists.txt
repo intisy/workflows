@@ -34,7 +34,7 @@ target_link_libraries(neutral PRIVATE neutral_parts)
 
 enable_testing()
 add_executable(neutral_test test/neutral_test.c test/harness.c test/reading_test.c test/judging_test.c test/daily_test.c
-    test/answering_test.c)
+    test/answering_test.c test/failing_git.c)
 target_link_libraries(neutral_test PRIVATE neutral_parts)
 add_test(NAME work_folder_removed COMMAND ${CMAKE_COMMAND} -E rm -rf ${PROJECT_BINARY_DIR}/work)
 add_test(NAME work_folder_made COMMAND ${CMAKE_COMMAND} -E make_directory ${PROJECT_BINARY_DIR}/work)

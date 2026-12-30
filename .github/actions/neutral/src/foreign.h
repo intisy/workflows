@@ -47,8 +47,13 @@ landing foreign_landing(const foreign_repo *repo, const char *branch);
  */
 int foreign_histories(const foreign_repo *repo, text_list *development, text_list *main_branch);
 
-/** Fetches one commit with its files, by its whole id, so that the repo's folder holds it. */
-int foreign_fetch_commit(const foreign_repo *repo, const char *commit);
+typedef enum { COMMIT_FETCHED, COMMIT_IS_NO_ID, COMMIT_GONE, COMMIT_NOT_REACHED } commit_outcome;
+
+/**
+ * Fetches one commit with its files, by its whole id and nothing else, so that the repo's folder holds it whatever branches
+ * the repo has. A commit is gone where the repo answers and does not hand it out.
+ */
+commit_outcome foreign_fetch_commit(const foreign_repo *repo, const char *commit);
 
 void foreign_release(foreign_repo *released);
 
