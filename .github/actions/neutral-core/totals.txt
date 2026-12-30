@@ -621,11 +621,11 @@ total weivel/typescript 0 metric-dashboard
 total weivel/typescript 0 wakatime
 total weivel/typescript 0 forebay
 total weivel/typescript 0 spisor
-total spisor/library 472 claude
-total spisor/library 29 anthropic
+total spisor/library 415 claude
+total spisor/library 21 anthropic
 total spisor/library 0 openai
 total spisor/library 0 chatgpt
-total spisor/library 56 opencode
+total spisor/library 38 opencode
 total spisor/library 0 copilot
 total spisor/library 0 deepseek
 total spisor/library 0 openrouter
@@ -708,7 +708,7 @@ total spisor/library 6 config-ledger
 total spisor/library 0 sync-bridge
 total spisor/library 0 metric-dashboard
 total spisor/library 0 wakatime
-total spisor/library 250 forebay
+total spisor/library 249 forebay
 total spisor/library 0 spisor
 total spisor/interface 0 claude
 total spisor/interface 0 anthropic

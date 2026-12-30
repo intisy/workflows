@@ -25,7 +25,7 @@ elseif(SANITIZED)
 endif()
 
 add_library(neutral_parts STATIC src/text.c src/say.c src/git.c src/checkout.c src/names.c src/layers.c src/lists.c src/code.c src/offers.c
-    src/releases.c src/novelty.c src/surface.c src/foreign.c src/uses.c src/users.c src/passing.c src/check.c src/daily.c
+    src/json.c src/releases.c src/novelty.c src/surface.c src/foreign.c src/pinned.c src/answered.c src/uses.c src/users.c src/passing.c src/check.c src/daily.c
     src/source.c)
 target_include_directories(neutral_parts PUBLIC src)
 
@@ -33,7 +33,8 @@ add_executable(neutral src/main.c)
 target_link_libraries(neutral PRIVATE neutral_parts)
 
 enable_testing()
-add_executable(neutral_test test/neutral_test.c test/harness.c test/reading_test.c test/judging_test.c test/daily_test.c)
+add_executable(neutral_test test/neutral_test.c test/harness.c test/reading_test.c test/judging_test.c test/daily_test.c
+    test/answering_test.c test/failing_git.c)
 target_link_libraries(neutral_test PRIVATE neutral_parts)
 add_test(NAME work_folder_removed COMMAND ${CMAKE_COMMAND} -E rm -rf ${PROJECT_BINARY_DIR}/work)
 add_test(NAME work_folder_made COMMAND ${CMAKE_COMMAND} -E make_directory ${PROJECT_BINARY_DIR}/work)
