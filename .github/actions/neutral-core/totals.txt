@@ -889,7 +889,7 @@ total spisor/loader-stub 0 wakatime
 total spisor/loader-stub 0 forebay
 total spisor/loader-stub 0 spisor
 total forebay/forebay-library 398 claude
-total forebay/forebay-library 1784 anthropic
+total forebay/forebay-library 1780 anthropic
 total forebay/forebay-library 1331 openai
 total forebay/forebay-library 0 chatgpt
 total forebay/forebay-library 37 opencode
