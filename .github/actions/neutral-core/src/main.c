@@ -61,10 +61,16 @@ static void print_two_who_name(const user_place users[2], const char *named) {
     }
 }
 
+/** The path a header is included by: the folder `include/` is on the search path, so no user names it. */
+static const char *included_as(const char *header) {
+    static const char root[] = "include/";
+    return strncmp(header, root, sizeof root - 1) == 0 ? header + sizeof root - 1 : header;
+}
+
 /** The same for the users of a header, who name its path, and for those of a function a core repo's file gives. */
 static void print_users_through(const through_list *through) {
     for (size_t at = 0; at < through->given_count; at++) {
-        print_two_who_name(through->given[at].users, through->given[at].header);
+        print_two_who_name(through->given[at].users, included_as(through->given[at].header));
     }
     for (size_t at = 0; at < through->count; at++) {
         print_two_who_name(through->answers[at].users, through->answers[at].function);
