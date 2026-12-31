@@ -456,6 +456,9 @@ It names another repo by `"id": "git:<first commit>"`, by which its layer is tol
 beside such an id; anywhere else, or beside an id of another kind, it is refused, and so is a file that is no JSON or
 writes a member twice. Whether the url leads to the repo of that id is not looked at here.
 
+Every member named `id` below the file's own is read as such an id. So no project and no org below may be named `id`,
+`access` may hold no `id` of its own, and a dependency on a `local:` repo is refused even without a url.
+
 What the commit holds is judged first, whatever attributes or settings make of it in a checkout, and then what the checkout
 holds beside it; either is refused by itself. A file with the attribute `filter` is refused, as git then holds something
 that only stands for it. A `README.md` the repo ignores is the one a job renders on `main` out of `CONTENT.md`, which is
