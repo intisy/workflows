@@ -7,6 +7,7 @@
 #include "answered.h"
 #include "checkout.h"
 #include "git.h"
+#include "json.h"
 #include "novelty.h"
 #include "passing.h"
 #include "say.h"
@@ -199,6 +200,64 @@ static int read_repo_json(const core_check *check, text *into) {
     return is_read && !text_holds_nul(into);
 }
 
+static size_t times_written(const char *bytes, const char *part) {
+    size_t times = 0;
+    for (const char *at = strstr(bytes, part); at != NULL; at = strstr(at + 1, part)) {
+        times++;
+    }
+    return times;
+}
+
+/** How many urls an object gives in its list `at` for the repo it names by id. */
+static size_t addresses_of(const json_value *reference) {
+    const json_value *id = json_member(reference, "id", JSON_TEXT);
+    const json_value *places = json_member(reference, "at", JSON_LIST);
+    size_t addresses = 0;
+    for (size_t at = 0; id != NULL && starts_with(id->written, "git:") && places != NULL && at < places->count; at++) {
+        addresses += json_member(&places->items[at], "url", JSON_TEXT) != NULL;
+    }
+    return addresses;
+}
+
+/** The addresses in all that `value` holds; what it says of itself is none. */
+static size_t addresses_below(const json_value *value) {
+    size_t addresses = 0;
+    for (size_t at = 0; at < value->count; at++) {
+        addresses += addresses_of(&value->items[at]) + addresses_below(&value->items[at]);
+    }
+    return addresses;
+}
+
+static int is_id_of_no_layer(const json_value *member) {
+    return member->name != NULL && strcmp(member->name, "id") == 0 && (member->kind != JSON_TEXT || !starts_with(member->written, "git:"));
+}
+
+/** Whether anything below the file's own members is named by an id that layers.txt can place nowhere. */
+static int holds_an_id_of_no_layer(const json_value *value, int is_file) {
+    for (size_t at = 0; at < value->count; at++) {
+        if ((!is_file && is_id_of_no_layer(&value->items[at])) || holds_an_id_of_no_layer(&value->items[at], 0)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/** Judges how repo.json names other repos: by an id alone can their layer be told. */
+static void judge_references(core_check *check, const char *repo_json) {
+    json_value whole = {0};
+    if (!json_read(repo_json, &whole)) {
+        find(check, "repo.json", "is no JSON or can be read in two ways. Fix: write each member once in its object, its name without an escape");
+    } else {
+        if (times_written(repo_json, "\"url\"") != addresses_below(&whole)) {
+            find(check, "repo.json", "a dependency by url tells no layer. Fix: name it by its id, and give the url in the list `at` beside it");
+        }
+        if (holds_an_id_of_no_layer(&whole, 1)) {
+            find(check, "repo.json", "an id that is not `git:<commit>` tells no layer. Fix: name the repo by its root commit");
+        }
+    }
+    json_release(&whole);
+}
+
 static void judge_dependencies(core_check *check) {
     text held = {0};
     if (!read_repo_json(check, &held)) {
@@ -213,9 +272,7 @@ static void judge_dependencies(core_check *check) {
     if (pins_hide_letters(held.bytes)) {
         find(check, "repo.json", "writes a letter as an escape, `\\u00..`, behind which a repo could hide. Fix: write the letter");
     }
-    if (strstr(held.bytes, "\"url\"") != NULL) {
-        find(check, "repo.json", "a dependency by url tells no layer. Fix: name it by its id");
-    }
+    judge_references(check, held.bytes);
     text_release(&held);
 }
 
