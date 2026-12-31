@@ -53,11 +53,15 @@ function readerOf(repositories: Record<string, Files>, archive?: Buffer): Reposi
 }
 
 function declaring(...names: string[]): string {
-  return JSON.stringify({ format: 3, standards: names.map((name) => ({ name, version: 1, oldest: 1 })) });
+  return JSON.stringify({ format: 4, standards: names.map((name) => ({ name, version: 1, oldest: 1 })) });
+}
+
+function addressed(number: string): object {
+  return { url: "https://host.invalid/example/repo.git", number };
 }
 
 function implementing(id: string, at: string, ...standards: unknown[]): object {
-  return { id, at: [at], standards };
+  return { id, at: [addressed(at)], standards };
 }
 
 function follows(name: string): object {
@@ -108,7 +112,7 @@ function check(reader: RepositoryReader, overrides: Overrides = {}): Promise<Fin
 }
 
 function checkImplementing(entries: unknown[], reader: RepositoryReader, overrides?: Overrides): Promise<Finding[]> {
-  place({ "repo.json": JSON.stringify({ format: 3, implements: entries }) });
+  place({ "repo.json": JSON.stringify({ format: 4, implements: entries }) });
   return check(reader, overrides);
 }
 
@@ -224,13 +228,14 @@ describe("the standards a repo implements", () => {
   });
 
   it("refuses a repo.json it cannot read the implemented standards of", async () => {
-    const entry = { id: REGISTRY_ID, at: [REGISTRY] };
+    const entry = { id: REGISTRY_ID, at: [addressed(REGISTRY)] };
     const unreadable = [
       [{ ...entry, version: 3 }],
       [{ ...entry, standards: [] }],
       [{ ...entry, standards: [{ name: "docs" }] }],
       [{ ...entry, standards: [{ name: "../docs", version: 1 }] }],
       [{ ...entry, at: [], standards: [follows("docs")] }],
+      [{ ...entry, at: [REGISTRY], standards: [follows("docs")] }],
       "docs",
     ];
     for (const entries of unreadable) {
@@ -312,7 +317,7 @@ describe("a tool run here", () => {
 
   async function runLayout(repositoryJson: object, archive: Buffer, sha256: string): Promise<Finding[]> {
     const entries = [implementing(REGISTRY_ID, REGISTRY, follows("docs"), follows("naming"))];
-    place({ "repo.json": JSON.stringify({ format: 3, implements: entries, ...repositoryJson }) });
+    place({ "repo.json": JSON.stringify({ format: 4, implements: entries, ...repositoryJson }) });
     const bothOnLayout = { ...registry, "definitions/docs.md": NAMING };
     return check(readerOf({ [REGISTRY]: bothOnLayout }, archive), { table: tableRunning(sha256) });
   }
