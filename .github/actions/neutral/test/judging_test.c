@@ -114,8 +114,84 @@ static void refuses_a_dependency_above(void) {
     judged(&held, "repo.json: holds git:2222, other/high", "a repo of a layer above");
     put(&held, "repo.json", "{\"dependencies\": [{\"id\": \"git:3333\"}]}");
     judged(&held, "places nowhere", "a repo no layer lists");
-    put(&held, "repo.json", "{\"dependencies\": [{\"url\": \"https://example.invalid/x\"}]}");
-    judged(&held, "by url tells no layer", "a dependency by url");
+    world_end(&held);
+}
+
+#define LOW "{\"id\": \"git:1111\", \"at\": [{\"url\": \"https://host.invalid/other/low.git\", \"number\": \"github:1\"}], \"commit\": \"c\"}"
+#define BY_URL "{\"url\": \"https://host.invalid/high/part.git\", \"commit\": \"c\"}"
+#define NO_LAYER "by url tells no layer"
+
+/** What names a repo by url alone is refused, whatever else of the file reads `at` or holds an id. */
+static void refuses_a_repo_by_url_alone(void) {
+    static const char *const files[] = {
+        "{\"dependencies\": [" BY_URL "]}",
+        "{\"dependencies\": [" LOW ", " BY_URL "]}",
+        "{\"dependencies\": [" BY_URL ", " LOW "]}",
+        "{\"name\": \"at\", \"dependencies\": [" LOW ", " BY_URL "]}",
+        "{\"description\": \"at\", \"dependencies\": [" LOW ", " BY_URL "]}",
+        "{\"description\": \"it is \\\"at\", \"homepage\": \"git:1111\", \"dependencies\": [" BY_URL "]}",
+        "{\"access\": {\"at\": \"git:1111\"}, \"dependencies\": [" BY_URL "]}",
+        "{\"access\": {\"id\": \"git:1111\"}, \"dependencies\": [{\"at\": [{\"url\": \"https://host.invalid/x\"}]}]}",
+        "{\"dependencies\": [" LOW ", {\"path\": \"at\", \"url\": \"https://host.invalid/x\"}]}",
+        "{\"name\": \"at\", \"homes\": [{\"url\": \"https://host.invalid/high\"}], \"dependencies\": [" LOW "]}",
+        "{\"name\": \"at\", \"org\": {\"memberOf\": {\"url\": \"https://host.invalid/high\"}}, \"dependencies\": [" LOW "]}",
+        "{\"name\": \"at\", \"org\": {\"parent\": {\"url\": \"https://host.invalid/high\"}}, \"dependencies\": [" LOW "]}",
+        "{\"dependencies\": [{\"id\": \"git:1111\", \"at\": [], \"url\": \"https://host.invalid/x\"}]}",
+        "{\"dependencies\": [{\"id\": \"git:1111\", \"at\": {\"url\": \"https://host.invalid/x\"}}]}",
+        "{\"dependencies\": [{\"id\": \"git:1111\", \"at\": [[{\"url\": \"https://host.invalid/x\"}]]}]}",
+        "{\"dependencies\": [{\"id\": \"git:1111\", \"at\": [{\"url\": {\"url\": \"https://host.invalid/x\"}}]}]}",
+        "{\"id\": \"git:1111\", \"at\": [{\"url\": \"https://host.invalid/x\"}]}",
+        "{\"dependencies\": [{\"at\": [{\"url\": \"https://host.invalid/x\"}]}]}",
+        "{\"dependencies\": [{\"id\": \"local:part\", \"at\": [{\"url\": \"https://host.invalid/x\"}]}]}",
+    };
+    world held = world_begun();
+    for (size_t at = 0; at < sizeof files / sizeof *files; at++) {
+        put(&held, "repo.json", files[at]);
+        judged(&held, NO_LAYER, files[at]);
+    }
+    world_end(&held);
+}
+
+static void refuses_a_repo_json_that_hides_a_repo(void) {
+    static const struct {
+        const char *file;
+        const char *refusal;
+    } cases[] = {
+        {"{\"dependencies\": [{\"id\": \"local:part\", \"commit\": \"c\"}]}", "an id that is not `git:<commit>` tells no layer"},
+        {"{\"dependencies\": [{\"id\": 1, \"commit\": \"c\"}]}", "an id that is not `git:<commit>` tells no layer"},
+        {"{\"org\": {\"parent\": {\"id\": \" git:2222\"}}}", "an id that is not `git:<commit>` tells no layer"},
+        {"{\"dependencies\": [{\"id\": \"\\u0067it:2222\", \"commit\": \"c\"}]}", "writes a letter as an escape"},
+        {"{\"dependencies\": [{\"id\": \"\\u0067it:2222\", \"commit\": \"c\"}]}", "an id that is not `git:<commit>` tells no layer"},
+        {"{\"dependencies\": [{\"\\u0075rl\": \"https://host.invalid/x\"}]}", "can be read in two ways"},
+        {"{\"dependencies\": [{\"id\": \"git:1111\", \"at\": [{\"url\": \"https://a.invalid\"}], \"at\": [{\"url\": \"https://b.invalid\"}]}]}",
+         "can be read in two ways"},
+        {"{\"dependencies\": [{\"url\": \"https://host.invalid/x\"}]", "is no JSON"},
+        {"{\"dependencies\": [{\"id\": \"git:2222\", \"at\": [{\"url\": \"https://host.invalid/x\"}]}]}", "holds git:2222, other/high"},
+        {"{\"implements\": [{\"id\": \"git:3333\", \"at\": [{\"url\": \"https://host.invalid/x\"}]}]}", "places nowhere"},
+        {"{\"dependencies\": [{\"id\": \"git:1111\", \"at\": [{\"url\": \"https://host.invalid/acmebot/x\"}]}]}", "acmebot"},
+    };
+    world held = world_begun();
+    for (size_t at = 0; at < sizeof cases / sizeof *cases; at++) {
+        put(&held, "repo.json", cases[at].file);
+        judged(&held, cases[at].refusal, cases[at].file);
+    }
+    world_end(&held);
+}
+
+static void passes_a_repo_json_of_ids(void) {
+    static const char *const files[] = {
+        "{\"format\": 4, \"dependencies\": [" LOW "]}",
+        "{\"format\": 4, \"id\": \"local:core\", \"description\": \"at\", \"dependencies\": [" LOW "]}",
+        "{\"dependencies\": [{\"at\": [{\"url\": \"https://[::1]/x\"}, {\"url\": \"https://host.invalid/y\"}], \"id\": \"git:1111\"}]}",
+        "{\"implements\": [{\"id\": \"git:1111\", \"at\": [{\"url\": \"https://host.invalid/x\"}], \"standards\": [{\"name\": \"docs\", \"version\": 1}]}]}",
+        "{\"format\": 3, \"description\": \"at\", \"dependencies\": [{\"id\": \"git:1111\", \"at\": [\"github:1\"], \"path\": \"at\"}]}",
+        "{\"format\": 3, \"topics\": [\"at\"], \"dependencies\": []}",
+    };
+    world held = world_begun();
+    for (size_t at = 0; at < sizeof files / sizeof *files; at++) {
+        put(&held, "repo.json", files[at]);
+        judged(&held, NULL, files[at]);
+    }
     world_end(&held);
 }
 
@@ -1079,6 +1155,9 @@ void judging_test(void) {
     reads_paths_that_look_like_an_answer_of_git();
     refuses_what_it_cannot_read();
     refuses_a_dependency_above();
+    refuses_a_repo_by_url_alone();
+    refuses_a_repo_json_that_hides_a_repo();
+    passes_a_repo_json_of_ids();
     reads_what_is_committed();
     judges_the_commit_where_git_sees_a_change();
     judges_what_the_commit_offers();
