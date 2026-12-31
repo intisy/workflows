@@ -226,6 +226,8 @@ The pin holds the program. What decides is read from `main` at each run, out of 
 | `through.txt` | what a core repo's own file calls for a function it gives, and the two users of that function |
 | `totals.txt` | what each core repo's `main` held last, written by the daily run and never by hand |
 
+`repo.json` is read as `neutral.yml` reads it, see below: by ids, a url only in the `at` beside one, no letter as an escape.
+
 What a core repo offers are the functions and tables of its C headers, the contracts of a text (a file ending
 `.contracts`, or one whose first line is `weivel-contracts <number>`) with their operations, members and entries, and
 the contracts `library.json` lists, those made at run time included. The whole of it is compared with what `main`
@@ -445,6 +447,10 @@ keeps a repo whose ids have no text from moving that pin. Take the pin of a repo
 pin without a line may have answered anything.
 
 A `repo.json` that writes a letter as an escape (`\u0067`) is refused, as a second pin could hide behind it.
+
+It names another repo by `"id": "git:<first commit>"`, by which its layer is told. A `"url"` may stand only in the list `at`
+beside such an id; anywhere else, or beside an id of another kind, it is refused, and so is a file that is no JSON or
+writes a member twice. Whether the url leads to the repo of that id is not looked at here.
 
 What the commit holds is judged first, whatever attributes or settings make of it in a checkout, and then what the checkout
 holds beside it; either is refused by itself. A file with the attribute `filter` is refused, as git then holds something
