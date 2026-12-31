@@ -36,19 +36,25 @@ function parseImplemented(value: unknown, subject: string): ImplementedStandard 
   return { name };
 }
 
+/** The number a host gives the repo, or its bare address, which the reader passes over. */
+function parsePlace(value: unknown, subject: string): string {
+  const { url, number } = asFields(value, subject);
+  const place = number ?? url;
+  if (typeof place !== "string" || place === "") throw new Error(`${subject} is not a place`);
+  return place;
+}
+
 function parseImplementation(value: unknown, index: number): Implementation {
   const subject = `implements[${index}]`;
   const { id, at, standards } = asFields(value, subject);
   if (typeof id !== "string" || !REPOSITORY_ID.test(id)) throw new Error(`${subject} has no id of git:<root commit>`);
   const places = asList(at, `${subject}.at`);
-  if (places.length === 0 || !places.every((place) => typeof place === "string")) {
-    throw new Error(`${subject}.at is not a list of places`);
-  }
+  if (places.length === 0) throw new Error(`${subject}.at names no place`);
   const items = asList(standards, `${subject}.standards`);
   if (items.length === 0) throw new Error(`${subject}.standards names no standard`);
   return {
     id,
-    at: places,
+    at: places.map((place, position) => parsePlace(place, `${subject}.at[${position}]`)),
     standards: items.map((item, position) => parseImplemented(item, `${subject}.standards[${position}]`)),
   };
 }
