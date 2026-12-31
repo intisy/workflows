@@ -1,7 +1,8 @@
 name: Name the commit author
 description: >-
   Sets GIT_AUTHOR_NAME and GIT_AUTHOR_EMAIL for the following steps: the account that triggered the run, or, where
-  that is a bot (a scheduled run), the author of the newest commit of the checked out branch who is none.
+  that is a bot (a scheduled run), the author of the newest commit of the checked out branch who is none. An
+  account listed in authors.tsv is named by its name and address there.
 
 inputs:
   ref:
@@ -20,8 +21,19 @@ runs:
         REF: ${{ inputs.ref }}
       run: |
         set -euo pipefail
+        authors=$(< "$GITHUB_ACTION_PATH/authors.tsv")
+        name_as_listed() {
+          local account listed_name listed_email
+          while IFS=$'\t' read -r account listed_name listed_email; do
+            if [[ $account == "$1" ]]; then
+              name=$listed_name
+              email=$listed_email
+            fi
+          done <<< "$authors"
+        }
         name=$ACTOR
         email="$ACTOR_ID+$ACTOR@users.noreply.github.com"
+        name_as_listed "$ACTOR_ID"
         if [[ $ACTOR == *'[bot]' ]]; then
           if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
             git fetch --quiet --no-tags --unshallow origin "$(git rev-parse "$REF^{commit}")"
@@ -34,6 +46,9 @@ runs:
             [[ $candidate_email == noreply@anthropic.com ]] && continue
             name=$candidate_name
             email=$candidate_email
+            if [[ $email =~ ^([0-9]+)\+[^@]*@users\.noreply\.github\.com$ ]]; then
+              name_as_listed "${BASH_REMATCH[1]}"
+            fi
             break
           done <<< "$history"
           if [ -z "$name" ]; then

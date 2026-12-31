@@ -1,12 +1,13 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 
 const BOT = { name: "github-actions[bot]", email: "41898282+github-actions[bot]@users.noreply.github.com" };
 const PERSON = { name: "octocat", email: "1+octocat@users.noreply.github.com" };
+const OWNER = { account: "105643708", name: "intisy (Finn Birich)", email: "finn@birich.de" };
 
 const script = execFileSync(process.execPath,
   [".github/self-test/step-run.ts", ".github/actions/commit-author/action.yml", "steps", "Name the author"],
@@ -45,13 +46,20 @@ function repository(...authors: { name: string; email: string }[]): string {
   return cwd;
 }
 
-function nameAuthor(cwd: string, actor: string) {
+function nameAuthor(cwd: string, actor: string, account = "7") {
   const environment = join(folder(), "environment");
   writeFileSync(environment, "");
   const result = spawnSync("bash", ["-c", script], {
     cwd,
     encoding: "utf8",
-    env: { ...process.env, ACTOR: actor, ACTOR_ID: "7", REF: "HEAD", GITHUB_ENV: environment },
+    env: {
+      ...process.env,
+      ACTOR: actor,
+      ACTOR_ID: account,
+      REF: "HEAD",
+      GITHUB_ENV: environment,
+      GITHUB_ACTION_PATH: resolve(".github/actions/commit-author"),
+    },
   });
   return { status: result.status, output: result.stdout, written: readFileSync(environment, "utf8") };
 }
@@ -65,6 +73,20 @@ describe("commit-author", () => {
     const result = nameAuthor(repository(PERSON), "somebody");
 
     expect(result.written).toBe(variables("somebody", "7+somebody@users.noreply.github.com"));
+  });
+
+  it("names a listed account that triggered the run by its listed name and address", () => {
+    const result = nameAuthor(repository(PERSON), "intisy", OWNER.account);
+
+    expect(result.written).toBe(variables(OWNER.name, OWNER.email));
+  });
+
+  it("names a listed account by its listed address where it authored under its noreply form", () => {
+    const unlisted = { name: "intisy", email: `${OWNER.account}+intisy@users.noreply.github.com` };
+
+    const result = nameAuthor(repository(PERSON, unlisted, BOT), BOT.name);
+
+    expect(result.written).toBe(variables(OWNER.name, OWNER.email));
   });
 
   it("names the newest author who is no bot where a bot triggered the run", () => {
