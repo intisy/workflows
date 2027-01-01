@@ -275,15 +275,6 @@ jobs:
           name: ${{ inputs.siblings_artifact }}
           path: siblings
 
-      - name: Check out the dependencies the repo file names
-        id: dependencies
-        if: ${{ inputs.siblings_artifact == '' && hashFiles('repo.json') != '' }}
-        uses: intisy/workflows/.github/actions/checkout-dependencies@main
-        with:
-          token: ${{ steps.broker.outputs.token || secrets.envPAT || github.token }}
-          extra_repositories: ${{ inputs.extra_repositories }}
-          extra_path: ${{ inputs.extra_path }}
-
       - name: Checkout the sibling repository
         if: ${{ inputs.extra_repository != '' }}
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -374,10 +365,9 @@ jobs:
       # Before the repository's own install, which resolves a linked dependency by its built output. Only a linked one:
       # a dependency checked out for its sources or data is not a package this repository installs.
       - name: Install and build the node dependencies
-        if: ${{ steps.detect.outputs.node != '' && (steps.dependencies.outputs.paths != '' || inputs.siblings_artifact != '') }}
+        if: ${{ steps.detect.outputs.node != '' && inputs.siblings_artifact != '' }}
         shell: bash
         env:
-          DEPENDENCY_PATHS: ${{ steps.dependencies.outputs.paths }}
           SIBLINGS_ARTIFACT: ${{ inputs.siblings_artifact }}
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.envPAT || steps.broker.outputs.token || github.token }}
