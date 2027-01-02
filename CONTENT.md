@@ -373,6 +373,10 @@ jobs:
       statuses: write
 ```
 
+A repository whose jobs stand in `ci.json` takes `shared/neutral.json` instead, as a job with `"history": true`,
+`"login": "read"` and `"use"`. It needs the variable `NEUTRAL_NAMES` of the organization as well. The job that promotes, and each that commits a file to `main`, names it under
+`marks`, since a core repo's `main` takes no commit without that check.
+
 A README job takes the same two inputs.
 
 4. The repo of the names calls the run of each day, which judges `development` and

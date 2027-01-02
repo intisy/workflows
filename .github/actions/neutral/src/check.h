@@ -6,7 +6,8 @@
 
 /**
  * Judges what the checkout, its uncommitted files included, holds beyond the repo's own `origin/main`: beyond the
- * point it was cut from there, or with `is_strict` beyond main as it is now, or before the commit that is main.
+ * point it was cut from there, or with `is_strict` beyond main as it is now, or before the commit that is main, with
+ * which nothing but that commit is compared then.
  *
  * @return 0 for nothing new, 1 with every finding printed, 2 when nothing could be judged.
  */
