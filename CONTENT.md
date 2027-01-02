@@ -155,6 +155,9 @@ jobs:
       commit: <the same commit>
 ```
 
+A repository whose jobs stand in `ci.json` and that pins `* -text` takes `shared/line-endings.json`: it fails when a
+committed file holds CRLF. `exempt` takes path patterns separated by commas, for a file whose endings are the test.
+
 A repository whose jobs stand in `ci.json` takes `shared/released-numbers.json` instead, as a job with `"history": true`
 and `"use"`.
 

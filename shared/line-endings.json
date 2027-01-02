@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "inputs": {
+    "exempt": { "kind": "word", "default": "" }
+  },
+  "job": {
+    "minutes": 5,
+    "tools": { "node": "24.23.0" },
+    "run": [
+      ["sh", "-c", "git ls-files --eol | node \"$1\" --exempt \"$2\"", "sh", { "source": ".github/actions/check-line-endings/check.ts" }, { "input": "exempt" }]
+    ]
+  }
+}
