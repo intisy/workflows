@@ -655,6 +655,9 @@ renormalising them is its own piece of work rather than something a shared workf
 on them. Turn it on per repository, and name a legitimate exception with
 `line_endings_exempt: '*.bat'`. The fix for a real hit is `git add --renormalize .` and a commit.
 
+A repository whose jobs stand in `ci.json` takes `shared/line-endings.json` instead. Its `exempt` takes the same patterns,
+separated by commas.
+
 ## Reusable workflows and this repository's own
 
 Every file in `.github/workflows/` here is a reusable workflow that other repositories call,
