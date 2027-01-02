@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "inputs": {
+    "repository": { "kind": "word" }
+  },
+  "job": {
+    "minutes": 10,
+    "run": [
+      ["node", { "source": ".github/actions/generate-readme/generate-readme.ts" }, "--offline", "--repository", { "input": "repository" }, "--output", "README.md"]
+    ],
+    "writes": ["README.md"]
+  }
+}
