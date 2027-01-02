@@ -44,3 +44,5 @@ set_tests_properties(work_folder_removed PROPERTIES FIXTURES_SETUP work_folder)
 set_tests_properties(neutral_test PROPERTIES FIXTURES_REQUIRED work_folder)
 add_test(NAME token_test COMMAND ${CMAKE_COMMAND} -DBUILD=${PROJECT_BINARY_DIR} -DWORK=${PROJECT_BINARY_DIR}/token
     -P ${PROJECT_SOURCE_DIR}/test/token_test.cmake)
+add_test(NAME shared_test COMMAND ${CMAKE_COMMAND} -DBUILD=${PROJECT_BINARY_DIR} -DWORK=${PROJECT_BINARY_DIR}/shared-work
+    -P ${PROJECT_SOURCE_DIR}/test/shared_test.cmake)

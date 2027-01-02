@@ -307,6 +307,12 @@ static char *base_of(const char *repository, int is_strict) {
     return base;
 }
 
+/** What stands beside the commit is no part of main even where the commit is, so it is compared with main itself. */
+static char *base_of_rest(const core_check *of_commit, const char *base) {
+    return of_commit->is_strict ? git_line(of_commit->repository, "rev-parse --verify refs/remotes/origin/main")
+                                : text_copy(base, strlen(base));
+}
+
 static int find_changes(core_check *check, const char *base) {
     const char *with = check->reading == READS_COMMIT ? "HEAD" : "";
     char *changed = text_formatted(CHANGES " %s %s", base, with);
@@ -510,7 +516,9 @@ static int judge_the_rest(const core_check *of_commit, const char *base, user_li
                         .lists = of_commit->lists,
                         .self = of_commit->self};
     tell("the same with what the checkout holds beside its commit:");
-    int code = judge(&check, base, users);
+    char *rest_base = base_of_rest(of_commit, base);
+    int code = rest_base == NULL ? 2 : judge(&check, rest_base, users);
+    free(rest_base);
     release_check(&check);
     return code;
 }
@@ -542,8 +550,10 @@ int check_offers_anew(const char *repository, const decision_lists *lists, int i
     char *base = check_begun(&check, repository, lists, is_strict);
     int answer = base == NULL ? -1 : offers_anew(&check, base);
     if (answer == 0) {
+        char *rest_base = base_of_rest(&check, base);
         check.reading = READS_CHECKOUT;
-        answer = offers_anew(&check, base);
+        answer = rest_base == NULL ? -1 : offers_anew(&check, rest_base);
+        free(rest_base);
     }
     free(base);
     return answer;
