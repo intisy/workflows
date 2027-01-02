@@ -53,6 +53,20 @@ Values the generator can read for itself are not settings: the title and descrip
 LICENSE file or the `package.json` SPDX id, the module list from the release's classifier assets,
 and the offline version from `artifact_version` or the `package.json` version.
 
+### From `naula ci`
+
+`shared/readme.json` offers the same generator to a repository whose jobs stand in `ci.json`. It renders from the files
+alone and asks no host, so a badge or a release that only GitHub knows is left out:
+
+```json
+"readme": {
+  "on": { "push": ["development"] },
+  "needs": ["promote"],
+  "use": "readme",
+  "with": { "repository": "owner/name" }
+}
+```
+
 ### Placeholders
 
 `CONTENT.md` and every prose setting take `{{ placeholder }}` substitutions, so a long
