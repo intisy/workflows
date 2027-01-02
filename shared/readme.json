@@ -5,6 +5,7 @@
   },
   "job": {
     "minutes": 10,
+    "tools": { "node": "24.23.0" },
     "run": [
       ["node", { "source": ".github/actions/generate-readme/generate-readme.ts" }, "--offline", "--repository", { "input": "repository" }, "--output", "README.md"]
     ],
