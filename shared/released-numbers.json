@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "job": {
+    "minutes": 10,
+    "run": [
+      ["cmake", "-DREPOSITORY=.", "-P", { "source": ".github/actions/released-numbers/check.cmake" }]
+    ]
+  }
+}
