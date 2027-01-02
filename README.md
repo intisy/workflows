@@ -159,6 +159,9 @@ jobs:
       commit: <the same commit>
 ```
 
+A repository whose jobs stand in `ci.json` takes `shared/released-numbers.json` instead, as a job with `"history": true`
+and `"use"`.
+
 The promotion names it under `needs`. The repo holds a `released.txt` that says what its last release holds:
 
 ```text
