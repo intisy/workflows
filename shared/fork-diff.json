@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "inputs": {
+    "baseline": { "kind": "word" },
+    "marker": { "kind": "word" },
+    "allow-deleted": { "kind": "words", "default": [] },
+    "exclude": { "kind": "words", "default": [] }
+  },
+  "job": {
+    "minutes": 10,
+    "run": [
+      ["sh", { "source": ".github/actions/fork-diff/check.sh" }, { "input": "baseline" }, { "input": "marker" }, "--allow-deleted", { "input": "allow-deleted" }, "--exclude", { "input": "exclude" }]
+    ]
+  }
+}
