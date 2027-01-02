@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "job": {
+    "minutes": 15,
+    "tools": { "node": "24.23.0" },
+    "run": [
+      ["sh", "-c", "STANDARDS_TOKEN=$NAULA_CI_LOGIN STANDARDS_REGISTRY=true DEFAULT_BRANCH=main DEVELOPMENT_BRANCH=development node \"$1\"", "sh", { "source": ".github/actions/standards/standards.ts" }]
+    ]
+  }
+}
