@@ -659,6 +659,21 @@ renormalising them is its own piece of work rather than something a shared workf
 on them. Turn it on per repository, and name a legitimate exception with
 `line_endings_exempt: '*.bat'`. The fix for a real hit is `git add --renormalize .` and a commit.
 
+A repository whose jobs stand in `ci.json` takes `shared/line-endings.json` instead. Its `exempt` takes the same patterns,
+separated by commas.
+
+## Changes of a fork against its original
+
+`shared/fork-diff.json` keeps a renamed derivative honest about what it changed, as a job with `"history": true`. A file
+that differs from `baseline`, a tag in the repository itself, carries the `marker`, and a file of the baseline that
+carries it differs. A deletion cannot carry a notice, so each stands in `allow-deleted`; `exclude` names the changed
+files whose format takes no comment. An added file is not judged.
+
+## A registry of standards
+
+`shared/standards-registry.json` checks the definitions of a registry against its `repo.json` and its index, as a job
+with `"login": "read"`.
+
 ## Reusable workflows and this repository's own
 
 Every file in `.github/workflows/` here is a reusable workflow that other repositories call,
